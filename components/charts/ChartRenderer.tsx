@@ -16,7 +16,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectActiveSheet, selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { aggregateSeries, toLabel } from "@/lib/data/aggregate";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
@@ -71,11 +71,12 @@ function Panel({
   legend?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const sheetName = useWorkspace((s) => selectActiveSheet(s).name);
   return (
     <section className="flex min-h-full flex-col border bg-card">
       <header className="flex flex-wrap items-start gap-x-8 gap-y-3 px-5 pt-4 pb-2">
         <div className="min-w-0">
-          <h2 className="text-2xl font-light">Sheet 1</h2>
+          <h2 className="truncate text-2xl font-light">{sheetName}</h2>
           {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {legend && <div className="ml-auto">{legend}</div>}
@@ -87,7 +88,7 @@ function Panel({
 
 export default function ChartRenderer() {
   const dataset = useWorkspace((s) => s.dataset);
-  const spec = useWorkspace((s) => s.spec);
+  const spec = useWorkspace(selectSpec);
 
   const result = useMemo(
     () => (dataset ? pickChart(spec, dataset.fields) : null),

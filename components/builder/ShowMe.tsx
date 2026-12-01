@@ -4,7 +4,7 @@
 // The thumbnails are our own drawings.
 
 import { useState } from "react";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { pickChart } from "@/lib/charts/pickChart";
 import {
   SHOW_ME,
@@ -79,7 +79,7 @@ function Thumb({ type }: { type: ShowMeType }) {
 }
 
 export default function ShowMe() {
-  const spec = useWorkspace((s) => s.spec);
+  const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
   const setSpec = useWorkspace((s) => s.setSpec);
   const [hovered, setHovered] = useState<ShowMeType | null>(null);

@@ -9,7 +9,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 
 // Theme tokens, so a picked color steps correctly in dark mode too
@@ -42,9 +42,9 @@ export function ColorDotsIcon({ className }: { className?: string }) {
 }
 
 export default function ColorPopover({ active }: { active: boolean }) {
-  const colorField = useWorkspace((s) => s.spec.color?.field ?? null);
-  const markColor = useWorkspace((s) => s.spec.markColor);
-  const opacity = useWorkspace((s) => s.spec.opacity);
+  const colorField = useWorkspace((s) => selectSpec(s).color?.field ?? null);
+  const markColor = useWorkspace((s) => selectSpec(s).markColor);
+  const opacity = useWorkspace((s) => selectSpec(s).opacity);
   const setMarkStyle = useWorkspace((s) => s.setMarkStyle);
   const current = markColor ?? DEFAULT_COLOR;
 

@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { IconChevronDown, IconFilter, IconSearch } from "@tabler/icons-react";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { distinctValues } from "@/lib/data/filter";
 import type { Filter } from "@/lib/spec";
 import { Button } from "@/components/ui/button";
@@ -118,7 +118,7 @@ function FilterPill({ filter }: { filter: Filter }) {
 }
 
 export default function FiltersCard() {
-  const filters = useWorkspace((s) => s.spec.filters);
+  const filters = useWorkspace((s) => selectSpec(s).filters);
   const { setNodeRef, zoneClass } = useDropZone(FILTERS_SHELF);
 
   return (

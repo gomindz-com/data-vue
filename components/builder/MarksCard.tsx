@@ -15,7 +15,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 import { Card, useDropZone } from "./Shelf";
 import Pill from "./Pill";
@@ -38,7 +38,7 @@ function SoonEncoding({ icon: Icon, label }: { icon: Icon; label: string }) {
 }
 
 export default function MarksCard() {
-  const spec = useWorkspace((s) => s.spec);
+  const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
   // The whole card accepts drops onto Color (the only encoding so far)
   const { setNodeRef, isOver, zoneClass } = useDropZone("color");

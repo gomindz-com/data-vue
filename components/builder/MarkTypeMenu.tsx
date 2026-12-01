@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { marksFor, pickChart, type DrawnMark } from "@/lib/charts/pickChart";
 import type { MarkType } from "@/lib/spec";
 
@@ -29,7 +29,7 @@ const MARKS: Record<DrawnMark, { label: string; icon: Icon }> = {
 };
 
 export default function MarkTypeMenu() {
-  const spec = useWorkspace((s) => s.spec);
+  const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
   const setMark = useWorkspace((s) => s.setMark);
 

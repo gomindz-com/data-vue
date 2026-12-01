@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import ThemeToggle from "@/components/app/ThemeToggle";
 import { APP_NAME } from "@/lib/config";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 
 function ToolButton({
@@ -74,9 +74,9 @@ export default function Toolbar({ onSheet }: { onSheet: boolean }) {
   const dataset = useWorkspace((s) => s.dataset);
   const canUndo = useWorkspace((s) => s.past.length > 0);
   const canRedo = useWorkspace((s) => s.future.length > 0);
-  const hasPills = useWorkspace(
-    (s) => s.spec.columns.length + s.spec.rows.length + s.spec.filters.length > 0 || !!s.spec.color
-  );
+  const spec = useWorkspace(selectSpec);
+  const hasPills =
+    spec.columns.length + spec.rows.length + spec.filters.length > 0 || spec.color !== null;
   const showMeOpen = useWorkspace((s) => s.showMeOpen);
   const { undo, redo, swapShelves, clearSheet, toggleShowMe } = useWorkspace.getState();
 

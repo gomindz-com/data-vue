@@ -39,6 +39,17 @@ export const emptySpec = (): ViewSpec => ({
   opacity: 100,
 });
 
+// A worksheet: one view on the workbook's data source
+export type Sheet = { id: string; name: string; spec: ViewSpec };
+
+// A counter, not crypto.randomUUID: that is missing on plain-http LAN addresses
+let sheetCount = 0;
+
+export function newSheet(name: string): Sheet {
+  sheetCount += 1;
+  return { id: `sheet-${sheetCount}`, name, spec: emptySpec() };
+}
+
 export function pillsOn(spec: ViewSpec, shelf: ShelfId): Pill[] {
   if (shelf === "color") return spec.color ? [spec.color] : [];
   return spec[shelf];

@@ -23,6 +23,7 @@ Added since the plan was written, at the request of the boss's Tableau reference
 - Show Me with five chart types, undo and redo, swap Rows and Columns, clear sheet.
 - Resizable panes, dark mode, thin scrollbars.
 - File loading hardened: empty files show an error, ragged CSV rows keep every column, and numbers written as "1,200.50" load as numbers.
+- Multiple worksheets (see [WORKSHEETS_PLAN.md](../WORKSHEETS_PLAN.md)): add, rename, duplicate and delete sheets from their tabs, one undo history for the whole workbook.
 
 ## The view spec
 
@@ -145,7 +146,7 @@ Also check:
 
 ## Demo script
 
-About 5 minutes. Before you start: open the app in a fresh tab, light theme, browser zoom 100%. Have `superstore-gm.csv` on the desktop as a backup for step 1.
+About 5 and a half minutes. Before you start: open the app in a fresh tab, light theme, browser zoom 100%. Have `superstore-gm.csv` on the desktop as a backup for step 1.
 
 **1. Open the data (30 s)**
 - Start page: drag `superstore-gm.csv` from the desktop onto the drop zone, or click **Sample - Superstore (Gambia)** in the Connect pane.
@@ -178,6 +179,13 @@ About 5 minutes. Before you start: open the app in a fresh tab, light theme, bro
 - In **Show Me**, click the horizontal bars thumbnail; the shelves swap. Click **Undo** to go back.
 - Open the **SUM(Sales)** pill menu and pick **Average**. The bars and the axis title change.
 
+**7c. A second worksheet (30 s)**
+- Right-click the **Sheet 1** tab, then **Duplicate**. "Sheet 1 (2)" opens with the same chart.
+- In **Show Me**, click **Horizontal bars**.
+- Double-click the new tab, type **Sales by region**, press Enter.
+- Click **Sheet 1**: the original is untouched.
+- Say: "Each sheet is its own view of the same data. Dashboards will put sheets side by side."
+
 **8. Wrap up (30 s)**
 - Next: DuckDB for much bigger files, then dashboards (weeks 4 to 6), then database connectors.
 
@@ -199,7 +207,7 @@ About 5 minutes. Before you start: open the app in a fresh tab, light theme, bro
 
 ## Not in the demo
 
-Dashboards, saving, sign-in, sharing, database connectors, calculated fields, Size/Label/Detail/Tooltip on the Marks card, editing each value's color, range, date and top-N filters, more than one sheet, maps, and DuckDB-WASM.
+Dashboards, saving, sign-in, sharing, database connectors, calculated fields, Size/Label/Detail/Tooltip on the Marks card, editing each value's color, range, date and top-N filters, reordering sheet tabs, maps, and DuckDB-WASM.
 
 ## After the demo
 

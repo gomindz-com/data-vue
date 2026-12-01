@@ -5,7 +5,7 @@
 
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import type { Icon } from "@tabler/icons-react";
-import { useWorkspace } from "@/store/useWorkspace";
+import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { pillsOn, type ShelfId } from "@/lib/spec";
 import { pickChart } from "@/lib/charts/pickChart";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,7 @@ export function ShelfRow({
   icon: Icon;
 }) {
   const { setNodeRef, zoneClass } = useDropZone(id);
-  const spec = useWorkspace((s) => s.spec);
+  const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
   const pills = pillsOn(spec, id);
   const fields = dataset?.fields ?? [];
