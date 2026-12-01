@@ -7,6 +7,7 @@ import { useDndContext, useDroppable } from "@dnd-kit/core";
 import type { Icon } from "@tabler/icons-react";
 import { useWorkspace } from "@/store/useWorkspace";
 import { pillsOn, type ShelfId } from "@/lib/spec";
+import { pickChart } from "@/lib/charts/pickChart";
 import { cn } from "@/lib/utils";
 import Pill from "./Pill";
 
@@ -36,6 +37,7 @@ export function ShelfRow({
   const dataset = useWorkspace((s) => s.dataset);
   const pills = pillsOn(spec, id);
   const fields = dataset?.fields ?? [];
+  const rowLevel = dataset ? pickChart(spec, dataset.fields).plan?.type === "scatter" : false;
 
   return (
     <div className="flex min-h-9 items-stretch border-b">
@@ -54,6 +56,7 @@ export function ShelfRow({
             shelf={id}
             pill={p}
             field={fields.find((f) => f.name === p.field)}
+            rowLevel={rowLevel}
           />
         ))}
       </div>

@@ -64,17 +64,25 @@ export function RemoveButton({ label, onClick }: { label: string; onClick: () =>
   );
 }
 
-type Props = { shelf: ShelfId; pill: PillT; field: Field | undefined; block?: boolean };
+type Props = {
+  shelf: ShelfId;
+  pill: PillT;
+  field: Field | undefined;
+  block?: boolean;
+  rowLevel?: boolean; // the chart draws one mark per row (scatter), so nothing is aggregated
+};
 
-export default function Pill({ shelf, pill, field, block = false }: Props) {
+export default function Pill({ shelf, pill, field, block = false, rowLevel = false }: Props) {
   const removePill = useWorkspace((s) => s.removePill);
   const updatePill = useWorkspace((s) => s.updatePill);
 
   const isMeasure = field?.role === "measure";
-  const label = pillLabel(pill, field);
+  const unaggregated = isMeasure && rowLevel;
+  // On a row-level chart a measure is plotted as is, so "SUM(Sales)" would be wrong
+  const label = unaggregated ? pill.field : pillLabel(pill, field);
 
   // Measures pick an aggregation; date dimensions pick a grain; others have no menu
-  const menu = isMeasure
+  const menu = isMeasure && !unaggregated
     ? {
         title: "Aggregation",
         options: AGGS,
@@ -127,7 +135,12 @@ export default function Pill({ shelf, pill, field, block = false }: Props) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2.5">{content}</span>
+        <span
+          className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2.5"
+          title={unaggregated ? "One mark per row, so this measure isn't summed" : undefined}
+        >
+          {content}
+        </span>
       )}
       <RemoveButton
         label={`Remove ${pill.field}`}

@@ -8,7 +8,14 @@ export function loadCsv(file: File): Promise<Dataset> {
       header: true,
       dynamicTyping: true,
       skipEmptyLines: true,
-      complete: (result) => resolve(buildDataset(file.name, result.data)),
+      // A throw inside Papa's callback wouldn't reach the promise, so route it to reject
+      complete: (result) => {
+        try {
+          resolve(buildDataset(file.name, result.data));
+        } catch (err) {
+          reject(err);
+        }
+      },
       error: (err) => reject(err),
     });
   });

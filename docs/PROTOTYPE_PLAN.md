@@ -12,28 +12,26 @@ A user drops in a CSV, drags fields onto shelves, and gets the right chart in un
 - **Queries:** aggregation stays in TypeScript (`lib/data/aggregate.ts`) for the demo. DuckDB-WASM comes in after the demo (see "After the demo" below).
 - **The view spec is the contract.** Shelves produce one small JSON object, and everything downstream reads only that object. When DuckDB arrives, it turns the same object into SQL and the UI doesn't change.
 
-## Where we are today
+## Status (1 December, evening)
 
-| Demo requirement | Status | Notes |
-|---|---|---|
-| CSV upload and preview | Done | Excel and JSON also work |
-| Fields split into dimensions and measures | Done | The user can change a field's type or role |
-| Drag onto Columns and Rows | Done | `components/builder/Shelf.tsx` |
-| SUM, AVG, COUNT | Partly done | One setting for the whole view (`store/useWorkspace.ts`). It needs to be per pill |
-| Automatic bar, line or scatter | Partly done | `lib/charts/pickChart.ts` uses only the first dimension and first measure. Other combinations show nothing and don't say why |
-| Colour by a field | Done | The Color shelf accepts measures, but they are silently ignored |
-| One filter on a dimension | Missing | There's no Filters shelf |
-| Dates grouped by month | Missing | Dates group by exact day, so "Sales by month" isn't possible |
-| Three sample datasets | Partly done | Two of the three are the same 20 rows, and none has a Segment column, which the reference charts need |
+**Everything in the demo scope is built and passing.** Tasks 1 to 6 and the P2 polish are done, and the five reference charts plus the demo script below pass in an automated run against the production build.
+
+Added since the plan was written, at the request of the boss's Tableau reference screenshots:
+
+- Tableau Desktop layout: Connect sidebar, Data Source page (connections, canvas, fields grid, data grid), sheet with Data pane, Filters and Marks cards, shelves, Show Me, sheet tabs and a status bar.
+- Marks card: mark type menu (Automatic, Bar, Line, Circle) and a Color popover (one mark color, opacity).
+- Show Me with five chart types, undo and redo, swap Rows and Columns, clear sheet.
+- Resizable panes, dark mode, thin scrollbars.
+- File loading hardened: empty files show an error, ragged CSV rows keep every column, and numbers written as "1,200.50" load as numbers.
 
 ## The view spec
 
-Agree this shape first. Every task below builds on it.
+Every task below builds on this shape. As built (1 Dec), in `lib/spec.ts`:
 
 ```ts
-// lib/spec.ts
 export type AggFn = "sum" | "avg" | "count";
 export type DateGrain = "year" | "month" | "day";
+export type MarkType = "auto" | "bar" | "line" | "circle";
 
 export type Pill = {
   field: string;        // field name in the dataset
@@ -46,8 +44,13 @@ export type ViewSpec = {
   rows: Pill[];
   color: Pill | null;
   filters: { field: string; include: string[] }[]; // dimension filters only
+  mark: MarkType;           // Marks card type; "auto" lets the chart rules pick
+  markColor: string | null; // one color for all marks when Color is empty
+  opacity: number;          // 0 to 100
 };
 ```
+
+`mark`, `markColor` and `opacity` are presentation only; `specToSql` will ignore them.
 
 The pipeline reads the spec from left to right, and each step is a pure function:
 
@@ -113,15 +116,13 @@ The order is priority order. The cut rule from the brief applies: if the week sl
 - Test speed with a 50,000-row CSV. If dragging feels slow, wrap the pipeline in `useMemo` keyed on the spec and look at `aggregateSeries`.
   - **Done 1 Dec (Chrome, production build):** open file 0.7 s; bar, color and line charts under 0.1 s each; scatter first draw 1.3 s (50,000 SVG circles); scatter hover about 35 ms per move. Good enough for the demo. After the demo: draw large scatters on a canvas, or keep the hover layer in its own SVG.
 
-## Day by day
+## Remaining days
 
-| Day | Work | End-of-day check |
-|---|---|---|
-| Mon 30 Nov | Agree on this plan and the view spec. Tasks 1 and 6 (dataset script) | Charts render from the new store |
-| Tue 1 Dec | Tasks 2 and 3 | Reference charts 1 to 3 work |
-| Wed 2 Dec | Tasks 4 and 5 | Reference charts 4 and 5 work. **If the filter isn't working by the end of Wednesday, cut it** |
-| Thu 3 Dec | Run through the five reference charts, fix bugs, P2 polish | Each chart built in under a minute, from a fresh page load |
-| Fri 4 Dec | Morning dry run, last fixes, demo | — |
+| Day | Work |
+|---|---|
+| Wed 2 Dec | No new features. Fix only what the human run-through finds. |
+| Thu 3 Dec | Human dry run of the demo script below, timed. **Code freeze at the end of the day.** |
+| Fri 4 Dec | Demo-day checklist (below), one morning run-through, then the demo. |
 
 ## Acceptance tests: the five reference charts
 
@@ -184,17 +185,30 @@ About 5 minutes. Before you start: open the app in a fresh tab, light theme, bro
 - A drag misses the shelf: drag again. Nothing breaks.
 - Wrong field on a shelf: click its ×, or use **Undo**.
 - Anything stranger: click the home icon and reopen the sample. Every chart takes under a minute to rebuild.
+- **Don't refresh the browser on the workbook.** The data lives only in the open tab, so a refresh goes back to the start page. If it happens, reopen the sample.
+
+## Demo-day checklist
+
+- [ ] Pull `main` and run the production build, not the dev server. In the `frontend` folder, run `npm ci`, then `npm run build`, then `npm start`, and open http://localhost:3000.
+- [ ] Chrome, a fresh window, zoom 100%, light theme (press `D` to toggle), screen resolution set for the projector.
+- [ ] `superstore-gm.csv` copied to the desktop as the drag-in file.
+- [ ] Close other tabs and notifications.
+- [ ] One full run of the demo script on the demo machine, start to finish.
+- [ ] Laptop on power; a second browser window ready on the start page as a fallback.
+
 
 ## Not in the demo
 
-Dashboards, saving, sign-in, sharing, database connectors, calculated fields, Show Me, size/label/tooltip on the Marks card, range, date and top-N filters, more than one sheet, maps, and DuckDB-WASM.
+Dashboards, saving, sign-in, sharing, database connectors, calculated fields, Size/Label/Detail/Tooltip on the Marks card, editing each value's color, range, date and top-N filters, more than one sheet, maps, and DuckDB-WASM.
 
 ## After the demo
 
 1. **DuckDB-WASM (weeks 2 to 3).** Load the CSV into DuckDB, write `specToSql(spec: ViewSpec)` that produces `SELECT … GROUP BY …` with `WHERE` filters and `date_trunc` for date grains, and return the existing `Grouped` shape so the charts don't change. Keep the TypeScript engine until the DuckDB results match it on the five reference charts.
-2. Blue (discrete) and green (continuous) pills, Show Me, and the rest of the Marks card, as the brief sets out.
+2. Blue (discrete) and green (continuous) pills, more Show Me types, and the rest of the Marks card (Size, Label, Detail, Tooltip, per-value colors), as the brief sets out.
+3. Keep the workbook across a browser refresh (store the dataset in IndexedDB), until saving to the backend arrives.
+4. Line and Circle marks for horizontal charts; draw very large scatters on a canvas.
+5. Split the files over 150 lines (`ChartRenderer.tsx`, `DataSourceTab.tsx`, `BarChart.tsx` and a few more) into smaller components.
 
 ## Open questions
 
-- Who owns each task? The brief gives data work to Sanna, but with DuckDB deferred, tasks 1, 3 and 5 are TypeScript on the frontend. Settle this at the check-in today.
-- Should a scatter plot aggregate like Tableau does (SUM per mark, split by a dimension on Detail) or stay one point per row? This plan keeps one point per row for the demo.
+- Should a scatter plot aggregate like Tableau does (SUM per mark, split by a dimension on Detail) or stay one point per row? This plan keeps one point per row for the demo. **Decided 1 Dec:** one point per row, and the pills on a scatter show the plain field name (`Sales`, not `SUM(Sales)`) with no aggregation menu. Revisit when Detail arrives on the Marks card.
