@@ -15,19 +15,26 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { useWorkspace } from "@/store/useWorkspace"
-import type { Sheet } from "@/lib/spec"
 
-function RenameInput({ sheet, onDone }: { sheet: Sheet; onDone: () => void }) {
-  const renameSheet = useWorkspace((s) => s.renameSheet)
+// In-place rename for sheet and dashboard tabs. `rename` returns false for a blank or taken name.
+export function RenameInput({
+  name,
+  rename,
+  onDone,
+}: {
+  name: string
+  rename: (value: string) => boolean
+  onDone: () => void
+}) {
   const cancelled = useRef(false)
 
   function save(value: string) {
     if (cancelled.current) return
-    if (!renameSheet(sheet.id, value)) {
+    if (!rename(value)) {
       toast.error(
         value.trim() === ""
-          ? "A sheet name can't be empty."
-          : `A sheet named "${value.trim()}" already exists.`
+          ? "A name can't be empty."
+          : `A sheet or dashboard named "${value.trim()}" already exists.`
       )
     }
     onDone()
@@ -36,8 +43,8 @@ function RenameInput({ sheet, onDone }: { sheet: Sheet; onDone: () => void }) {
   return (
     <input
       autoFocus
-      defaultValue={sheet.name}
-      aria-label={`Rename ${sheet.name}`}
+      defaultValue={name}
+      aria-label={`Rename ${name}`}
       onFocus={(e) => e.currentTarget.select()}
       onBlur={(e) => save(e.currentTarget.value)}
       onKeyDown={(e) => {
@@ -61,16 +68,19 @@ export default function SheetTabs({
 }) {
   const sheets = useWorkspace((s) => s.sheets)
   const activeSheetId = useWorkspace((s) => s.activeSheetId)
+  const activeDashboardId = useWorkspace((s) => s.activeDashboardId)
+  const dashboardCount = useWorkspace((s) => s.dashboards.length)
   const duplicateSheet = useWorkspace((s) => s.duplicateSheet)
   const deleteSheet = useWorkspace((s) => s.deleteSheet)
+  const renameSheet = useWorkspace((s) => s.renameSheet)
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  // A new or reopened sheet may sit past the edge of a long strip: bring its tab into view
+  // A new or reopened tab (sheet or dashboard) may sit past the edge of a long strip: bring it into view
   useEffect(() => {
     document
       .querySelector("[role=tab][aria-selected=true]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [activeSheetId, sheets.length])
+  }, [activeSheetId, activeDashboardId, sheets.length, dashboardCount])
 
   return (
     <>
@@ -78,7 +88,8 @@ export default function SheetTabs({
         editingId === sheet.id ? (
           <RenameInput
             key={sheet.id}
-            sheet={sheet}
+            name={sheet.name}
+            rename={(value) => renameSheet(sheet.id, value)}
             onDone={() => setEditingId(null)}
           />
         ) : (

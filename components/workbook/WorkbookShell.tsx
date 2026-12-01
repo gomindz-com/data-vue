@@ -2,12 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  IconDatabase,
-  IconLayoutDashboard,
-  IconPresentation,
-  type Icon,
-} from "@tabler/icons-react";
+import { IconDatabase, IconPresentation, type Icon } from "@tabler/icons-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Tooltip,
@@ -15,14 +10,20 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import Workspace from "@/components/builder/Workspace";
+import DashboardView from "@/components/dashboard/DashboardView";
 import { useWorkspace } from "@/store/useWorkspace";
+import DashboardTabs from "./DashboardTabs";
 import DataSourceTab from "./DataSourceTab";
+import NewDashboardButton from "./NewDashboardButton";
 import NewSheetButton from "./NewSheetButton";
 import SheetTabs from "./SheetTabs";
 import StatusBar from "./StatusBar";
 import Toolbar from "./Toolbar";
 
 const DATA_TAB = "data";
+
+// What fills the workbook: the Data Source page, the active sheet, or the open dashboard
+export type WorkbookView = "data" | "sheet" | "dashboard";
 
 const tabClass =
   "h-full flex-none rounded-none border-0 border-r px-4 text-[13px] font-normal text-muted-foreground shadow-none data-active:bg-background data-active:font-medium data-active:text-foreground data-active:shadow-none dark:data-active:bg-background dark:data-active:border-transparent";
@@ -51,7 +52,11 @@ export default function WorkbookShell() {
   const dataset = useWorkspace((s) => s.dataset);
   const activeSheetId = useWorkspace((s) => s.activeSheetId);
   const setActiveSheet = useWorkspace((s) => s.setActiveSheet);
-  // Which sheet is open lives in the store; this only says whether the Data Source page covers it
+  const setActiveDashboard = useWorkspace((s) => s.setActiveDashboard);
+  const activeDashboard = useWorkspace(
+    (s) => s.dashboards.find((d) => d.id === s.activeDashboardId) ?? null
+  );
+  // Which sheet or dashboard is open lives in the store; this only says whether the Data Source page covers it
   const [onDataSource, setOnDataSource] = useState(true);
 
   useEffect(() => {
@@ -59,23 +64,34 @@ export default function WorkbookShell() {
   }, [dataset, router]);
 
   if (!dataset) return null;
-  const onSheet = !onDataSource;
+
+  let view: WorkbookView = "sheet";
+  let tabValue = activeSheetId;
+  if (onDataSource) {
+    view = "data";
+    tabValue = DATA_TAB;
+  } else if (activeDashboard) {
+    view = "dashboard";
+    tabValue = activeDashboard.id;
+  }
 
   function selectTab(value: string) {
     if (value === DATA_TAB) {
       setOnDataSource(true);
       return;
     }
-    setActiveSheet(value);
+    const isDashboard = useWorkspace.getState().dashboards.some((d) => d.id === value);
+    if (isDashboard) setActiveDashboard(value);
+    else setActiveSheet(value);
     setOnDataSource(false);
   }
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Toolbar onSheet={onSheet} onOpenSheet={() => setOnDataSource(false)} />
+      <Toolbar view={view} onOpenSheet={() => setOnDataSource(false)} />
 
       <Tabs
-        value={onDataSource ? DATA_TAB : activeSheetId}
+        value={tabValue}
         onValueChange={(v) => selectTab(String(v))}
         className="min-h-0 flex-1 gap-0"
       >
@@ -88,6 +104,12 @@ export default function WorkbookShell() {
           <Workspace key={activeSheetId} />
         </TabsContent>
 
+        {activeDashboard && (
+          <TabsContent value={activeDashboard.id} className="min-h-0 flex-1 overflow-hidden">
+            <DashboardView key={activeDashboard.id} dashboard={activeDashboard} />
+          </TabsContent>
+        )}
+
         {/* Sheet tabs along the bottom, like Tableau. The strip scrolls when there are many. */}
         <div className="flex h-8 shrink-0 items-stretch border-t bg-pane">
           <TabsList className="h-full min-w-0 justify-start overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0">
@@ -96,14 +118,15 @@ export default function WorkbookShell() {
               Data Source
             </TabsTrigger>
             <SheetTabs tabClass={tabClass} onOpenSheet={() => setOnDataSource(false)} />
+            <DashboardTabs tabClass={tabClass} />
           </TabsList>
           <NewSheetButton onOpenSheet={() => setOnDataSource(false)} />
-          <SoonTabButton icon={IconLayoutDashboard} label="New dashboard" />
+          <NewDashboardButton onOpen={() => setOnDataSource(false)} />
           <SoonTabButton icon={IconPresentation} label="New story" />
         </div>
       </Tabs>
 
-      <StatusBar onSheet={onSheet} />
+      <StatusBar view={view} />
     </div>
   );
 }

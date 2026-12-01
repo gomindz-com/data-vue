@@ -16,14 +16,15 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { selectActiveSheet, selectSpec, useWorkspace } from "@/store/useWorkspace";
+import { useWorkspace } from "@/store/useWorkspace";
+import { cn } from "@/lib/utils";
 import { aggregateSeries, toLabel } from "@/lib/data/aggregate";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
 import { formatBucket } from "@/lib/data/dates";
 import { formatValue } from "@/lib/charts/format";
 import { applyFilters, distinctValues } from "@/lib/data/filter";
-import type { DateGrain, Filter } from "@/lib/spec";
+import type { DateGrain, Filter, Sheet } from "@/lib/spec";
 import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";
 import LineChart from "./LineChart";
@@ -61,34 +62,64 @@ function titleFor(plan: ChartPlan) {
   return `${plan.measure.name} by ${by}`;
 }
 
+// "sheet": the worksheet view. "tile": a compact copy on a dashboard that fills its tile.
+type Variant = "sheet" | "tile";
+
 // The sheet: its name as the title, a one-line description, the legend on the right
 function Panel({
+  title,
+  variant,
   subtitle,
   legend,
+  actions,
   children,
 }: {
+  title: string;
+  variant: Variant;
   subtitle?: string;
   legend?: React.ReactNode;
+  actions?: React.ReactNode; // dashboard tile buttons, after the legend
   children: React.ReactNode;
 }) {
-  const sheetName = useWorkspace((s) => selectActiveSheet(s).name);
+  const isTile = variant === "tile";
   return (
-    <section className="flex min-h-full flex-col border bg-card">
-      <header className="flex flex-wrap items-start gap-x-8 gap-y-3 px-5 pt-4 pb-2">
+    <section
+      className={cn("flex flex-col border bg-card", isTile ? "h-full min-h-0" : "min-h-full")}
+    >
+      <header
+        className={cn(
+          "flex flex-wrap items-start gap-x-8",
+          isTile ? "gap-y-1 px-3 pt-2 pb-1" : "gap-y-3 px-5 pt-4 pb-2"
+        )}
+      >
         <div className="min-w-0">
-          <h2 className="truncate text-2xl font-light">{sheetName}</h2>
+          <h2 className={cn("truncate", isTile ? "text-sm font-medium" : "text-2xl font-light")}>
+            {title}
+          </h2>
           {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {legend && <div className="ml-auto">{legend}</div>}
+        {actions && <div className={cn("shrink-0", !legend && "ml-auto")}>{actions}</div>}
       </header>
-      <div className="flex-1 px-4 pb-4 sm:px-5">{children}</div>
+      <div className={cn("flex-1", isTile ? "min-h-0 px-2 pb-2" : "px-4 pb-4 sm:px-5")}>
+        {children}
+      </div>
     </section>
   );
 }
 
-export default function ChartRenderer() {
+export default function ChartRenderer({
+  sheet,
+  variant,
+  actions,
+}: {
+  sheet: Sheet;
+  variant: Variant;
+  actions?: React.ReactNode;
+}) {
   const dataset = useWorkspace((s) => s.dataset);
-  const spec = useWorkspace(selectSpec);
+  const spec = sheet.spec;
+  const isTile = variant === "tile";
 
   const result = useMemo(
     () => (dataset ? pickChart(spec, dataset.fields) : null),
@@ -138,9 +169,10 @@ export default function ChartRenderer() {
       .filter((p) => !Number.isNaN(p.x) && !Number.isNaN(p.y));
   }, [plan, rows, scale]);
 
-  // Tell the status bar what's in the view
+  // Tell the status bar what's in the view. Dashboard tiles stay quiet so they don't fight over it.
   const setStatus = useWorkspace((s) => s.setStatus);
   useEffect(() => {
+    if (isTile) return;
     if (!plan || rows.length === 0) return setStatus(null);
     if (plan.type === "scatter") {
       setStatus({ marks: points?.length ?? 0, detail: "1 row by 1 column", total: "" });
@@ -164,13 +196,26 @@ export default function ChartRenderer() {
             )
           )}`;
     setStatus({ marks, detail, total });
-  }, [plan, rows.length, grouped, points, setStatus]);
-  useEffect(() => () => setStatus(null), [setStatus]);
+  }, [isTile, plan, rows.length, grouped, points, setStatus]);
+  useEffect(() => {
+    if (isTile) return;
+    return () => setStatus(null);
+  }, [isTile, setStatus]);
+
+  if ((!dataset || !result || !plan) && isTile) {
+    return (
+      <Panel title={sheet.name} variant={variant} actions={actions}>
+        <p className="grid h-full place-items-center text-sm text-muted-foreground">
+          This sheet has no chart yet.
+        </p>
+      </Panel>
+    );
+  }
 
   if (!dataset || !result || !plan) {
     const started = spec.columns.length + spec.rows.length > 0;
     return (
-      <Panel>
+      <Panel title={sheet.name} variant={variant}>
         <Empty className="py-16">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -220,7 +265,13 @@ export default function ChartRenderer() {
   }
 
   let body: React.ReactNode = null;
-  if (rows.length === 0) {
+  if (rows.length === 0 && isTile) {
+    body = (
+      <p className="grid h-full place-items-center text-sm text-muted-foreground">
+        No data matches the filter.
+      </p>
+    );
+  } else if (rows.length === 0) {
     body = (
       <Empty className="py-16">
         <EmptyHeader>
@@ -234,11 +285,12 @@ export default function ChartRenderer() {
     );
   } else if (plan.type === "scatter" && points) {
     body = (
-      <ChartFrame opacity={spec.opacity}>
-        {(width) => (
+      <ChartFrame opacity={spec.opacity} fill={isTile}>
+        {(width, height) => (
           <ScatterChart
             points={points}
             width={width}
+            height={height}
             xLabel={plan.x.name}
             yLabel={plan.y.name}
             colorOf={scale.colorOf}
@@ -263,16 +315,23 @@ export default function ChartRenderer() {
     const horizontal = plan.horizontal;
     const mark = plan.mark;
     body = (
-      <ChartFrame opacity={spec.opacity}>
-        {(width) =>
+      <ChartFrame opacity={spec.opacity} fill={isTile}>
+        {(width, height) =>
           horizontal ? (
             <HBarChart {...common} width={width} xLabel={measureLabel} yLabel={dimLabel} />
           ) : mark === "bar" ? (
-            <BarChart {...common} width={width} xLabel={dimLabel} yLabel={measureLabel} />
+            <BarChart
+              {...common}
+              width={width}
+              height={height}
+              xLabel={dimLabel}
+              yLabel={measureLabel}
+            />
           ) : (
             <LineChart
               {...common}
               width={width}
+              height={height}
               xLabel={dimLabel}
               yLabel={measureLabel}
               isTime={isDate}
@@ -284,8 +343,16 @@ export default function ChartRenderer() {
     );
   }
 
+  if (isTile) {
+    return (
+      <Panel title={sheet.name} variant={variant} legend={legend} actions={actions}>
+        {body}
+      </Panel>
+    );
+  }
+
   return (
-    <Panel subtitle={subtitle} legend={legend}>
+    <Panel title={sheet.name} variant={variant} subtitle={subtitle} legend={legend}>
       {notes.length > 0 && (
         <Alert className="mb-4">
           <IconInfoCircle />

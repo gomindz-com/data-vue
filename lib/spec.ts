@@ -50,6 +50,19 @@ export function newSheet(name: string): Sheet {
   return { id: `sheet-${sheetCount}`, name, spec: emptySpec() };
 }
 
+// A dashboard places existing sheets on one canvas, by id, in the order they were added
+export type Dashboard = { id: string; name: string; sheetIds: string[] };
+
+// The automatic grid has room for a 2×2 layout at most
+export const DASHBOARD_LIMIT = 4;
+
+let dashboardCount = 0;
+
+export function newDashboard(name: string): Dashboard {
+  dashboardCount += 1;
+  return { id: `dash-${dashboardCount}`, name, sheetIds: [] };
+}
+
 export function pillsOn(spec: ViewSpec, shelf: ShelfId): Pill[] {
   if (shelf === "color") return spec.color ? [spec.color] : [];
   return spec[shelf];

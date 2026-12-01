@@ -2,9 +2,12 @@ import { create } from "zustand";
 import type { Dataset, Field } from "@/lib/types";
 import { convertValue, defaultRole } from "@/lib/data/convert";
 import {
+  DASHBOARD_LIMIT,
   emptySpec,
   isDateDimension,
+  newDashboard,
   newSheet,
+  type Dashboard,
   type MarkType,
   type Pill,
   type Sheet,
@@ -21,8 +24,13 @@ export type ViewStatus = { marks: number; detail: string; total: string };
 
 const HISTORY_LIMIT = 50;
 
-// The whole workbook at one moment: every sheet and which one was open
-type Snapshot = { sheets: Sheet[]; activeSheetId: string };
+// The whole workbook at one moment: every sheet and dashboard, and what was on screen
+type Snapshot = {
+  sheets: Sheet[];
+  dashboards: Dashboard[];
+  activeSheetId: string;
+  activeDashboardId: string | null; // null: the active sheet is on screen
+};
 
 // One undo step. Undo restores `before`, redo restores `after`, so each lands on the
 // sheet that was open at that moment (a change made on Sheet 2 undoes on Sheet 2).
@@ -31,7 +39,9 @@ type HistoryEntry = { before: Snapshot; after: Snapshot };
 type State = {
   dataset: Dataset | null;
   sheets: Sheet[]; // in tab order
-  activeSheetId: string;
+  dashboards: Dashboard[]; // in tab order, after the sheets
+  activeSheetId: string; // the last sheet opened
+  activeDashboardId: string | null; // the dashboard on screen; null when a sheet is
   past: HistoryEntry[]; // undo stack, whole workbook
   future: HistoryEntry[]; // redo stack
   openFilter: string | null; // field whose filter checklist is open
@@ -68,6 +78,14 @@ type State = {
   renameSheet: (id: string, name: string) => boolean; // false: blank or taken
   deleteSheet: (id: string) => void;
   setActiveSheet: (id: string) => void;
+
+  // Dashboards. All but setActiveDashboard are undoable.
+  addDashboard: () => void;
+  renameDashboard: (id: string, name: string) => boolean; // false: blank or taken
+  deleteDashboard: (id: string) => void;
+  setActiveDashboard: (id: string) => void;
+  addToDashboard: (dashboardId: string, sheetId: string) => void;
+  removeFromDashboard: (dashboardId: string, sheetId: string) => void;
 };
 
 // The sheet on screen. Falls back to the first sheet so callers never get undefined.
@@ -81,19 +99,43 @@ export function selectSpec(state: Pick<State, "sheets" | "activeSheetId">): View
   return selectActiveSheet(state).spec;
 }
 
-// Every workbook change goes through here so it can be undone
-function commitSheets(state: State, sheets: Sheet[], activeSheetId: string) {
-  const entry: HistoryEntry = {
-    before: { sheets: state.sheets, activeSheetId: state.activeSheetId },
-    after: { sheets, activeSheetId },
-  };
+function snapshotOf(state: Snapshot): Snapshot {
   return {
-    sheets,
-    activeSheetId,
+    sheets: state.sheets,
+    dashboards: state.dashboards,
+    activeSheetId: state.activeSheetId,
+    activeDashboardId: state.activeDashboardId,
+  };
+}
+
+// Every workbook change goes through here so it can be undone. `changes` names only what changed.
+function commitWorkbook(state: State, changes: Partial<Snapshot>) {
+  const before = snapshotOf(state);
+  const after: Snapshot = { ...before, ...changes };
+  const entry: HistoryEntry = { before, after };
+  return {
+    ...after,
     past: [...state.past, entry].slice(-HISTORY_LIMIT),
     future: [],
     lastEdit: null,
   };
+}
+
+// Sheet and dashboard names share one namespace, ignoring case, as in Tableau
+function nameTaken(state: State, name: string, exceptId: string) {
+  const lower = name.toLowerCase();
+  const sheetClash = state.sheets.some((s) => s.id !== exceptId && s.name.toLowerCase() === lower);
+  const dashboardClash = state.dashboards.some(
+    (d) => d.id !== exceptId && d.name.toLowerCase() === lower
+  );
+  return sheetClash || dashboardClash;
+}
+
+// "<prefix> N" with the lowest N not used by any sheet or dashboard
+function nextName(state: State, prefix: string) {
+  let n = 1;
+  while (nameTaken(state, `${prefix} ${n}`, "")) n += 1;
+  return `${prefix} ${n}`;
 }
 
 // A view change: the new spec replaces the active sheet's.
@@ -107,11 +149,11 @@ function commit(state: State, spec: ViewSpec, key: string | null = null) {
     // Same continuous edit: stretch the last undo step to the new end state
     const stretched: HistoryEntry = {
       before: last.before,
-      after: { sheets, activeSheetId: state.activeSheetId },
+      after: { ...snapshotOf(state), sheets },
     };
     return { sheets, past: [...state.past.slice(0, -1), stretched], future: [], lastEdit: key };
   }
-  return { ...commitSheets(state, sheets, state.activeSheetId), lastEdit: key };
+  return { ...commitWorkbook(state, { sheets }), lastEdit: key };
 }
 
 // Apply fn to every pill on every shelf
@@ -144,7 +186,9 @@ const firstSheet = newSheet("Sheet 1");
 export const useWorkspace = create<State>((set, get) => ({
   dataset: null,
   sheets: [firstSheet],
+  dashboards: [],
   activeSheetId: firstSheet.id,
+  activeDashboardId: null,
   past: [],
   future: [],
   openFilter: null,
@@ -158,7 +202,9 @@ export const useWorkspace = create<State>((set, get) => ({
     set({
       dataset,
       sheets: [sheet],
+      dashboards: [],
       activeSheetId: sheet.id,
+      activeDashboardId: null,
       past: [],
       future: [],
       openFilter: null,
@@ -296,8 +342,7 @@ export const useWorkspace = create<State>((set, get) => ({
       const entry = state.past[state.past.length - 1];
       if (!entry) return state;
       return {
-        sheets: entry.before.sheets,
-        activeSheetId: entry.before.activeSheetId,
+        ...entry.before,
         past: state.past.slice(0, -1),
         future: [entry, ...state.future],
         openFilter: null,
@@ -311,8 +356,7 @@ export const useWorkspace = create<State>((set, get) => ({
       const [entry, ...rest] = state.future;
       if (!entry) return state;
       return {
-        sheets: entry.after.sheets,
-        activeSheetId: entry.after.activeSheetId,
+        ...entry.after,
         past: [...state.past, entry],
         future: rest,
         openFilter: null,
@@ -328,11 +372,15 @@ export const useWorkspace = create<State>((set, get) => ({
   // "Sheet N" with the lowest unused N, added at the end and opened
   addSheet: () =>
     set((state) => {
-      const taken = new Set(state.sheets.map((sheet) => sheet.name));
-      let n = 1;
-      while (taken.has(`Sheet ${n}`)) n += 1;
-      const sheet = newSheet(`Sheet ${n}`);
-      return { ...commitSheets(state, [...state.sheets, sheet], sheet.id), openFilter: null };
+      const sheet = newSheet(nextName(state, "Sheet"));
+      return {
+        ...commitWorkbook(state, {
+          sheets: [...state.sheets, sheet],
+          activeSheetId: sheet.id,
+          activeDashboardId: null,
+        }),
+        openFilter: null,
+      };
     }),
 
   // A copy right after the original, named "<name> (2)", "(3)"… and opened
@@ -343,14 +391,16 @@ export const useWorkspace = create<State>((set, get) => ({
       const original = state.sheets[index];
 
       const base = original.name.replace(/ \(\d+\)$/, "");
-      const taken = new Set(state.sheets.map((sheet) => sheet.name));
       let n = 2;
-      while (taken.has(`${base} (${n})`)) n += 1;
+      while (nameTaken(state, `${base} (${n})`, "")) n += 1;
       const copy = { ...newSheet(`${base} (${n})`), spec: original.spec };
 
       const sheets = [...state.sheets];
       sheets.splice(index + 1, 0, copy);
-      return { ...commitSheets(state, sheets, copy.id), openFilter: null };
+      return {
+        ...commitWorkbook(state, { sheets, activeSheetId: copy.id, activeDashboardId: null }),
+        openFilter: null,
+      };
     }),
 
   renameSheet: (id, name) => {
@@ -360,14 +410,10 @@ export const useWorkspace = create<State>((set, get) => ({
     if (!sheet || trimmed === "") return false;
     if (trimmed === sheet.name) return true;
 
-    // Names are unique, ignoring case, so "sales" and "Sales" can't sit side by side
-    const clash = state.sheets.some(
-      (s) => s.id !== id && s.name.toLowerCase() === trimmed.toLowerCase()
-    );
-    if (clash) return false;
+    if (nameTaken(state, trimmed, id)) return false;
 
     const sheets = state.sheets.map((s) => (s.id === id ? { ...s, name: trimmed } : s));
-    set(commitSheets(state, sheets, state.activeSheetId));
+    set(commitWorkbook(state, { sheets }));
     return true;
   },
 
@@ -380,14 +426,98 @@ export const useWorkspace = create<State>((set, get) => ({
       const sheets = state.sheets.filter((sheet) => sheet.id !== id);
       let activeSheetId = state.activeSheetId;
       if (id === state.activeSheetId) activeSheetId = sheets[Math.max(0, index - 1)].id;
-      return { ...commitSheets(state, sheets, activeSheetId), openFilter: null, status: null };
+      // A deleted sheet leaves every dashboard in the same undo step
+      const dashboards = state.dashboards.map((d) => ({
+        ...d,
+        sheetIds: d.sheetIds.filter((sheetId) => sheetId !== id),
+      }));
+      return {
+        ...commitWorkbook(state, { sheets, dashboards, activeSheetId }),
+        openFilter: null,
+        status: null,
+      };
     }),
 
-  // Moving between sheets isn't an undo step, as in Tableau
+  // Moving between sheets isn't an undo step, as in Tableau. Opening a sheet leaves any dashboard.
   setActiveSheet: (id) =>
     set((state) => {
-      if (id === state.activeSheetId) return state;
+      if (id === state.activeSheetId && state.activeDashboardId === null) return state;
       if (!state.sheets.some((sheet) => sheet.id === id)) return state;
-      return { activeSheetId: id, openFilter: null, lastEdit: null, status: null };
+      return {
+        activeSheetId: id,
+        activeDashboardId: null,
+        openFilter: null,
+        lastEdit: null,
+        status: null,
+      };
+    }),
+
+  addDashboard: () =>
+    set((state) => {
+      const dashboard = newDashboard(nextName(state, "Dashboard"));
+      return {
+        ...commitWorkbook(state, {
+          dashboards: [...state.dashboards, dashboard],
+          activeDashboardId: dashboard.id,
+        }),
+        openFilter: null,
+        status: null,
+      };
+    }),
+
+  renameDashboard: (id, name) => {
+    const state = get();
+    const trimmed = name.trim();
+    const dashboard = state.dashboards.find((d) => d.id === id);
+    if (!dashboard || trimmed === "") return false;
+    if (trimmed === dashboard.name) return true;
+    if (nameTaken(state, trimmed, id)) return false;
+
+    const dashboards = state.dashboards.map((d) => (d.id === id ? { ...d, name: trimmed } : d));
+    set(commitWorkbook(state, { dashboards }));
+    return true;
+  },
+
+  // Deleting the open dashboard shows the last sheet opened
+  deleteDashboard: (id) =>
+    set((state) => {
+      if (!state.dashboards.some((d) => d.id === id)) return state;
+      const dashboards = state.dashboards.filter((d) => d.id !== id);
+      let activeDashboardId = state.activeDashboardId;
+      if (id === activeDashboardId) activeDashboardId = null;
+      return commitWorkbook(state, { dashboards, activeDashboardId });
+    }),
+
+  setActiveDashboard: (id) =>
+    set((state) => {
+      if (id === state.activeDashboardId) return state;
+      if (!state.dashboards.some((d) => d.id === id)) return state;
+      return { activeDashboardId: id, openFilter: null, lastEdit: null, status: null };
+    }),
+
+  // Refused for a missing sheet, a sheet already there, or a full dashboard
+  addToDashboard: (dashboardId, sheetId) =>
+    set((state) => {
+      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
+      if (!dashboard) return state;
+      if (!state.sheets.some((sheet) => sheet.id === sheetId)) return state;
+      if (dashboard.sheetIds.includes(sheetId)) return state;
+      if (dashboard.sheetIds.length >= DASHBOARD_LIMIT) return state;
+
+      const dashboards = state.dashboards.map((d) =>
+        d.id === dashboardId ? { ...d, sheetIds: [...d.sheetIds, sheetId] } : d
+      );
+      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+    }),
+
+  removeFromDashboard: (dashboardId, sheetId) =>
+    set((state) => {
+      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
+      if (!dashboard || !dashboard.sheetIds.includes(sheetId)) return state;
+
+      const dashboards = state.dashboards.map((d) =>
+        d.id === dashboardId ? { ...d, sheetIds: d.sheetIds.filter((id) => id !== sheetId) } : d
+      );
+      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
     }),
 }));

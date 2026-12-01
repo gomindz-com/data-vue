@@ -21,6 +21,7 @@ type Props = {
   xLabel: string;
   yLabel: string;
   colorOf: (group: string) => string;
+  height?: number; // drawing height; dashboard tiles pass theirs
 };
 
 const HIT_RADIUS = 16;
@@ -61,7 +62,14 @@ const Dots = memo(function Dots({
   );
 });
 
-export default function ScatterChart({ points, width, xLabel, yLabel, colorOf }: Props) {
+export default function ScatterChart({
+  points,
+  width,
+  xLabel,
+  yLabel,
+  colorOf,
+  height = CHART_HEIGHT,
+}: Props) {
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
 
   const xs = points.map((p) => p.x);
@@ -76,7 +84,7 @@ export default function ScatterChart({ points, width, xLabel, yLabel, colorOf }:
   const top = 12;
   const bottom = 52;
   const innerW = Math.max(width - left - right, 50);
-  const innerH = CHART_HEIGHT - top - bottom;
+  const innerH = height - top - bottom;
 
   const sx = scaleLinear([xTicks[0], xTicks[xTicks.length - 1]], [0, innerW]);
   const sy = scaleLinear([yTicks[0], yTicks[yTicks.length - 1]], [innerH, 0]);
@@ -105,7 +113,7 @@ export default function ScatterChart({ points, width, xLabel, yLabel, colorOf }:
     <>
       <svg
         width={width}
-        height={CHART_HEIGHT}
+        height={height}
         role="img"
         aria-label={`Scatter plot of ${yLabel} against ${xLabel}`}
         onMouseLeave={() => setHover(null)}

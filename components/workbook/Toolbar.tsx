@@ -31,6 +31,7 @@ import { APP_NAME } from "@/lib/config";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 import { Divider, SoonSelect, ToolButton } from "./ToolButton";
+import type { WorkbookView } from "./WorkbookShell";
 
 // Show Me's icon: a tiny bar chart in the chart palette
 function ShowMeIcon() {
@@ -44,12 +45,13 @@ function ShowMeIcon() {
 }
 
 export default function Toolbar({
-  onSheet,
+  view,
   onOpenSheet,
 }: {
-  onSheet: boolean;
+  view: WorkbookView;
   onOpenSheet: () => void; // leave the Data Source page for the active sheet
 }) {
+  const onSheet = view === "sheet"; // sheet actions are off on the Data Source page and dashboards
   const router = useRouter();
   const dataset = useWorkspace((s) => s.dataset);
   const activeSheetId = useWorkspace((s) => s.activeSheetId);

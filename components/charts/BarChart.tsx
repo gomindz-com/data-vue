@@ -24,6 +24,7 @@ export type BarProps = {
   colorOf: (series: string) => string;
   hasColor: boolean; // series come from a Color field (otherwise one series)
   showTotal: boolean; // totals only make sense for SUM and COUNT
+  height?: number; // drawing height; dashboard tiles pass theirs. HBar sizes by row count instead.
 };
 
 const BAR_MAX = 72;
@@ -52,6 +53,7 @@ export default function BarChart({
   colorOf,
   hasColor,
   showTotal,
+  height = CHART_HEIGHT,
 }: BarProps) {
   const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
 
@@ -87,7 +89,7 @@ export default function BarChart({
   const every = rotate ? Math.max(1, Math.ceil(16 / step)) : 1;
   const bottom = (rotate ? Math.min(widest * 0.72, 110) + 22 : wraps ? 44 : 30) + 22;
   const top = 12;
-  const innerH = CHART_HEIGHT - top - bottom;
+  const innerH = height - top - bottom;
 
   const x = scaleBand(data.labels, [0, innerW], 0.35);
   const barW = Math.min(x.bandwidth, BAR_MAX);
@@ -100,7 +102,7 @@ export default function BarChart({
     <>
       <svg
         width={width}
-        height={CHART_HEIGHT}
+        height={height}
         role="img"
         aria-label={`Bar chart of ${yLabel} by ${xLabel}`}
         onMouseLeave={() => setHover(null)}

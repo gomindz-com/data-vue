@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { RESIZE_END_EVENT } from "@/components/app/ResizeHandle";
 
 export const CHART_HEIGHT = 380;
+const MIN_FILL_HEIGHT = 160; // below this, axes and labels collide
 export const AXIS_FONT = 12;
 
 // Measures its own width so charts draw at real pixel size (text stays 12px)
@@ -14,19 +15,26 @@ export function ChartFrame({
   children,
   className,
   opacity = 100,
+  fill = false,
 }: {
-  children: (width: number) => React.ReactNode;
+  children: (width: number, height: number) => React.ReactNode;
   className?: string;
   opacity?: number; // Marks card opacity, 0 to 100; applies to [data-mark] elements
+  fill?: boolean; // take the parent's height (dashboard tile) instead of the fixed chart height
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(CHART_HEIGHT);
 
   // While a pane is being dragged, keep the current drawing and redraw once on release
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setWidth(Math.floor(el.getBoundingClientRect().width));
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      setWidth(Math.floor(box.width));
+      if (fill) setHeight(Math.max(Math.floor(box.height), MIN_FILL_HEIGHT));
+    };
     const ro = new ResizeObserver(() => {
       if (!document.body.dataset.resizing) measure();
     });
@@ -36,16 +44,16 @@ export function ChartFrame({
       ro.disconnect();
       window.removeEventListener(RESIZE_END_EVENT, measure);
     };
-  }, []);
+  }, [fill]);
 
   return (
     <div
       ref={ref}
       data-chart-frame
-      className={cn("relative w-full", className)}
+      className={cn("relative w-full", fill && "h-full overflow-auto", className)}
       style={{ "--mark-opacity": opacity / 100 } as React.CSSProperties}
     >
-      {width > 0 && children(width)}
+      {width > 0 && children(width, height)}
     </div>
   );
 }

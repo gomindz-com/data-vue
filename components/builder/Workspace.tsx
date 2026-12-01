@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import FieldList from "@/components/data/FieldList";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import ChartRenderer from "@/components/charts/ChartRenderer";
-import { useWorkspace, type ShelfId } from "@/store/useWorkspace";
+import { selectActiveSheet, useWorkspace, type ShelfId } from "@/store/useWorkspace";
 import { distinctValues } from "@/lib/data/filter";
 import type { Field } from "@/lib/types";
 import { ShelfRow } from "./Shelf";
@@ -31,6 +31,7 @@ import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 export default function Workspace() {
   const dataset = useWorkspace((s) => s.dataset);
   const showMeOpen = useWorkspace((s) => s.showMeOpen);
+  const activeSheet = useWorkspace(selectActiveSheet);
   const addPill = useWorkspace((s) => s.addPill);
   const addFilter = useWorkspace((s) => s.addFilter);
   const [dragging, setDragging] = useState<Field | null>(null);
@@ -99,7 +100,7 @@ export default function Workspace() {
           <ShelfRow id="columns" label="Columns" icon={IconLayoutColumns} />
           <ShelfRow id="rows" label="Rows" icon={IconLayoutRows} />
           <div className="min-h-0 flex-1 overflow-auto bg-pane p-3">
-            <ChartRenderer />
+            <ChartRenderer sheet={activeSheet} variant="sheet" />
           </div>
         </main>
 

@@ -47,6 +47,7 @@ export default function LineChart({
   hasColor,
   isTime,
   shape,
+  height = CHART_HEIGHT,
 }: Props) {
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
 
@@ -59,7 +60,7 @@ export default function LineChart({
   const top = 12;
   const bottom = 52;
   const innerW = Math.max(width - left - right, 50);
-  const innerH = CHART_HEIGHT - top - bottom;
+  const innerH = height - top - bottom;
 
   // x position of each label, by index
   const xs = isTime ? timePositions(data.labels, innerW) : bandCenters(data.labels, innerW);
@@ -86,7 +87,7 @@ export default function LineChart({
     <>
       <svg
         width={width}
-        height={CHART_HEIGHT}
+        height={height}
         role="img"
         aria-label={`${shape === "line" ? "Line chart" : "Dot chart"} of ${yLabel} by ${xLabel}`}
         onMouseLeave={() => setHover(null)}
