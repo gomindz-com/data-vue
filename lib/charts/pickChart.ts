@@ -1,0 +1,148 @@
+import type { Field } from "../types";
+import {
+  aggOf,
+  grainOf,
+  type AggFn,
+  type DateGrain,
+  type MarkType,
+  type Pill,
+  type ViewSpec,
+} from "../spec";
+
+// What to draw, resolved from the view spec. Not the same thing as the ViewSpec.
+export type ChartPlan =
+  | {
+      type: "bar" | "line"; // what Automatic picks
+      mark: DrawnMark; // what is drawn: Automatic, or the Marks card override
+      horizontal: boolean; // true when the dimension is on Rows
+      dimension: Field;
+      measure: Field;
+      agg: AggFn;
+      grain: DateGrain;
+      color?: Field;
+    }
+  | { type: "scatter"; x: Field; y: Field; color?: Field };
+
+export type DrawnMark = Exclude<MarkType, "auto">;
+
+// Marks the Marks card can offer for a chart; only bars run horizontally so far
+export function marksFor(plan: ChartPlan | null): DrawnMark[] {
+  if (!plan || plan.type === "scatter") return ["circle"];
+  if (plan.horizontal) return ["bar"];
+  return ["bar", "line", "circle"];
+}
+
+// Either a chart (with notes about fields it ignored) or a hint saying what to drop next
+export type PickResult =
+  | { plan: ChartPlan; notes: string[] }
+  | { plan: null; hint: string };
+
+type Resolved = { pill: Pill; field: Field };
+
+export const EMPTY_HINT = "Drop fields on Columns and Rows to see a chart.";
+
+export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const resolve = (pills: Pill[]): Resolved[] =>
+    pills.flatMap((pill) => {
+      const field = byName.get(pill.field);
+      return field ? [{ pill, field }] : [];
+    });
+
+  const columns = resolve(spec.columns);
+  const rows = resolve(spec.rows);
+  const dimOf = (list: Resolved[]) => list.find((p) => p.field.role === "dimension");
+  const measureOf = (list: Resolved[]) => list.find((p) => p.field.role === "measure");
+
+  const colorField = spec.color ? byName.get(spec.color.field) : undefined;
+  const color = colorField?.role === "dimension" ? colorField : undefined;
+
+  const plan = choose(columns, rows, dimOf, measureOf, color);
+  if (!plan) return { plan: null, hint: hintFor(columns, rows) };
+  if (plan.type !== "scatter" && spec.mark !== "auto" && marksFor(plan).includes(spec.mark)) {
+    plan.mark = spec.mark;
+  }
+
+  // Fields on the shelves that this chart doesn't use yet
+  const used = new Set(
+    plan.type === "scatter"
+      ? [plan.x.name, plan.y.name]
+      : [plan.dimension.name, plan.measure.name]
+  );
+  const ignored = [...columns, ...rows]
+    .map((p) => p.field.name)
+    .filter((name) => !used.has(name));
+  const notes = ignored.length
+    ? [
+        `Not shown yet: ${ignored.join(", ")}. Charts use one field on Columns and one on Rows for now.`,
+      ]
+    : [];
+
+  return { plan, notes };
+}
+
+function choose(
+  columns: Resolved[],
+  rows: Resolved[],
+  dimOf: (l: Resolved[]) => Resolved | undefined,
+  measureOf: (l: Resolved[]) => Resolved | undefined,
+  color: Field | undefined
+): ChartPlan | null {
+  const colDim = dimOf(columns);
+  const colMeasure = measureOf(columns);
+  const rowDim = dimOf(rows);
+  const rowMeasure = measureOf(rows);
+
+  // Dimension on Columns, measure on Rows: vertical bars, or a line for dates
+  if (colDim && rowMeasure) {
+    return {
+      type: colDim.field.type === "date" ? "line" : "bar",
+      mark: colDim.field.type === "date" ? "line" : "bar",
+      horizontal: false,
+      dimension: colDim.field,
+      measure: rowMeasure.field,
+      agg: aggOf(rowMeasure.pill),
+      grain: grainOf(colDim.pill),
+      color,
+    };
+  }
+
+  // Dimension on Rows, measure on Columns: horizontal bars
+  if (rowDim && colMeasure) {
+    return {
+      type: "bar",
+      mark: "bar",
+      horizontal: true,
+      dimension: rowDim.field,
+      measure: colMeasure.field,
+      agg: aggOf(colMeasure.pill),
+      grain: grainOf(rowDim.pill),
+      color,
+    };
+  }
+
+  // Measure on both: scatter
+  if (colMeasure && rowMeasure) {
+    return { type: "scatter", x: colMeasure.field, y: rowMeasure.field, color };
+  }
+
+  return null;
+}
+
+function hintFor(columns: Resolved[], rows: Resolved[]): string {
+  if (columns.length === 0 && rows.length === 0) return EMPTY_HINT;
+
+  const describe = (list: Resolved[], other: "Rows" | "Columns") => {
+    const measure = list.find((p) => p.field.role === "measure");
+    const hasDim = list.some((p) => p.field.role === "dimension");
+    if (measure && hasDim) return `Move ${measure.field.name} to ${other}.`;
+    if (measure) {
+      return `Drop a dimension (blue) on ${other} to split ${measure.field.name}, or another measure for a scatter plot.`;
+    }
+    return `Drop a measure (green) on ${other} to see values.`;
+  };
+
+  if (rows.length === 0) return describe(columns, "Rows");
+  if (columns.length === 0) return describe(rows, "Columns");
+  return "Add a measure (green) to Columns or Rows to see values.";
+}
