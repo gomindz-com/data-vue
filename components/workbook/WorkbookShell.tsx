@@ -72,7 +72,7 @@ export default function WorkbookShell() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Toolbar onSheet={onSheet} />
+      <Toolbar onSheet={onSheet} onOpenSheet={() => setOnDataSource(false)} />
 
       <Tabs
         value={onDataSource ? DATA_TAB : activeSheetId}
