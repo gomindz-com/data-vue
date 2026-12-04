@@ -123,6 +123,11 @@
     --series-7: #6a4ce2;
     --series-8: #ec4647;
     --chart-other: #a3a3a3;
+    /* Sequential (heatmap): one blue, near-zero recedes toward the surface; ink per end */
+    --seq-low: #cce3fd;
+    --seq-high: #0e3d7e;
+    --seq-ink-low: #191919;
+    --seq-ink-high: #ffffff;
 }
 
 .dark {
@@ -186,6 +191,10 @@
     --series-7: #9887ef;
     --series-8: #eb6263;
     --chart-other: #6b6b6b;
+    --seq-low: #0e3d7e;
+    --seq-high: #cce3fd;
+    --seq-ink-low: #efefef;
+    --seq-ink-high: #191919;
 }
 
 /* Thin, quiet scrollbars everywhere. Standard properties (Chrome 121+, Firefox),

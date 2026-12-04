@@ -25,6 +25,10 @@ export type BarProps = {
   hasColor: boolean; // series come from a Color field (otherwise one series)
   showTotal: boolean; // totals only make sense for SUM and COUNT
   height?: number; // drawing height; dashboard tiles pass theirs. HBar sizes by row count instead.
+  // Panes: a value range shared by every pane, and which axes this pane draws
+  domain?: [number, number];
+  valueAxis?: boolean;
+  categoryAxis?: boolean;
 };
 
 const BAR_MAX = 72;
@@ -54,6 +58,9 @@ export default function BarChart({
   hasColor,
   showTotal,
   height = CHART_HEIGHT,
+  domain,
+  valueAxis = true,
+  categoryAxis = true,
 }: BarProps) {
   const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
 
@@ -68,14 +75,18 @@ export default function BarChart({
     }
     return { pos, neg };
   });
-  const ticks = niceTicks(
-    Math.min(0, ...extents.map((e) => e.neg)),
-    Math.max(0, ...extents.map((e) => e.pos))
-  );
+  let low = Math.min(0, ...extents.map((e) => e.neg));
+  let high = Math.max(0, ...extents.map((e) => e.pos));
+  if (domain) {
+    low = domain[0];
+    high = domain[1];
+  }
+  const ticks = niceTicks(low, high);
   const fmt = tickFormatter(ticks);
 
   const texts = data.labels.map((l) => truncate(formatLabel(l), 24));
-  const left = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
+  let left = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
+  if (!valueAxis) left = 8;
   const innerW = Math.max(width - left - 8, 50);
   const step = innerW / Math.max(data.labels.length, 1);
   // Labels: one line if they fit, else wrap onto two lines (like "Office / Supplies"),
@@ -87,7 +98,8 @@ export default function BarChart({
     widest > room && wrapped.every((ls) => Math.max(...ls.map((l) => textWidth(l))) <= room);
   const rotate = widest > room && !wraps;
   const every = rotate ? Math.max(1, Math.ceil(16 / step)) : 1;
-  const bottom = (rotate ? Math.min(widest * 0.72, 110) + 22 : wraps ? 44 : 30) + 22;
+  let bottom = (rotate ? Math.min(widest * 0.72, 110) + 22 : wraps ? 44 : 30) + 22;
+  if (!categoryAxis) bottom = 8;
   const top = 12;
   const innerH = height - top - bottom;
 
@@ -112,9 +124,11 @@ export default function BarChart({
           {ticks.map((t) => (
             <g key={t}>
               <line x1={0} x2={innerW} y1={y(t)} y2={y(t)} stroke="var(--chart-grid)" />
-              <text x={-8} y={y(t)} textAnchor="end" dominantBaseline="middle" {...axisText}>
-                {fmt(t)}
-              </text>
+              {valueAxis && (
+                <text x={-8} y={y(t)} textAnchor="end" dominantBaseline="middle" {...axisText}>
+                  {fmt(t)}
+                </text>
+              )}
             </g>
           ))}
 
@@ -160,7 +174,7 @@ export default function BarChart({
                   return d ? <path key={s.name} d={d} fill={colorOf(s.name)} data-mark /> : null;
                 })}
 
-                {i % every === 0 && (
+                {categoryAxis && i % every === 0 && (
                   <text
                     {...axisText}
                     fill="var(--chart-ink)"
@@ -199,16 +213,20 @@ export default function BarChart({
           {/* baseline at 0 */}
           <line x1={0} x2={innerW} y1={y0} y2={y0} stroke="var(--chart-axis)" />
 
-          <text x={innerW / 2} y={innerH + bottom - 8} textAnchor="middle" {...axisTitle}>
-            {xLabel}
-          </text>
-          <text
-            transform={`translate(${-left + 12},${innerH / 2}) rotate(-90)`}
-            textAnchor="middle"
-            {...axisTitle}
-          >
-            {yLabel}
-          </text>
+          {categoryAxis && (
+            <text x={innerW / 2} y={innerH + bottom - 8} textAnchor="middle" {...axisTitle}>
+              {xLabel}
+            </text>
+          )}
+          {valueAxis && (
+            <text
+              transform={`translate(${-left + 12},${innerH / 2}) rotate(-90)`}
+              textAnchor="middle"
+              {...axisTitle}
+            >
+              {yLabel}
+            </text>
+          )}
         </g>
       </svg>
 

@@ -52,17 +52,28 @@ export default function LineChart({
   isTime,
   shape,
   height = CHART_HEIGHT,
+  domain,
+  valueAxis = true,
+  categoryAxis = true,
 }: Props) {
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
 
   const all = data.series.flatMap((s) => Object.values(s.values));
-  const ticks = niceTicks(Math.min(0, ...all), Math.max(0, ...all));
+  let low = Math.min(0, ...all);
+  let high = Math.max(0, ...all);
+  if (domain) {
+    low = domain[0];
+    high = domain[1];
+  }
+  const ticks = niceTicks(low, high);
   const fmt = tickFormatter(ticks);
 
-  const left = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
+  let left = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
+  if (!valueAxis) left = 8;
   const right = 24;
   const top = 12;
-  const bottom = 52;
+  let bottom = 52;
+  if (!categoryAxis) bottom = 8;
   const innerW = Math.max(width - left - right, 50);
   const innerH = height - top - bottom;
 
@@ -109,14 +120,17 @@ export default function LineChart({
                 y2={y(t)}
                 stroke={t === 0 ? "var(--chart-axis)" : "var(--chart-grid)"}
               />
-              <text x={-8} y={y(t)} textAnchor="end" dominantBaseline="middle" {...axisText}>
-                {fmt(t)}
-              </text>
+              {valueAxis && (
+                <text x={-8} y={y(t)} textAnchor="end" dominantBaseline="middle" {...axisText}>
+                  {fmt(t)}
+                </text>
+              )}
             </g>
           ))}
 
           {data.labels.map(
             (label, j) =>
+              categoryAxis &&
               j % every === 0 && (
                 <text key={label} x={xs[j]} y={innerH + 18} textAnchor="middle" {...axisText}>
                   <title>{formatLabel(label)}</title>
@@ -187,16 +201,20 @@ export default function LineChart({
           {/* hit target: the whole plot */}
           <rect width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} />
 
-          <text x={innerW / 2} y={innerH + 44} textAnchor="middle" {...axisTitle}>
-            {xLabel}
-          </text>
-          <text
-            transform={`translate(${-left + 12},${innerH / 2}) rotate(-90)`}
-            textAnchor="middle"
-            {...axisTitle}
-          >
-            {yLabel}
-          </text>
+          {categoryAxis && (
+            <text x={innerW / 2} y={innerH + 44} textAnchor="middle" {...axisTitle}>
+              {xLabel}
+            </text>
+          )}
+          {valueAxis && (
+            <text
+              transform={`translate(${-left + 12},${innerH / 2}) rotate(-90)`}
+              textAnchor="middle"
+              {...axisTitle}
+            >
+              {yLabel}
+            </text>
+          )}
         </g>
       </svg>
 

@@ -23,7 +23,8 @@ export type MarkType =
   | "circle"
   | "text"
   | "pie"
-  | "treemap";
+  | "treemap"
+  | "heatmap";
 
 export type ViewSpec = {
   columns: Pill[];

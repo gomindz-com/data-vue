@@ -18,7 +18,12 @@ import {
 } from "@/components/ui/empty";
 import { useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
-import { aggregateSeries, aggregateTotal, toLabel } from "@/lib/data/aggregate";
+import {
+  aggregatePanes,
+  aggregateSeries,
+  aggregateTotal,
+  toLabel,
+} from "@/lib/data/aggregate";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
 import { formatValue } from "@/lib/charts/format";
@@ -58,6 +63,7 @@ function titleFor(plan: ChartPlan) {
     plan.dimension.type === "date"
       ? `${GRAIN_WORD[plan.grain]} of ${plan.dimension.name}`
       : plan.dimension.name;
+  if (plan.pane) return `${plan.measure.name} by ${plan.pane.field.name} and ${by}`;
   return `${plan.measure.name} by ${by}`;
 }
 
@@ -156,6 +162,20 @@ export default function ChartRenderer({
     });
   }, [plan, rows, scale]);
 
+  // A pane dimension: the same chart once per pane value (the status bar still reads `grouped`)
+  const paneResult = useMemo(() => {
+    if (!plan || plan.type === "scatter" || plan.type === "card" || !plan.pane) return null;
+    return aggregatePanes(rows, plan.pane, {
+      dimension: plan.dimension,
+      measure: plan.measure,
+      color: plan.color,
+      agg: plan.agg,
+      grain: plan.grain,
+      fold: scale.fold,
+      seriesOrder: scale.names,
+    });
+  }, [plan, rows, scale]);
+
   const points = useMemo(() => {
     if (!plan || plan.type !== "scatter") return null;
     const color = plan.color;
@@ -188,7 +208,6 @@ export default function ChartRenderer({
       return;
     }
     if (!grouped) return;
-    const marks = grouped.series.reduce((n, s) => n + Object.keys(s.values).length, 0);
     const n = grouped.labels.length;
     let detail = `1 row by ${n} columns`;
     if (plan.dimension.type === "date") detail = "1 row by 1 column";
@@ -196,6 +215,14 @@ export default function ChartRenderer({
     if (plan.mark === "text") {
       const columns = grouped.series.length;
       detail = `${n} rows by ${columns} ${columns === 1 ? "column" : "columns"}`;
+    }
+    let marks = grouped.series.reduce((n, s) => n + Object.keys(s.values).length, 0);
+    if (plan.pane && paneResult) {
+      detail = `${paneResult.panes.length} panes by ${plan.pane.field.name}`;
+      marks = 0;
+      for (const p of paneResult.panes) {
+        for (const s of p.data.series) marks += Object.keys(s.values).length;
+      }
     }
     const total =
       plan.agg === "avg"
@@ -207,7 +234,7 @@ export default function ChartRenderer({
             )
           )}`;
     setStatus({ marks, detail, total });
-  }, [isTile, plan, rows.length, grouped, points, cardValue, setStatus]);
+  }, [isTile, plan, rows.length, grouped, paneResult, points, cardValue, setStatus]);
   useEffect(() => {
     if (isTile) return;
     return () => setStatus(null);
@@ -253,6 +280,12 @@ export default function ChartRenderer({
   }
 
   const notes = result.plan ? [...result.notes] : [];
+  if (plan.type !== "scatter" && plan.type !== "card" && plan.pane && paneResult) {
+    const { panes, count } = paneResult;
+    if (count > panes.length) {
+      notes.push(`Showing the first ${panes.length} of ${count} ${plan.pane.field.name} values. Filter ${plan.pane.field.name} to choose which.`);
+    }
+  }
   const filterText = describeFilters(spec.filters, (f) => distinctValues(dataset.rows, f));
 
   const subtitle = [
@@ -264,8 +297,10 @@ export default function ChartRenderer({
     .filter(Boolean)
     .join(" · ");
 
+  // A heatmap names its Color values on the grid itself and draws its own value ramp
+  const isHeatmap = plan.type !== "scatter" && plan.type !== "card" && plan.mark === "heatmap";
   const legend =
-    plan.color && scale.names.length > 1 ? (
+    plan.color && scale.names.length > 1 && !isHeatmap ? (
       <Legend title={plan.color.name} names={scale.names} colorOf={scale.colorOf} />
     ) : null;
 
@@ -324,6 +359,7 @@ export default function ChartRenderer({
       <GroupedChart
         plan={plan}
         data={grouped}
+        panes={paneResult?.panes ?? null}
         colorOf={scale.colorOf}
         opacity={spec.opacity}
         fill={isTile}

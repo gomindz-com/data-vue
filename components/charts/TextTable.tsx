@@ -3,7 +3,7 @@
 // A text table (crosstab): the dimension's values down the rows, one column per Color value
 // (or the measure alone). Numbers are the marks; a total row closes SUM and COUNT tables.
 
-import type { Grouped } from "@/lib/data/aggregate";
+import type { Grouped, PaneData } from "@/lib/data/aggregate";
 import { formatValue } from "@/lib/charts/format";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +17,8 @@ export default function TextTable({
   measureLabel,
   opacity,
   fill,
+  panes,
+  paneLabel,
 }: {
   data: Grouped;
   formatLabel?: (label: string) => string;
@@ -27,11 +29,23 @@ export default function TextTable({
   measureLabel: string; // e.g. SUM(Sales)
   opacity: number; // Marks card opacity, 0 to 100
   fill: boolean; // fill a dashboard tile (and scroll inside it)
+  panes?: PaneData[] | null; // a second dimension: its values head groups of rows
+  paneLabel?: string;
 }) {
   const labelText = (label: string) => (formatLabel ? formatLabel(label) : label);
-  const columnTotals = data.series.map((s) =>
-    Object.values(s.values).reduce((sum, v) => sum + v, 0)
-  );
+  let groups: { name: string | null; data: Grouped }[] = [{ name: null, data }];
+  if (panes) groups = panes;
+
+  // Columns: every series in any group, in the order first seen; totals over all groups
+  const columns: string[] = [];
+  const totals = new Map<string, number>();
+  for (const g of groups) {
+    for (const s of g.data.series) {
+      if (!totals.has(s.name)) columns.push(s.name);
+      const sum = Object.values(s.values).reduce((a, b) => a + b, 0);
+      totals.set(s.name, (totals.get(s.name) ?? 0) + sum);
+    }
+  }
 
   return (
     <div
@@ -45,15 +59,20 @@ export default function TextTable({
         </caption>
         <thead className="sticky top-0 bg-card shadow-[0_1px_0_var(--border)]">
           <tr>
+            {panes && (
+              <th scope="col" className="px-3 py-2 text-left font-medium text-muted-foreground">
+                {paneLabel}
+              </th>
+            )}
             <th scope="col" className="px-3 py-2 text-left font-medium text-muted-foreground">
               {dimLabel}
             </th>
-            {data.series.map((s) => (
-              <th key={s.name} scope="col" className="px-3 py-2 text-right font-medium">
+            {columns.map((name) => (
+              <th key={name} scope="col" className="px-3 py-2 text-right font-medium">
                 {hasColor ? (
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-sm" style={{ background: colorOf(s.name) }} />
-                    {s.name}
+                    <span className="size-2.5 rounded-sm" style={{ background: colorOf(name) }} />
+                    {name}
                   </span>
                 ) : (
                   measureLabel
@@ -62,32 +81,49 @@ export default function TextTable({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {data.labels.map((label) => (
-            <tr key={label} className="border-t hover:bg-muted/60">
-              <th scope="row" className="px-3 py-1.5 text-left font-normal">
-                {labelText(label)}
-              </th>
-              {data.series.map((s) => {
-                const value = s.values[label];
-                return (
-                  <td key={s.name} className="px-3 py-1.5 text-right">
-                    {value !== undefined && <span data-mark>{formatValue(value)}</span>}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
+        {groups.map((g) => {
+          // Panes share one label list; a group shows only the labels it has values for
+          const labels = g.data.labels.filter((l) =>
+            g.data.series.some((s) => s.values[l] !== undefined)
+          );
+          return (
+            <tbody key={g.name ?? "all"}>
+              {labels.map((label, i) => (
+                <tr key={label} className="border-t hover:bg-muted/60">
+                  {g.name !== null && i === 0 && (
+                    <th
+                      scope="rowgroup"
+                      rowSpan={labels.length}
+                      className="border-r px-3 py-1.5 text-left align-top font-medium"
+                    >
+                      {g.name}
+                    </th>
+                  )}
+                  <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                    {labelText(label)}
+                  </th>
+                  {columns.map((name) => {
+                    const value = g.data.series.find((s) => s.name === name)?.values[label];
+                    return (
+                      <td key={name} className="px-3 py-1.5 text-right">
+                        {value !== undefined && <span data-mark>{formatValue(value)}</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          );
+        })}
         {showTotal && (
           <tfoot className="sticky bottom-0 bg-card shadow-[0_-1px_0_var(--border)]">
             <tr>
-              <th scope="row" className="px-3 py-2 text-left font-medium">
+              <th scope="row" colSpan={panes ? 2 : 1} className="px-3 py-2 text-left font-medium">
                 Total
               </th>
-              {columnTotals.map((total, i) => (
-                <td key={data.series[i].name} className="px-3 py-2 text-right font-medium">
-                  {formatValue(total)}
+              {columns.map((name) => (
+                <td key={name} className="px-3 py-2 text-right font-medium">
+                  {formatValue(totals.get(name) ?? 0)}
                 </td>
               ))}
             </tr>

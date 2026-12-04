@@ -89,3 +89,35 @@ export function aggregateSeries(rows: Row[], opts: Options): Grouped {
 
   return { labels, series };
 }
+
+export type PaneData = { name: string; data: Grouped };
+export const MAX_PANES = 12;
+
+// One Grouped per value of the pane field (first MAX_PANES in order), all with the same
+// category list so their marks line up. `count` is how many pane values there were in all.
+export function aggregatePanes(
+  rows: Row[],
+  pane: { field: Field; grain: DateGrain },
+  opts: Options
+): { panes: PaneData[]; count: number } {
+  const isDate = pane.field.type === "date";
+  const byPane = new Map<string, Row[]>();
+  for (const row of rows) {
+    const name = isDate ? bucketKey(row[pane.field.name], pane.grain) : toLabel(row[pane.field.name]);
+    if (name === null) continue;
+    if (!byPane.has(name)) byPane.set(name, []);
+    byPane.get(name)!.push(row);
+  }
+
+  // Dates in time order, everything else A to Z
+  const names = [...byPane.keys()].sort(isDate ? undefined : byText);
+  const panes = names.slice(0, MAX_PANES).map((name) => ({
+    name,
+    data: aggregateSeries(byPane.get(name)!, opts),
+  }));
+
+  const allLabels = new Set(panes.flatMap((p) => p.data.labels));
+  const labels = [...allLabels].sort(opts.dimension.type === "date" ? undefined : byText);
+  for (const p of panes) p.data.labels = labels;
+  return { panes, count: names.length };
+}

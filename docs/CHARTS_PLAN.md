@@ -4,7 +4,7 @@ Asked for before the demo: about 10 chart types instead of 7. Following Tableau,
 
 Built in 3 steps. Stop after every step for review; do not batch steps. The demo script in [PROTOTYPE_PLAN.md](PROTOTYPE_PLAN.md) must pass after every step.
 
-**Status (4 December): Steps 1 and 2 done.** Added at the user's request with Step 2: the Marks card **Label** encoding, Tableau's way to build a card. A measure on Label with Columns and Rows empty is a card; with only a dimension on Columns or Rows it is a text table; next to a chart it is ignored with a note (mark labels come later). Show Me Card now puts the measure on Label. Treemap, like pie, is SUM/COUNT only: folding the smallest into "Other" adds values, which is wrong for averages.
+**Status (4 December): all 3 steps done.** Heatmap: the ramp ends are the reference blue's steps 100 and 700, mixed in OKLab per cell, reversed in dark mode; cell text flips ink at 65% of the ramp in light mode and 35% in dark. Earlier: Added at the user's request with Step 2: the Marks card **Label** encoding, Tableau's way to build a card. A measure on Label with Columns and Rows empty is a card; with only a dimension on Columns or Rows it is a text table; next to a chart it is ignored with a note (mark labels come later). Show Me Card now puts the measure on Label. Treemap, like pie, is SUM/COUNT only: folding the smallest into "Other" adds values, which is wrong for averages.
 
 ## Agreed decisions (do not relitigate)
 

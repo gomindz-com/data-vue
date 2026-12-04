@@ -1,15 +1,16 @@
 "use client";
 
-// Every chart that splits a dimension by a measure: bars, lines, areas, dots, text tables,
-// pies and treemaps.
-// The plan says which mark to draw; the data is already aggregated.
+// Every chart that splits a dimension by a measure, in panes or not. The plan says which mark
+// to draw; the data is already aggregated.
 
 import type { SeriesPlan } from "@/lib/charts/pickChart";
-import type { Grouped } from "@/lib/data/aggregate";
+import type { Grouped, PaneData } from "@/lib/data/aggregate";
 import { formatBucket } from "@/lib/data/dates";
 import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";
+import HeatmapChart from "./HeatmapChart";
 import LineChart from "./LineChart";
+import PanedChart from "./PanedChart";
 import PieChart from "./PieChart";
 import TextTable from "./TextTable";
 import TreemapChart from "./TreemapChart";
@@ -18,21 +19,22 @@ import { ChartFrame } from "./parts";
 export default function GroupedChart({
   plan,
   data,
+  panes,
   colorOf,
   opacity,
   fill,
 }: {
   plan: SeriesPlan;
   data: Grouped;
+  panes: PaneData[] | null; // set when the plan has a pane dimension
   colorOf: (series: string) => string;
   opacity: number; // Marks card opacity, 0 to 100
   fill: boolean; // fill a dashboard tile
 }) {
   const measureLabel = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
   const isDate = plan.dimension.type === "date";
-  let dimLabel = plan.dimension.name;
-  if (isDate) dimLabel = `${plan.grain.toUpperCase()}(${plan.dimension.name})`;
   const grain = plan.grain;
+  const dimLabel = isDate ? `${grain.toUpperCase()}(${plan.dimension.name})` : plan.dimension.name;
   const common = {
     data,
     formatLabel: isDate ? (l: string) => formatBucket(l, grain) : undefined,
@@ -45,6 +47,8 @@ export default function GroupedChart({
     return (
       <TextTable
         {...common}
+        panes={panes}
+        paneLabel={plan.pane?.field.name}
         dimLabel={dimLabel}
         measureLabel={measureLabel}
         opacity={opacity}
@@ -54,6 +58,27 @@ export default function GroupedChart({
   }
 
   const mark = plan.mark;
+  const pane = plan.pane;
+  if (pane && panes) {
+    return (
+      <ChartFrame opacity={opacity} fill={fill}>
+        {(width, height) => (
+          <PanedChart
+            plan={plan}
+            pane={pane}
+            panes={panes}
+            width={width}
+            height={height}
+            fill={fill}
+            dimLabel={dimLabel}
+            measureLabel={measureLabel}
+            isDate={isDate}
+            common={common}
+          />
+        )}
+      </ChartFrame>
+    );
+  }
   return (
     <ChartFrame opacity={opacity} fill={fill}>
       {(width, height) => {
@@ -62,6 +87,18 @@ export default function GroupedChart({
             <PieChart
               plan={plan}
               data={data}
+              width={width}
+              height={height}
+              measureLabel={measureLabel}
+            />
+          );
+        }
+        if (mark === "heatmap") {
+          return (
+            <HeatmapChart
+              data={data}
+              horizontal={plan.horizontal}
+              formatLabel={common.formatLabel}
               width={width}
               height={height}
               measureLabel={measureLabel}

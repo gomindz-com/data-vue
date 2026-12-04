@@ -3,6 +3,7 @@ import {
   IconChartBar,
   IconChartBarOff,
   IconChartDots,
+  IconChartGridDots,
   IconChartLine,
   IconChartPie,
   IconChartTreemap,
@@ -24,5 +25,6 @@ export default function ChartIcon({ plan, className }: { plan: ChartPlan | null;
   if (plan.mark === "text") return <IconTable className={className} />;
   if (plan.mark === "pie") return <IconChartPie className={className} />;
   if (plan.mark === "treemap") return <IconChartTreemap className={className} />;
+  if (plan.mark === "heatmap") return <IconChartGridDots className={className} />;
   return <IconChartBar className={cn(className, plan.horizontal && "rotate-90")} />;
 }

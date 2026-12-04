@@ -15,6 +15,7 @@ export type ShowMeType =
   | "area"
   | "pie"
   | "treemap"
+  | "heatmap"
   | "scatter";
 
 export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
@@ -26,6 +27,7 @@ export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
   { type: "area", name: "Area (continuous)", needs: "1 date, 1 or more measures" },
   { type: "pie", name: "Pie chart", needs: "1 dimension (not a date), 1 measure as SUM or COUNT" },
   { type: "treemap", name: "Treemap", needs: "1 dimension (not a date), 1 measure as SUM or COUNT" },
+  { type: "heatmap", name: "Heatmap (highlight table)", needs: "2 dimensions, 1 measure" },
   { type: "scatter", name: "Scatter plot", needs: "2 or more measures" },
   { type: "card", name: "Card (one number)", needs: "1 measure on Label, no dimensions" },
 ];
@@ -66,7 +68,7 @@ export function available(spec: ViewSpec, fields: Field[]): Set<ShowMeType> {
   const out = new Set<ShowMeType>();
   if (measures.length >= 1) out.add("card");
   if (dims.length >= 1 && measures.length >= 1) out.add("text").add("bar").add("hbar");
-  if (dims.length >= 2 && measures.length >= 1) out.add("stacked");
+  if (dims.length >= 2 && measures.length >= 1) out.add("stacked").add("heatmap");
   if (dates.length >= 1 && measures.length >= 1) out.add("line").add("area");
   if (measures.length >= 2) out.add("scatter");
   const addsUp = measures.length >= 1 && aggOf(measures[0].pill) !== "avg";
@@ -84,6 +86,7 @@ export function currentType(plan: ChartPlan | null): ShowMeType | null {
   if (plan.mark === "area") return "area";
   if (plan.mark === "pie") return "pie";
   if (plan.mark === "treemap") return "treemap";
+  if (plan.mark === "heatmap") return "heatmap";
   if (plan.mark === "circle") return null; // no Show Me thumbnail for dots yet
   return plan.color ? "stacked" : "bar";
 }
@@ -142,6 +145,16 @@ export function layout(type: ShowMeType, spec: ViewSpec, fields: Field[]): ViewS
         rows: [measures[0].pill],
         color: second?.pill ?? null,
         mark: "text",
+      };
+    }
+    case "heatmap": {
+      const [dim, second] = others.length >= 2 ? others : dims;
+      return {
+        ...base,
+        columns: [dim.pill],
+        rows: [measures[0].pill],
+        color: second.pill,
+        mark: "heatmap",
       };
     }
     case "pie":

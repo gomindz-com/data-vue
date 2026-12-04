@@ -13,6 +13,9 @@ const ROW = 32;
 const GAP = 2;
 const identity = (s: string) => s;
 
+// Panes line their bars up by sharing one label column width
+type HBarProps = BarProps & { labelWidth?: number };
+
 // xLabel: the measure along the bottom; yLabel: the dimension down the side
 export default function HBarChart({
   data,
@@ -23,7 +26,11 @@ export default function HBarChart({
   colorOf,
   hasColor,
   showTotal,
-}: BarProps) {
+  domain,
+  valueAxis = true,
+  categoryAxis = true,
+  labelWidth,
+}: HBarProps) {
   const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
 
   const extents = data.labels.map((label) => {
@@ -36,17 +43,22 @@ export default function HBarChart({
     }
     return { pos, neg };
   });
-  const ticks = niceTicks(
-    Math.min(0, ...extents.map((e) => e.neg)),
-    Math.max(0, ...extents.map((e) => e.pos))
-  );
+  let low = Math.min(0, ...extents.map((e) => e.neg));
+  let high = Math.max(0, ...extents.map((e) => e.pos));
+  if (domain) {
+    low = domain[0];
+    high = domain[1];
+  }
+  const ticks = niceTicks(low, high);
   const fmt = tickFormatter(ticks);
 
   const texts = data.labels.map((l) => truncate(formatLabel(l), 22));
-  const left = Math.min(Math.max(...texts.map((t) => textWidth(t))) + 16, 180);
+  let left = labelWidth ?? Math.min(Math.max(...texts.map((t) => textWidth(t))) + 16, 180);
+  if (!categoryAxis) left = 8;
   const right = 16;
   const top = 24; // room for the dimension title
-  const bottom = 48;
+  let bottom = 48;
+  if (!valueAxis) bottom = 8;
   const innerW = Math.max(width - left - right, 50);
   const innerH = Math.max(data.labels.length * ROW, 96);
   const height = innerH + top + bottom;
@@ -69,9 +81,11 @@ export default function HBarChart({
           {ticks.map((t) => (
             <g key={t}>
               <line x1={x(t)} x2={x(t)} y1={0} y2={innerH} stroke="var(--chart-grid)" />
-              <text x={x(t)} y={innerH + 18} textAnchor="middle" {...axisText}>
-                {fmt(t)}
-              </text>
+              {valueAxis && (
+                <text x={x(t)} y={innerH + 18} textAnchor="middle" {...axisText}>
+                  {fmt(t)}
+                </text>
+              )}
             </g>
           ))}
 
@@ -114,17 +128,19 @@ export default function HBarChart({
                   }
                   return d ? <path key={s.name} d={d} fill={colorOf(s.name)} data-mark /> : null;
                 })}
-                <text
-                  x={-10}
-                  y={y.position(label) + y.bandwidth / 2}
-                  textAnchor="end"
-                  dominantBaseline="middle"
-                  {...axisText}
-                  fill="var(--chart-ink)"
-                >
-                  <title>{formatLabel(label)}</title>
-                  {texts[i]}
-                </text>
+                {categoryAxis && (
+                  <text
+                    x={-10}
+                    y={y.position(label) + y.bandwidth / 2}
+                    textAnchor="end"
+                    dominantBaseline="middle"
+                    {...axisText}
+                    fill="var(--chart-ink)"
+                  >
+                    <title>{formatLabel(label)}</title>
+                    {texts[i]}
+                  </text>
+                )}
                 <rect
                   x={-left}
                   y={y.position(label) - (y.step - y.bandwidth) / 2}
@@ -139,12 +155,16 @@ export default function HBarChart({
 
           <line x1={x0} x2={x0} y1={0} y2={innerH} stroke="var(--chart-axis)" />
 
-          <text x={innerW / 2} y={innerH + 42} textAnchor="middle" {...axisTitle}>
-            {xLabel}
-          </text>
-          <text x={-left + 4} y={-10} {...axisTitle}>
-            {yLabel}
-          </text>
+          {valueAxis && (
+            <text x={innerW / 2} y={innerH + 42} textAnchor="middle" {...axisTitle}>
+              {xLabel}
+            </text>
+          )}
+          {categoryAxis && (
+            <text x={-left + 4} y={-10} {...axisTitle}>
+              {yLabel}
+            </text>
+          )}
         </g>
       </svg>
 

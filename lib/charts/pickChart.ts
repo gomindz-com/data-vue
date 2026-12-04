@@ -25,7 +25,12 @@ export type SeriesPlan = {
   agg: AggFn;
   grain: DateGrain;
   color?: Field;
+  pane?: Pane; // a second dimension: one copy of the chart per value
 };
+
+// Tableau's panes: "across" when two dimensions share Columns (the first is the outer header),
+// "down" when the other shelf holds a dimension too (small multiples)
+export type Pane = { field: Field; grain: DateGrain; direction: "across" | "down" };
 
 export type DrawnMark = Exclude<MarkType, "auto">;
 
@@ -37,6 +42,7 @@ export const MARK_NAME: Record<DrawnMark, string> = {
   text: "Text table",
   pie: "Pie",
   treemap: "Treemap",
+  heatmap: "Heatmap",
 };
 
 // Marks the Marks card can offer for a chart; lines, areas and dots need a horizontal axis
@@ -49,6 +55,9 @@ export function marksFor(plan: ChartPlan | null): DrawnMark[] {
   if (!plan.color && plan.dimension.type !== "date" && plan.agg !== "avg") {
     marks.push("pie", "treemap");
   }
+  // Two dimensions (one on Color) make the grid's two sides
+  // In panes each heatmap would need its own scale, so it isn't offered there
+  if (plan.color && !plan.pane) marks.push("heatmap");
   return marks;
 }
 
@@ -107,6 +116,7 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
       ? [plan.x.name, plan.y.name]
       : [plan.dimension.name, plan.measure.name]
   );
+  if (plan.type !== "scatter" && plan.pane) used.add(plan.pane.field.name);
   const ignored = [...columns, ...rows]
     .map((p) => p.field.name)
     .filter((name) => !used.has(name));
@@ -136,31 +146,54 @@ function choose(
   const rowDim = dimOf(rows);
   const rowMeasure = measureOf(rows);
 
-  // Dimension on Columns, measure on Rows: vertical bars, or a line for dates
+  // Dimension on Columns, measure on Rows: vertical bars, or a line for dates.
+  // The last dimension on Columns draws the marks; a second one makes panes.
   if (colDim && rowMeasure) {
+    const colDims = columns.filter((p) => p.field.role === "dimension");
+    const inner = colDims[colDims.length - 1];
+    const outerRow = dimOf(rows);
+    let pane: Pane | undefined;
+    if (colDims.length >= 2) {
+      pane = { field: colDims[0].field, grain: grainOf(colDims[0].pill), direction: "across" };
+    } else if (outerRow) {
+      pane = { field: outerRow.field, grain: grainOf(outerRow.pill), direction: "down" };
+    }
+    const isDate = inner.field.type === "date";
     return {
-      type: colDim.field.type === "date" ? "line" : "bar",
-      mark: colDim.field.type === "date" ? "line" : "bar",
+      type: isDate ? "line" : "bar",
+      mark: isDate ? "line" : "bar",
       horizontal: false,
-      dimension: colDim.field,
+      dimension: inner.field,
       measure: rowMeasure.field,
       agg: aggOf(rowMeasure.pill),
-      grain: grainOf(colDim.pill),
+      grain: grainOf(inner.pill),
       color,
+      pane,
     };
   }
 
-  // Dimension on Rows, measure on Columns: horizontal bars
+  // Dimension on Rows, measure on Columns: horizontal bars. The last dimension on Rows draws
+  // the bars; a second one nests them in panes down, one on Columns sets panes across.
   if (rowDim && colMeasure) {
+    const rowDims = rows.filter((p) => p.field.role === "dimension");
+    const inner = rowDims[rowDims.length - 1];
+    const outerCol = dimOf(columns);
+    let pane: Pane | undefined;
+    if (rowDims.length >= 2) {
+      pane = { field: rowDims[0].field, grain: grainOf(rowDims[0].pill), direction: "down" };
+    } else if (outerCol) {
+      pane = { field: outerCol.field, grain: grainOf(outerCol.pill), direction: "across" };
+    }
     return {
       type: "bar",
       mark: "bar",
       horizontal: true,
-      dimension: rowDim.field,
+      dimension: inner.field,
       measure: colMeasure.field,
       agg: aggOf(colMeasure.pill),
-      grain: grainOf(rowDim.pill),
+      grain: grainOf(inner.pill),
       color,
+      pane,
     };
   }
 

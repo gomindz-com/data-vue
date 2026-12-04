@@ -89,6 +89,10 @@ export default function ShowMeThumb({ type }: { type: ShowMeType }) {
           <rect x="37" y="20" width="7" height="12" rx="1" fill={S1} fillOpacity="0.4" />
         </>
       )}
+      {type === "heatmap" &&
+        [0.2, 0.5, 0.85, 0.35, 0.7, 0.25, 1, 0.45, 0.3, 0.9, 0.55, 0.15].map((shade, i) => (
+          <rect key={i} x={5 + (i % 4) * 10} y={5 + Math.floor(i / 4) * 9} width="9" height="8" rx="1" fill={S1} fillOpacity={shade} />
+        ))}
       {type === "card" && (
         <>
           <rect x="6" y="9" width="14" height="2" rx="1" fill={AXIS} />
