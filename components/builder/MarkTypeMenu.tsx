@@ -34,8 +34,16 @@ export default function MarkTypeMenu() {
   const setMark = useWorkspace((s) => s.setMark);
 
   const plan = dataset ? pickChart(spec, dataset.fields).plan : null;
-  const automatic: DrawnMark | null = plan ? (plan.type === "scatter" ? "circle" : plan.type) : null;
-  const drawn: DrawnMark | null = plan ? (plan.type === "scatter" ? "circle" : plan.mark) : null;
+  // A card draws no marks to choose between, so it stays "Automatic"
+  let automatic: DrawnMark | null = null;
+  let drawn: DrawnMark | null = null;
+  if (plan?.type === "scatter") {
+    automatic = "circle";
+    drawn = "circle";
+  } else if (plan && plan.type !== "card") {
+    automatic = plan.type;
+    drawn = plan.mark;
+  }
   const allowed = marksFor(plan);
 
   const shown = spec.mark === "auto" ? automatic : (drawn ?? spec.mark);

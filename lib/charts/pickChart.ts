@@ -21,12 +21,14 @@ export type ChartPlan =
       grain: DateGrain;
       color?: Field;
     }
-  | { type: "scatter"; x: Field; y: Field; color?: Field };
+  | { type: "scatter"; x: Field; y: Field; color?: Field }
+  | { type: "card"; measure: Field; agg: AggFn; color?: undefined }; // one big number (a KPI)
 
 export type DrawnMark = Exclude<MarkType, "auto">;
 
 // Marks the Marks card can offer for a chart; only bars run horizontally so far
 export function marksFor(plan: ChartPlan | null): DrawnMark[] {
+  if (plan?.type === "card") return [];
   if (!plan || plan.type === "scatter") return ["circle"];
   if (plan.horizontal) return ["bar"];
   return ["bar", "line", "circle"];
@@ -59,6 +61,10 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
 
   const plan = choose(columns, rows, dimOf, measureOf, color);
   if (!plan) return { plan: null, hint: hintFor(columns, rows) };
+  if (plan.type === "card") {
+    const notes = spec.color ? ["A card shows one number, so Color isn't used."] : [];
+    return { plan, notes };
+  }
   if (plan.type !== "scatter" && spec.mark !== "auto" && marksFor(plan).includes(spec.mark)) {
     plan.mark = spec.mark;
   }
@@ -124,6 +130,14 @@ function choose(
   // Measure on both: scatter
   if (colMeasure && rowMeasure) {
     return { type: "scatter", x: colMeasure.field, y: rowMeasure.field, color };
+  }
+
+  // One measure and no dimension anywhere on the shelves: a card. Tableau needs a Text mark and
+  // manual formatting for this; here it is automatic.
+  const onShelves = [...columns, ...rows];
+  const lone = onShelves.length === 1 ? onShelves[0] : undefined;
+  if (lone && lone.field.role === "measure") {
+    return { type: "card", measure: lone.field, agg: aggOf(lone.pill) };
   }
 
   return null;

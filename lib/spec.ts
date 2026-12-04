@@ -50,17 +50,35 @@ export function newSheet(name: string): Sheet {
   return { id: `sheet-${sheetCount}`, name, spec: emptySpec() };
 }
 
-// A dashboard places existing sheets on one canvas, by id, in the order they were added
-export type Dashboard = { id: string; name: string; sheetIds: string[] };
+// A dashboard lays existing sheets out in rows. Tiles share their row's width; widths sum to 1.
+export type DashboardTile = { sheetId: string; width: number };
+export type DashboardRow = { id: string; height: number; tiles: DashboardTile[] }; // height in px
+export type Dashboard = { id: string; name: string; rows: DashboardRow[] };
 
-// The automatic grid has room for a 2×2 layout at most
-export const DASHBOARD_LIMIT = 4;
+// Where a sheet lands: beside the tiles of a row (at index), or as a new row (at index)
+export type DropTarget =
+  | { kind: "beside"; rowId: string; index: number }
+  | { kind: "newRow"; index: number };
+
+// Starting heights for a new row: short for a KPI card, tall for a chart
+export const CARD_ROW_HEIGHT = 140;
+export const CHART_ROW_HEIGHT = 380;
 
 let dashboardCount = 0;
+let rowCount = 0;
 
 export function newDashboard(name: string): Dashboard {
   dashboardCount += 1;
-  return { id: `dash-${dashboardCount}`, name, sheetIds: [] };
+  return { id: `dash-${dashboardCount}`, name, rows: [] };
+}
+
+export function newRowId(): string {
+  rowCount += 1;
+  return `row-${rowCount}`;
+}
+
+export function sheetIdsOf(dashboard: Dashboard): string[] {
+  return dashboard.rows.flatMap((row) => row.tiles.map((tile) => tile.sheetId));
 }
 
 export function pillsOn(spec: ViewSpec, shelf: ShelfId): Pill[] {

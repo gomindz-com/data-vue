@@ -62,6 +62,14 @@ function Thumb({ type }: { type: ShowMeType }) {
           <polyline points="6,29 14,24 22,26 30,20 42,23" fill="none" stroke={S2} strokeWidth="2" strokeLinejoin="round" />
         </>
       )}
+      {type === "card" && (
+        <>
+          <rect x="6" y="9" width="14" height="2" rx="1" fill={AXIS} />
+          <text x="6" y="28" fontSize="15" fontWeight="300" fill={S1}>
+            123
+          </text>
+        </>
+      )}
       {type === "scatter" && (
         <>
           <line x1="6" y1="32" x2="44" y2="32" stroke={AXIS} />

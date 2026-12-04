@@ -2,12 +2,15 @@ import { create } from "zustand";
 import type { Dataset, Field } from "@/lib/types";
 import { convertValue, defaultRole } from "@/lib/data/convert";
 import {
-  DASHBOARD_LIMIT,
   emptySpec,
   isDateDimension,
   newDashboard,
+  newRowId,
   newSheet,
+  sheetIdsOf,
   type Dashboard,
+  type DashboardRow,
+  type DropTarget,
   type MarkType,
   type Pill,
   type Sheet,
@@ -84,8 +87,16 @@ type State = {
   renameDashboard: (id: string, name: string) => boolean; // false: blank or taken
   deleteDashboard: (id: string) => void;
   setActiveDashboard: (id: string) => void;
-  addToDashboard: (dashboardId: string, sheetId: string) => void;
+  // newRowHeight: used when the target makes a new row (short for a card, tall for a chart)
+  addToDashboard: (
+    dashboardId: string,
+    sheetId: string,
+    target: DropTarget,
+    newRowHeight: number
+  ) => void;
+  moveTile: (dashboardId: string, sheetId: string, target: DropTarget) => void;
   removeFromDashboard: (dashboardId: string, sheetId: string) => void;
+  resizeRow: (dashboardId: string, rowId: string, height: number, widths: number[]) => void;
 };
 
 // The sheet on screen. Falls back to the first sheet so callers never get undefined.
@@ -129,6 +140,51 @@ function nameTaken(state: State, name: string, exceptId: string) {
     (d) => d.id !== exceptId && d.name.toLowerCase() === lower
   );
   return sheetClash || dashboardClash;
+}
+
+const MIN_ROW_HEIGHT = 100; // a card's number and caption still fit
+
+// Takes a sheet's tile out of the rows. Its row-mates widen in proportion; an emptied row goes.
+function withoutTile(rows: DashboardRow[], sheetId: string): DashboardRow[] {
+  const result: DashboardRow[] = [];
+  for (const row of rows) {
+    const kept = row.tiles.filter((t) => t.sheetId !== sheetId);
+    if (kept.length === row.tiles.length) {
+      result.push(row);
+      continue;
+    }
+    if (kept.length === 0) continue;
+    const total = kept.reduce((sum, t) => sum + t.width, 0);
+    result.push({ ...row, tiles: kept.map((t) => ({ ...t, width: t.width / total })) });
+  }
+  return result;
+}
+
+// Puts a sheet's tile in at the target. Beside: it takes 1/n of the row, the others shrink in
+// proportion. Returns null when the target row doesn't exist.
+function withTile(
+  rows: DashboardRow[],
+  sheetId: string,
+  target: DropTarget,
+  newRowHeight: number
+): DashboardRow[] | null {
+  if (target.kind === "newRow") {
+    const row: DashboardRow = {
+      id: newRowId(),
+      height: newRowHeight,
+      tiles: [{ sheetId, width: 1 }],
+    };
+    const index = Math.min(Math.max(target.index, 0), rows.length);
+    return [...rows.slice(0, index), row, ...rows.slice(index)];
+  }
+
+  const row = rows.find((r) => r.id === target.rowId);
+  if (!row) return null;
+  const share = 1 / (row.tiles.length + 1);
+  const tiles = row.tiles.map((t) => ({ ...t, width: t.width * (1 - share) }));
+  const index = Math.min(Math.max(target.index, 0), tiles.length);
+  tiles.splice(index, 0, { sheetId, width: share });
+  return rows.map((r) => (r.id === row.id ? { ...r, tiles } : r));
 }
 
 // "<prefix> N" with the lowest N not used by any sheet or dashboard
@@ -427,10 +483,7 @@ export const useWorkspace = create<State>((set, get) => ({
       let activeSheetId = state.activeSheetId;
       if (id === state.activeSheetId) activeSheetId = sheets[Math.max(0, index - 1)].id;
       // A deleted sheet leaves every dashboard in the same undo step
-      const dashboards = state.dashboards.map((d) => ({
-        ...d,
-        sheetIds: d.sheetIds.filter((sheetId) => sheetId !== id),
-      }));
+      const dashboards = state.dashboards.map((d) => ({ ...d, rows: withoutTile(d.rows, id) }));
       return {
         ...commitWorkbook(state, { sheets, dashboards, activeSheetId }),
         openFilter: null,
@@ -495,29 +548,70 @@ export const useWorkspace = create<State>((set, get) => ({
       return { activeDashboardId: id, openFilter: null, lastEdit: null, status: null };
     }),
 
-  // Refused for a missing sheet, a sheet already there, or a full dashboard
-  addToDashboard: (dashboardId, sheetId) =>
+  // Refused for a missing sheet or a sheet already on this dashboard
+  addToDashboard: (dashboardId, sheetId, target, newRowHeight) =>
     set((state) => {
       const dashboard = state.dashboards.find((d) => d.id === dashboardId);
       if (!dashboard) return state;
       if (!state.sheets.some((sheet) => sheet.id === sheetId)) return state;
-      if (dashboard.sheetIds.includes(sheetId)) return state;
-      if (dashboard.sheetIds.length >= DASHBOARD_LIMIT) return state;
+      if (sheetIdsOf(dashboard).includes(sheetId)) return state;
 
-      const dashboards = state.dashboards.map((d) =>
-        d.id === dashboardId ? { ...d, sheetIds: [...d.sheetIds, sheetId] } : d
-      );
+      const rows = withTile(dashboard.rows, sheetId, target, newRowHeight);
+      if (!rows) return state;
+      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
+      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+    }),
+
+  moveTile: (dashboardId, sheetId, target) =>
+    set((state) => {
+      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
+      if (!dashboard) return state;
+      const fromRow = dashboard.rows.find((row) => row.tiles.some((t) => t.sheetId === sheetId));
+      if (!fromRow) return state;
+
+      // Indexes in the target were read before the tile left; moving right within a row shifts by one
+      let adjusted = target;
+      if (target.kind === "beside" && target.rowId === fromRow.id) {
+        const from = fromRow.tiles.findIndex((t) => t.sheetId === sheetId);
+        if (target.index === from || target.index === from + 1) return state; // dropped where it is
+        if (target.index > from) adjusted = { ...target, index: target.index - 1 };
+      }
+      if (target.kind === "newRow" && fromRow.tiles.length === 1) {
+        const from = dashboard.rows.findIndex((row) => row.id === fromRow.id);
+        if (target.index === from || target.index === from + 1) return state;
+        if (target.index > from) adjusted = { ...target, index: target.index - 1 };
+      }
+
+      const rows = withTile(withoutTile(dashboard.rows, sheetId), sheetId, adjusted, fromRow.height);
+      if (!rows) return state;
+      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
       return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
     }),
 
   removeFromDashboard: (dashboardId, sheetId) =>
     set((state) => {
       const dashboard = state.dashboards.find((d) => d.id === dashboardId);
-      if (!dashboard || !dashboard.sheetIds.includes(sheetId)) return state;
+      if (!dashboard || !sheetIdsOf(dashboard).includes(sheetId)) return state;
 
-      const dashboards = state.dashboards.map((d) =>
-        d.id === dashboardId ? { ...d, sheetIds: d.sheetIds.filter((id) => id !== sheetId) } : d
-      );
+      const rows = withoutTile(dashboard.rows, sheetId);
+      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
+      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+    }),
+
+  // Height and widths together, one call per finished drag, so any resize is one undo step
+  // (a divider changes widths, the row handle the height, a tile's corner both)
+  resizeRow: (dashboardId, rowId, height, widths) =>
+    set((state) => {
+      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
+      const row = dashboard?.rows.find((r) => r.id === rowId);
+      if (!dashboard || !row || widths.length !== row.tiles.length) return state;
+      if (widths.some((w) => !(w > 0))) return state;
+
+      const total = widths.reduce((sum, w) => sum + w, 0);
+      const tiles = row.tiles.map((t, i) => ({ ...t, width: widths[i] / total }));
+      const clamped = Math.round(Math.max(height, MIN_ROW_HEIGHT));
+      const rows = dashboard.rows.map((r) => (r.id === rowId ? { ...r, height: clamped, tiles } : r));
+      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
       return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
     }),
 }));

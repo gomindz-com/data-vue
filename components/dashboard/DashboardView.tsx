@@ -1,6 +1,7 @@
 "use client";
 
-// The open dashboard: Sheets list | canvas. Dragging a sheet onto the canvas adds it.
+// The open dashboard: Sheets list | canvas. Dragging a sheet adds it, dragging a tile's grip
+// moves it; where it lands comes from the drop zone under the pointer.
 
 import { useState } from "react";
 import {
@@ -8,6 +9,7 @@ import {
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -16,12 +18,14 @@ import {
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 import { useWorkspace } from "@/store/useWorkspace";
 import type { Dashboard } from "@/lib/spec";
-import DashboardGrid, { CANVAS_ID } from "./DashboardGrid";
+import DashboardCanvas from "./DashboardCanvas";
 import SheetsPane from "./SheetsPane";
+import type { DashboardDrag, DropZoneData } from "./drag";
 
 export default function DashboardView({ dashboard }: { dashboard: Dashboard }) {
   const addToDashboard = useWorkspace((s) => s.addToDashboard);
-  const [draggingName, setDraggingName] = useState<string | null>(null);
+  const moveTile = useWorkspace((s) => s.moveTile);
+  const [dragging, setDragging] = useState<DashboardDrag | null>(null);
   const sheetsPane = usePaneSize("dash-sheets", { initial: 224, min: 170, max: 380 });
 
   // A small move starts a drag, so double-clicking a sheet doesn't
@@ -31,22 +35,29 @@ export default function DashboardView({ dashboard }: { dashboard: Dashboard }) {
   );
 
   function handleDragStart(event: DragStartEvent) {
-    setDraggingName((event.active.data.current?.sheetName as string) ?? null);
+    setDragging((event.active.data.current as DashboardDrag | undefined) ?? null);
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    setDraggingName(null);
-    if (event.over?.id !== CANVAS_ID) return;
-    addToDashboard(dashboard.id, String(event.active.id));
+    setDragging(null);
+    const drag = event.active.data.current as DashboardDrag | undefined;
+    const zone = event.over?.data.current as DropZoneData | undefined;
+    if (!drag || !zone) return;
+    if (drag.kind === "add") {
+      addToDashboard(dashboard.id, drag.sheetId, zone.target, drag.rowHeight);
+      return;
+    }
+    moveTile(dashboard.id, drag.sheetId, zone.target);
   }
 
   return (
     <DndContext
       id="dashboard"
       sensors={sensors}
+      collisionDetection={pointerWithin} // thin zones (row gaps, tile edges) follow the pointer
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
-      onDragCancel={() => setDraggingName(null)}
+      onDragCancel={() => setDragging(null)}
     >
       <div className="flex h-full">
         <aside
@@ -58,14 +69,14 @@ export default function DashboardView({ dashboard }: { dashboard: Dashboard }) {
         </aside>
         <ResizeHandle pane={sheetsPane} label="Resize Sheets pane" />
         <main className="min-w-0 flex-1">
-          <DashboardGrid dashboard={dashboard} draggingName={draggingName} />
+          <DashboardCanvas dashboard={dashboard} dragging={dragging !== null} />
         </main>
       </div>
 
       <DragOverlay dropAnimation={null}>
-        {draggingName && (
+        {dragging && (
           <div className="w-fit border bg-background px-3 py-1.5 text-sm shadow-md">
-            {draggingName}
+            {dragging.sheetName}
           </div>
         )}
       </DragOverlay>

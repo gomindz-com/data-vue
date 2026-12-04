@@ -17,6 +17,16 @@ function combine(values: number[], fn: AggFn) {
   return values.length;
 }
 
+// One number for the whole (filtered) data: what a card shows
+export function aggregateTotal(rows: Row[], measure: Field, agg: AggFn): number {
+  const values: number[] = [];
+  for (const row of rows) {
+    const value = Number(row[measure.name]);
+    if (!Number.isNaN(value)) values.push(value);
+  }
+  return combine(values, agg);
+}
+
 const byText = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true });
 

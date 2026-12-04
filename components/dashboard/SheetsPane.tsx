@@ -11,25 +11,39 @@ import {
   IconChartLine,
   IconChartScatter,
   IconCircleCheckFilled,
+  IconNumber123,
   IconPlus,
 } from "@tabler/icons-react";
 import { useWorkspace } from "@/store/useWorkspace";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
-import { DASHBOARD_LIMIT, type Dashboard, type Sheet } from "@/lib/spec";
+import {
+  CARD_ROW_HEIGHT,
+  CHART_ROW_HEIGHT,
+  sheetIdsOf,
+  type Dashboard,
+  type Sheet,
+} from "@/lib/spec";
 import { cn } from "@/lib/utils";
+import type { DashboardDrag } from "./drag";
 
-type RowState = "addable" | "placed" | "empty" | "full";
+type RowState = "addable" | "placed" | "empty";
 
 const REASON: Record<Exclude<RowState, "addable">, string> = {
   placed: "On dashboard",
   empty: "No chart yet",
-  full: `Holds ${DASHBOARD_LIMIT}`,
 };
+
+// A sheet that starts a new row: short for a card, tall for a chart
+function rowHeightFor(plan: ChartPlan | null) {
+  if (plan?.type === "card") return CARD_ROW_HEIGHT;
+  return CHART_ROW_HEIGHT;
+}
 
 // The sheet's chart type at a glance; horizontal bars are the bar icon turned sideways
 function ChartIcon({ plan, className }: { plan: ChartPlan | null; className: string }) {
   if (!plan) return <IconChartBarOff className={className} />;
   if (plan.type === "scatter") return <IconChartScatter className={className} />;
+  if (plan.type === "card") return <IconNumber123 className={className} />;
   if (plan.mark === "line") return <IconChartLine className={className} />;
   if (plan.mark === "circle") return <IconChartDots className={className} />;
   return <IconChartBar className={cn(className, plan.horizontal && "rotate-90")} />;
@@ -47,9 +61,15 @@ function SheetRow({
   onAdd: () => void;
 }) {
   const addable = state === "addable";
+  const drag: DashboardDrag = {
+    kind: "add",
+    sheetId: sheet.id,
+    sheetName: sheet.name,
+    rowHeight: rowHeightFor(plan),
+  };
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: sheet.id,
-    data: { sheetName: sheet.name },
+    id: `add:${sheet.id}`,
+    data: drag,
     disabled: !addable,
   });
 
@@ -94,7 +114,8 @@ export default function SheetsPane({ dashboard }: { dashboard: Dashboard }) {
   const sheets = useWorkspace((s) => s.sheets);
   const addToDashboard = useWorkspace((s) => s.addToDashboard);
   if (!dataset) return null;
-  const isFull = dashboard.sheetIds.length >= DASHBOARD_LIMIT;
+  const placedIds = sheetIdsOf(dashboard);
+  const endOfDashboard = { kind: "newRow", index: dashboard.rows.length } as const;
 
   return (
     <div className="flex h-full flex-col">
@@ -104,18 +125,18 @@ export default function SheetsPane({ dashboard }: { dashboard: Dashboard }) {
       <ul className="min-h-0 flex-1 overflow-y-auto">
         {sheets.map((sheet) => {
           const plan = pickChart(sheet.spec, dataset.fields).plan;
-          // Order matters: a placed sheet says so even when the dashboard is full
           let state: RowState = "addable";
-          if (dashboard.sheetIds.includes(sheet.id)) state = "placed";
+          if (placedIds.includes(sheet.id)) state = "placed";
           else if (!plan) state = "empty";
-          else if (isFull) state = "full";
           return (
             <SheetRow
               key={sheet.id}
               sheet={sheet}
               state={state}
               plan={plan}
-              onAdd={() => addToDashboard(dashboard.id, sheet.id)}
+              onAdd={() =>
+                addToDashboard(dashboard.id, sheet.id, endOfDashboard, rowHeightFor(plan))
+              }
             />
           );
         })}

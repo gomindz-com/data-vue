@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/empty";
 import { useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
-import { aggregateSeries, toLabel } from "@/lib/data/aggregate";
+import { aggregateSeries, aggregateTotal, toLabel } from "@/lib/data/aggregate";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
 import { formatBucket } from "@/lib/data/dates";
@@ -26,6 +26,7 @@ import { formatValue } from "@/lib/charts/format";
 import { applyFilters, distinctValues } from "@/lib/data/filter";
 import type { DateGrain, Filter, Sheet } from "@/lib/spec";
 import BarChart from "./BarChart";
+import CardChart from "./CardChart";
 import HBarChart from "./HBarChart";
 import LineChart from "./LineChart";
 import ScatterChart from "./ScatterChart";
@@ -55,6 +56,7 @@ function describeFilters(filters: Filter[], allValues: (field: string) => string
 
 function titleFor(plan: ChartPlan) {
   if (plan.type === "scatter") return `${plan.y.name} vs ${plan.x.name}`;
+  if (plan.type === "card") return plan.measure.name;
   const by =
     plan.dimension.type === "date"
       ? `${GRAIN_WORD[plan.grain]} of ${plan.dimension.name}`
@@ -145,7 +147,7 @@ export default function ChartRenderer({
   }, [dataset, colorField, markColor]);
 
   const grouped = useMemo(() => {
-    if (!plan || plan.type === "scatter") return null;
+    if (!plan || plan.type === "scatter" || plan.type === "card") return null;
     return aggregateSeries(rows, {
       dimension: plan.dimension,
       measure: plan.measure,
@@ -169,6 +171,11 @@ export default function ChartRenderer({
       .filter((p) => !Number.isNaN(p.x) && !Number.isNaN(p.y));
   }, [plan, rows, scale]);
 
+  const cardValue = useMemo(() => {
+    if (!plan || plan.type !== "card") return null;
+    return aggregateTotal(rows, plan.measure, plan.agg);
+  }, [plan, rows]);
+
   // Tell the status bar what's in the view. Dashboard tiles stay quiet so they don't fight over it.
   const setStatus = useWorkspace((s) => s.setStatus);
   useEffect(() => {
@@ -176,6 +183,11 @@ export default function ChartRenderer({
     if (!plan || rows.length === 0) return setStatus(null);
     if (plan.type === "scatter") {
       setStatus({ marks: points?.length ?? 0, detail: "1 row by 1 column", total: "" });
+      return;
+    }
+    if (plan.type === "card") {
+      const label = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
+      setStatus({ marks: 1, detail: "1 row by 1 column", total: `${label}: ${formatValue(cardValue ?? 0)}` });
       return;
     }
     if (!grouped) return;
@@ -196,7 +208,7 @@ export default function ChartRenderer({
             )
           )}`;
     setStatus({ marks, detail, total });
-  }, [isTile, plan, rows.length, grouped, points, setStatus]);
+  }, [isTile, plan, rows.length, grouped, points, cardValue, setStatus]);
   useEffect(() => {
     if (isTile) return;
     return () => setStatus(null);
@@ -283,6 +295,16 @@ export default function ChartRenderer({
         </EmptyHeader>
       </Empty>
     );
+  } else if (plan.type === "card" && cardValue !== null) {
+    body = (
+      <CardChart
+        value={cardValue}
+        caption={`${plan.agg.toUpperCase()}(${plan.measure.name})`}
+        opacity={spec.opacity}
+        color={spec.markColor}
+        fill={isTile}
+      />
+    );
   } else if (plan.type === "scatter" && points) {
     body = (
       <ChartFrame opacity={spec.opacity} fill={isTile}>
@@ -298,7 +320,7 @@ export default function ChartRenderer({
         )}
       </ChartFrame>
     );
-  } else if (plan.type !== "scatter" && grouped) {
+  } else if (plan.type !== "scatter" && plan.type !== "card" && grouped) {
     const measureLabel = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
     const isDate = plan.dimension.type === "date";
     const dimLabel = isDate

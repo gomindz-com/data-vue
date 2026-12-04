@@ -10,13 +10,14 @@ export default function StatusBar({ view }: { view: WorkbookView }) {
   const dataset = useWorkspace((s) => s.dataset);
   const status = useWorkspace((s) => s.status);
   const dashboardSheets = useWorkspace(
-    (s) => s.dashboards.find((d) => d.id === s.activeDashboardId)?.sheetIds.length ?? 0
+    (s) => s.dashboards.find((d) => d.id === s.activeDashboardId)?.rows.reduce((n, row) => n + row.tiles.length, 0) ?? 0
   );
   if (!dataset) return null;
 
   let parts = [`${dataset.fields.length} fields`, `${dataset.rows.length.toLocaleString()} rows`];
   if (view === "sheet" && status) {
-    parts = [`${status.marks.toLocaleString()} marks`, status.detail, status.total].filter(Boolean);
+    const marks = status.marks === 1 ? "1 mark" : `${status.marks.toLocaleString()} marks`;
+    parts = [marks, status.detail, status.total].filter(Boolean);
   } else if (view === "sheet") {
     parts = ["No marks"];
   } else if (view === "dashboard") {

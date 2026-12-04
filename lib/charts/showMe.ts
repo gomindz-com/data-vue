@@ -5,7 +5,7 @@ import type { Field } from "../types";
 import type { Pill, ViewSpec } from "../spec";
 import type { ChartPlan } from "./pickChart";
 
-export type ShowMeType = "bar" | "hbar" | "stacked" | "line" | "scatter";
+export type ShowMeType = "card" | "bar" | "hbar" | "stacked" | "line" | "scatter";
 
 export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
   { type: "bar", name: "Vertical bars", needs: "1 or more dimensions, 1 or more measures" },
@@ -13,6 +13,7 @@ export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
   { type: "stacked", name: "Stacked bars", needs: "2 or more dimensions, 1 or more measures" },
   { type: "line", name: "Lines (continuous)", needs: "1 date, 1 or more measures" },
   { type: "scatter", name: "Scatter plot", needs: "2 or more measures" },
+  { type: "card", name: "Card (one number)", needs: "1 measure, no dimensions" },
 ];
 
 type Used = { pill: Pill; field: Field };
@@ -46,6 +47,7 @@ function split(spec: ViewSpec, fields: Field[]) {
 export function available(spec: ViewSpec, fields: Field[]): Set<ShowMeType> {
   const { dims, dates, measures } = split(spec, fields);
   const out = new Set<ShowMeType>();
+  if (measures.length >= 1) out.add("card");
   if (dims.length >= 1 && measures.length >= 1) out.add("bar").add("hbar");
   if (dims.length >= 2 && measures.length >= 1) out.add("stacked");
   if (dates.length >= 1 && measures.length >= 1) out.add("line");
@@ -56,6 +58,7 @@ export function available(spec: ViewSpec, fields: Field[]): Set<ShowMeType> {
 export function currentType(plan: ChartPlan | null): ShowMeType | null {
   if (!plan) return null;
   if (plan.type === "scatter") return "scatter";
+  if (plan.type === "card") return "card";
   if (plan.horizontal) return "hbar";
   if (plan.mark === "line") return "line";
   if (plan.mark === "circle") return null; // no Show Me thumbnail for dots yet
@@ -74,6 +77,8 @@ export function layout(type: ShowMeType, spec: ViewSpec, fields: Field[]): ViewS
   };
 
   switch (type) {
+    case "card":
+      return { ...base, rows: [measures[0].pill] };
     case "bar":
     case "hbar": {
       const [dim] = dims;

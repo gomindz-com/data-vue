@@ -12,6 +12,10 @@ export function tickFormatter(ticks: number[]) {
   return (v: number) => (reach >= 10_000 ? compact.format(v) : full.format(v));
 }
 
+// Big numbers on cards: in full under 10,000 (613, 96.9), compact above (10.5M)
+export const formatCard = (v: number) =>
+  Math.abs(v) >= 10_000 ? compact.format(v) : full.format(v);
+
 // Tooltips and labels: always the full value
 export const formatValue = (v: number) => full.format(v);
 
