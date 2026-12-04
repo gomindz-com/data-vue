@@ -1,13 +1,15 @@
 "use client";
 
-// Mark type dropdown on the Marks card: Automatic, or force Bar / Line / Circle.
+// Mark type dropdown on the Marks card: Automatic, or force a mark (Bar, Line, Area, ...).
 
 import {
+  IconChartArea,
   IconChartBar,
   IconChartDots,
   IconChartLine,
   IconChevronDown,
   IconSelector,
+  IconTable,
   type Icon,
 } from "@tabler/icons-react";
 import {
@@ -19,13 +21,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
-import { marksFor, pickChart, type DrawnMark } from "@/lib/charts/pickChart";
+import { MARK_NAME, marksFor, pickChart, type DrawnMark } from "@/lib/charts/pickChart";
 import type { MarkType } from "@/lib/spec";
 
-const MARKS: Record<DrawnMark, { label: string; icon: Icon }> = {
-  bar: { label: "Bar", icon: IconChartBar },
-  line: { label: "Line", icon: IconChartLine },
-  circle: { label: "Circle", icon: IconChartDots },
+const MARK_ICON: Record<DrawnMark, Icon> = {
+  bar: IconChartBar,
+  line: IconChartLine,
+  area: IconChartArea,
+  circle: IconChartDots,
+  text: IconTable,
 };
 
 export default function MarkTypeMenu() {
@@ -47,11 +51,11 @@ export default function MarkTypeMenu() {
   const allowed = marksFor(plan);
 
   const shown = spec.mark === "auto" ? automatic : (drawn ?? spec.mark);
-  const ShownIcon = shown ? MARKS[shown].icon : IconSelector;
+  const ShownIcon = shown ? MARK_ICON[shown] : IconSelector;
   const text =
     spec.mark === "auto"
-      ? `Automatic${automatic ? ` (${MARKS[automatic].label})` : ""}`
-      : MARKS[shown ?? spec.mark].label;
+      ? `Automatic${automatic ? ` (${MARK_NAME[automatic]})` : ""}`
+      : MARK_NAME[shown ?? spec.mark];
 
   return (
     <DropdownMenu>
@@ -70,8 +74,9 @@ export default function MarkTypeMenu() {
             Automatic
           </DropdownMenuRadioItem>
           <DropdownMenuSeparator />
-          {(Object.keys(MARKS) as DrawnMark[]).map((m) => {
-            const { label, icon: MarkIcon } = MARKS[m];
+          {(Object.keys(MARK_NAME) as DrawnMark[]).map((m) => {
+            const MarkIcon = MARK_ICON[m];
+            const label = MARK_NAME[m];
             return (
               // With no chart yet, any choice is kept for when one appears
               <DropdownMenuRadioItem key={m} value={m} disabled={!!plan && !allowed.includes(m)} closeOnClick>

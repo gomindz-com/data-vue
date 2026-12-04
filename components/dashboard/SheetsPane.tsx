@@ -4,16 +4,7 @@
 // or added with its + button. Sheets that can't be added say why, in the row itself.
 
 import { useDraggable } from "@dnd-kit/core";
-import {
-  IconChartBar,
-  IconChartBarOff,
-  IconChartDots,
-  IconChartLine,
-  IconChartScatter,
-  IconCircleCheckFilled,
-  IconNumber123,
-  IconPlus,
-} from "@tabler/icons-react";
+import { IconCircleCheckFilled, IconPlus } from "@tabler/icons-react";
 import { useWorkspace } from "@/store/useWorkspace";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
 import {
@@ -24,6 +15,7 @@ import {
   type Sheet,
 } from "@/lib/spec";
 import { cn } from "@/lib/utils";
+import ChartIcon from "./ChartIcon";
 import type { DashboardDrag } from "./drag";
 
 type RowState = "addable" | "placed" | "empty";
@@ -37,16 +29,6 @@ const REASON: Record<Exclude<RowState, "addable">, string> = {
 function rowHeightFor(plan: ChartPlan | null) {
   if (plan?.type === "card") return CARD_ROW_HEIGHT;
   return CHART_ROW_HEIGHT;
-}
-
-// The sheet's chart type at a glance; horizontal bars are the bar icon turned sideways
-function ChartIcon({ plan, className }: { plan: ChartPlan | null; className: string }) {
-  if (!plan) return <IconChartBarOff className={className} />;
-  if (plan.type === "scatter") return <IconChartScatter className={className} />;
-  if (plan.type === "card") return <IconNumber123 className={className} />;
-  if (plan.mark === "line") return <IconChartLine className={className} />;
-  if (plan.mark === "circle") return <IconChartDots className={className} />;
-  return <IconChartBar className={cn(className, plan.horizontal && "rotate-90")} />;
 }
 
 function SheetRow({

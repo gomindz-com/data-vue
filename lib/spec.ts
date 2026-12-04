@@ -14,8 +14,8 @@ export type Pill = {
 
 export type Filter = { field: string; include: string[] };
 
-// Marks card type. "auto" lets the chart rules pick (bar, line or circle)
-export type MarkType = "auto" | "bar" | "line" | "circle";
+// Marks card type. "auto" lets the chart rules pick (bar, line or circle); the rest are chosen
+export type MarkType = "auto" | "bar" | "line" | "area" | "circle" | "text";
 
 export type ViewSpec = {
   columns: Pill[];

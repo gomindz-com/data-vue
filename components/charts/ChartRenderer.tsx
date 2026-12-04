@@ -21,14 +21,11 @@ import { cn } from "@/lib/utils";
 import { aggregateSeries, aggregateTotal, toLabel } from "@/lib/data/aggregate";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
-import { formatBucket } from "@/lib/data/dates";
 import { formatValue } from "@/lib/charts/format";
 import { applyFilters, distinctValues } from "@/lib/data/filter";
 import type { DateGrain, Filter, Sheet } from "@/lib/spec";
-import BarChart from "./BarChart";
 import CardChart from "./CardChart";
-import HBarChart from "./HBarChart";
-import LineChart from "./LineChart";
+import GroupedChart from "./GroupedChart";
 import ScatterChart from "./ScatterChart";
 import Legend from "./Legend";
 import { ChartFrame } from "./parts";
@@ -193,11 +190,13 @@ export default function ChartRenderer({
     if (!grouped) return;
     const marks = grouped.series.reduce((n, s) => n + Object.keys(s.values).length, 0);
     const n = grouped.labels.length;
-    const detail = plan.horizontal
-      ? `${n} rows by 1 column`
-      : plan.dimension.type === "date"
-        ? "1 row by 1 column"
-        : `1 row by ${n} columns`;
+    let detail = `1 row by ${n} columns`;
+    if (plan.dimension.type === "date") detail = "1 row by 1 column";
+    if (plan.horizontal) detail = `${n} rows by 1 column`;
+    if (plan.mark === "text") {
+      const columns = grouped.series.length;
+      detail = `${n} rows by ${columns} ${columns === 1 ? "column" : "columns"}`;
+    }
     const total =
       plan.agg === "avg"
         ? ""
@@ -321,47 +320,14 @@ export default function ChartRenderer({
       </ChartFrame>
     );
   } else if (plan.type !== "scatter" && plan.type !== "card" && grouped) {
-    const measureLabel = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
-    const isDate = plan.dimension.type === "date";
-    const dimLabel = isDate
-      ? `${plan.grain.toUpperCase()}(${plan.dimension.name})`
-      : plan.dimension.name;
-    const grain = plan.grain;
-    const common = {
-      data: grouped,
-      formatLabel: isDate ? (l: string) => formatBucket(l, grain) : undefined,
-      colorOf: scale.colorOf,
-      hasColor: !!plan.color,
-      showTotal: plan.agg !== "avg",
-    };
-    const horizontal = plan.horizontal;
-    const mark = plan.mark;
     body = (
-      <ChartFrame opacity={spec.opacity} fill={isTile}>
-        {(width, height) =>
-          horizontal ? (
-            <HBarChart {...common} width={width} xLabel={measureLabel} yLabel={dimLabel} />
-          ) : mark === "bar" ? (
-            <BarChart
-              {...common}
-              width={width}
-              height={height}
-              xLabel={dimLabel}
-              yLabel={measureLabel}
-            />
-          ) : (
-            <LineChart
-              {...common}
-              width={width}
-              height={height}
-              xLabel={dimLabel}
-              yLabel={measureLabel}
-              isTime={isDate}
-              shape={mark === "line" ? "line" : "circle"}
-            />
-          )
-        }
-      </ChartFrame>
+      <GroupedChart
+        plan={plan}
+        data={grouped}
+        colorOf={scale.colorOf}
+        opacity={spec.opacity}
+        fill={isTile}
+      />
     );
   }
 

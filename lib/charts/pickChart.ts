@@ -11,27 +11,38 @@ import {
 
 // What to draw, resolved from the view spec. Not the same thing as the ViewSpec.
 export type ChartPlan =
-  | {
-      type: "bar" | "line"; // what Automatic picks
-      mark: DrawnMark; // what is drawn: Automatic, or the Marks card override
-      horizontal: boolean; // true when the dimension is on Rows
-      dimension: Field;
-      measure: Field;
-      agg: AggFn;
-      grain: DateGrain;
-      color?: Field;
-    }
+  | SeriesPlan
   | { type: "scatter"; x: Field; y: Field; color?: Field }
   | { type: "card"; measure: Field; agg: AggFn; color?: undefined }; // one big number (a KPI)
 
+// A dimension split by a measure (and maybe by Color): every chart except scatter and card
+export type SeriesPlan = {
+  type: "bar" | "line"; // what Automatic picks
+  mark: DrawnMark; // what is drawn: Automatic, or the Marks card override
+  horizontal: boolean; // true when the dimension is on Rows
+  dimension: Field;
+  measure: Field;
+  agg: AggFn;
+  grain: DateGrain;
+  color?: Field;
+};
+
 export type DrawnMark = Exclude<MarkType, "auto">;
 
-// Marks the Marks card can offer for a chart; only bars run horizontally so far
+export const MARK_NAME: Record<DrawnMark, string> = {
+  bar: "Bar",
+  line: "Line",
+  area: "Area",
+  circle: "Circle",
+  text: "Text table",
+};
+
+// Marks the Marks card can offer for a chart; only bars and tables run horizontally
 export function marksFor(plan: ChartPlan | null): DrawnMark[] {
   if (plan?.type === "card") return [];
   if (!plan || plan.type === "scatter") return ["circle"];
-  if (plan.horizontal) return ["bar"];
-  return ["bar", "line", "circle"];
+  if (plan.horizontal) return ["bar", "text"];
+  return ["bar", "line", "area", "circle", "text"];
 }
 
 // Either a chart (with notes about fields it ignored) or a hint saying what to drop next
@@ -65,8 +76,14 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
     const notes = spec.color ? ["A card shows one number, so Color isn't used."] : [];
     return { plan, notes };
   }
-  if (plan.type !== "scatter" && spec.mark !== "auto" && marksFor(plan).includes(spec.mark)) {
-    plan.mark = spec.mark;
+  // A chosen mark that doesn't fit this view falls back to Automatic, and says so
+  const notes: string[] = [];
+  if (plan.type !== "scatter" && spec.mark !== "auto") {
+    if (marksFor(plan).includes(spec.mark)) {
+      plan.mark = spec.mark;
+    } else {
+      notes.push(`${MARK_NAME[spec.mark]} doesn't fit this view, so the automatic chart is shown.`);
+    }
   }
 
   // Fields on the shelves that this chart doesn't use yet
@@ -78,11 +95,11 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   const ignored = [...columns, ...rows]
     .map((p) => p.field.name)
     .filter((name) => !used.has(name));
-  const notes = ignored.length
-    ? [
-        `Not shown yet: ${ignored.join(", ")}. Charts use one field on Columns and one on Rows for now.`,
-      ]
-    : [];
+  if (ignored.length) {
+    notes.push(
+      `Not shown yet: ${ignored.join(", ")}. Charts use one field on Columns and one on Rows for now.`
+    );
+  }
 
   return { plan, notes };
 }

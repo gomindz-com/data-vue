@@ -2,16 +2,26 @@
 // Applying a type only moves the pills already in the view between shelves.
 
 import type { Field } from "../types";
-import type { Pill, ViewSpec } from "../spec";
+import type { MarkType, Pill, ViewSpec } from "../spec";
 import type { ChartPlan } from "./pickChart";
 
-export type ShowMeType = "card" | "bar" | "hbar" | "stacked" | "line" | "scatter";
+export type ShowMeType =
+  | "card"
+  | "text"
+  | "bar"
+  | "hbar"
+  | "stacked"
+  | "line"
+  | "area"
+  | "scatter";
 
 export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
+  { type: "text", name: "Text table", needs: "1 or more dimensions, 1 or more measures" },
   { type: "bar", name: "Vertical bars", needs: "1 or more dimensions, 1 or more measures" },
   { type: "hbar", name: "Horizontal bars", needs: "1 or more dimensions, 1 or more measures" },
   { type: "stacked", name: "Stacked bars", needs: "2 or more dimensions, 1 or more measures" },
   { type: "line", name: "Lines (continuous)", needs: "1 date, 1 or more measures" },
+  { type: "area", name: "Area (continuous)", needs: "1 date, 1 or more measures" },
   { type: "scatter", name: "Scatter plot", needs: "2 or more measures" },
   { type: "card", name: "Card (one number)", needs: "1 measure, no dimensions" },
 ];
@@ -48,9 +58,9 @@ export function available(spec: ViewSpec, fields: Field[]): Set<ShowMeType> {
   const { dims, dates, measures } = split(spec, fields);
   const out = new Set<ShowMeType>();
   if (measures.length >= 1) out.add("card");
-  if (dims.length >= 1 && measures.length >= 1) out.add("bar").add("hbar");
+  if (dims.length >= 1 && measures.length >= 1) out.add("text").add("bar").add("hbar");
   if (dims.length >= 2 && measures.length >= 1) out.add("stacked");
-  if (dates.length >= 1 && measures.length >= 1) out.add("line");
+  if (dates.length >= 1 && measures.length >= 1) out.add("line").add("area");
   if (measures.length >= 2) out.add("scatter");
   return out;
 }
@@ -59,8 +69,10 @@ export function currentType(plan: ChartPlan | null): ShowMeType | null {
   if (!plan) return null;
   if (plan.type === "scatter") return "scatter";
   if (plan.type === "card") return "card";
+  if (plan.mark === "text") return "text";
   if (plan.horizontal) return "hbar";
   if (plan.mark === "line") return "line";
+  if (plan.mark === "area") return "area";
   if (plan.mark === "circle") return null; // no Show Me thumbnail for dots yet
   return plan.color ? "stacked" : "bar";
 }
@@ -73,7 +85,7 @@ export function layout(type: ShowMeType, spec: ViewSpec, fields: Field[]): ViewS
     columns: [] as Pill[],
     rows: [] as Pill[],
     color: null as Pill | null,
-    mark: "auto" as const,
+    mark: "auto" as MarkType,
   };
 
   switch (type) {
@@ -100,6 +112,25 @@ export function layout(type: ShowMeType, spec: ViewSpec, fields: Field[]): ViewS
         rows: [measures[0].pill],
         color: others[0]?.pill ?? null,
       };
+    case "area":
+      return {
+        ...base,
+        columns: [dates[0].pill],
+        rows: [measures[0].pill],
+        color: others[0]?.pill ?? null,
+        mark: "area",
+      };
+    case "text": {
+      // Dimension down the rows, a second dimension (if any) across as columns
+      const [dim, second] = dims;
+      return {
+        ...base,
+        columns: [dim.pill],
+        rows: [measures[0].pill],
+        color: second?.pill ?? null,
+        mark: "text",
+      };
+    }
     case "scatter":
       return {
         ...base,

@@ -1,6 +1,6 @@
 "use client";
 
-// Lines or dots along an axis: dates spaced by time, anything else one slot per label.
+// Lines, areas or dots along an axis: dates spaced by time, anything else one slot per label.
 // 2px lines, a crosshair and tooltip at the nearest point.
 
 import { useState } from "react";
@@ -17,10 +17,14 @@ import type { BarProps } from "./BarChart";
 
 type Props = Omit<BarProps, "showTotal"> & {
   isTime: boolean; // date buckets: place by time; otherwise evenly by label
-  shape: "line" | "circle"; // circle: dots only, no connecting line
+  shape: "line" | "area" | "circle"; // area: filled down to zero; circle: dots only
 };
 
 const identity = (s: string) => s;
+const CHART_NAME = { line: "Line chart", area: "Area chart", circle: "Dot chart" };
+// Overlapping areas muddy fast, so with several series the fills fade and the lines carry it
+const AREA_FILL_ONE = 0.2;
+const AREA_FILL_MANY = 0.06;
 const MAX_MARKERS = 36; // past this many points, line markers show only on hover
 
 function timePositions(labels: string[], innerW: number): number[] {
@@ -69,7 +73,10 @@ export default function LineChart({
   // ~1 label per 90px, evenly spaced
   const maxLabels = Math.max(2, Math.floor(innerW / 90));
   const every = Math.max(1, Math.ceil(data.labels.length / maxLabels));
-  const showMarkers = shape === "circle" || data.labels.length <= MAX_MARKERS;
+  // An area reads as one shape, so its points show only on hover
+  let showMarkers = data.labels.length <= MAX_MARKERS;
+  if (shape === "circle") showMarkers = true;
+  if (shape === "area") showMarkers = false;
 
   function onMove(e: React.MouseEvent<SVGRectElement>) {
     const p = pointerIn(e);
@@ -89,7 +96,7 @@ export default function LineChart({
         width={width}
         height={height}
         role="img"
-        aria-label={`${shape === "line" ? "Line chart" : "Dot chart"} of ${yLabel} by ${xLabel}`}
+        aria-label={`${CHART_NAME[shape]} of ${yLabel} by ${xLabel}`}
         onMouseLeave={() => setHover(null)}
       >
         <g transform={`translate(${left},${top})`}>
@@ -137,9 +144,18 @@ export default function LineChart({
               .map((p, k) => `${k === 0 ? "M" : "L"}${p.px},${y(p.v)}`)
               .join(" ");
 
+            // The area runs along the line and closes back on the zero line
+            let area = "";
+            if (shape === "area" && pts.length > 0) {
+              area = `${path} L${pts[pts.length - 1].px},${y(0)} L${pts[0].px},${y(0)} Z`;
+            }
+
             return (
               <g key={s.name}>
-                {shape === "line" && (
+                {area && (
+                  <path d={area} fill={color} fillOpacity={data.series.length > 1 ? AREA_FILL_MANY : AREA_FILL_ONE} data-mark />
+                )}
+                {shape !== "circle" && (
                   <path
                     d={path}
                     fill="none"
