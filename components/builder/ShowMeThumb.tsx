@@ -74,6 +74,21 @@ export default function ShowMeThumb({ type }: { type: ShowMeType }) {
           ))}
         </>
       )}
+      {type === "pie" && (
+        <>
+          <circle cx="24" cy="18" r="11" fill="none" stroke={S1} strokeWidth="7" strokeDasharray="34 100" transform="rotate(-90 24 18)" />
+          <circle cx="24" cy="18" r="11" fill="none" stroke={S2} strokeWidth="7" strokeDasharray="0 35 20 100" transform="rotate(-90 24 18)" />
+          <circle cx="24" cy="18" r="11" fill="none" stroke={S3} strokeWidth="7" strokeDasharray="0 56 13 100" transform="rotate(-90 24 18)" />
+        </>
+      )}
+      {type === "treemap" && (
+        <>
+          <rect x="4" y="4" width="22" height="28" rx="1" fill={S1} />
+          <rect x="27" y="4" width="17" height="15" rx="1" fill={S1} fillOpacity="0.75" />
+          <rect x="27" y="20" width="9" height="12" rx="1" fill={S1} fillOpacity="0.55" />
+          <rect x="37" y="20" width="7" height="12" rx="1" fill={S1} fillOpacity="0.4" />
+        </>
+      )}
       {type === "card" && (
         <>
           <rect x="6" y="9" width="14" height="2" rx="1" fill={AXIS} />

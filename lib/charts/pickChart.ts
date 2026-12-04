@@ -17,7 +17,7 @@ export type ChartPlan =
 
 // A dimension split by a measure (and maybe by Color): every chart except scatter and card
 export type SeriesPlan = {
-  type: "bar" | "line"; // what Automatic picks
+  type: "bar" | "line" | "text"; // what Automatic picks
   mark: DrawnMark; // what is drawn: Automatic, or the Marks card override
   horizontal: boolean; // true when the dimension is on Rows
   dimension: Field;
@@ -35,14 +35,21 @@ export const MARK_NAME: Record<DrawnMark, string> = {
   area: "Area",
   circle: "Circle",
   text: "Text table",
+  pie: "Pie",
+  treemap: "Treemap",
 };
 
-// Marks the Marks card can offer for a chart; only bars and tables run horizontally
+// Marks the Marks card can offer for a chart; lines, areas and dots need a horizontal axis
 export function marksFor(plan: ChartPlan | null): DrawnMark[] {
   if (plan?.type === "card") return [];
   if (!plan || plan.type === "scatter") return ["circle"];
-  if (plan.horizontal) return ["bar", "text"];
-  return ["bar", "line", "area", "circle", "text"];
+  let marks: DrawnMark[] = ["bar", "line", "area", "circle", "text"];
+  if (plan.horizontal) marks = ["bar", "text"];
+  // Parts of a whole: one value per category, adding up (so no dates, Color or averages)
+  if (!plan.color && plan.dimension.type !== "date" && plan.agg !== "avg") {
+    marks.push("pie", "treemap");
+  }
+  return marks;
 }
 
 // Either a chart (with notes about fields it ignored) or a hint saying what to drop next
@@ -70,10 +77,18 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   const colorField = spec.color ? byName.get(spec.color.field) : undefined;
   const color = colorField?.role === "dimension" ? colorField : undefined;
 
-  const plan = choose(columns, rows, dimOf, measureOf, color);
+  // A measure on Label: the card's number when Columns and Rows are empty, as in Tableau
+  let label: Resolved | undefined;
+  const labelField = spec.label ? byName.get(spec.label.field) : undefined;
+  if (spec.label && labelField?.role === "measure") label = { pill: spec.label, field: labelField };
+
+  const plan = choose(columns, rows, dimOf, measureOf, color, label);
   if (!plan) return { plan: null, hint: hintFor(columns, rows) };
   if (plan.type === "card") {
     const notes = spec.color ? ["A card shows one number, so Color isn't used."] : [];
+    if (label && plan.measure.name !== label.field.name) {
+      notes.push(`Not shown yet: ${label.field.name} on Label. Remove it, or clear Columns and Rows to see it as a card.`);
+    }
     return { plan, notes };
   }
   // A chosen mark that doesn't fit this view falls back to Automatic, and says so
@@ -95,6 +110,10 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   const ignored = [...columns, ...rows]
     .map((p) => p.field.name)
     .filter((name) => !used.has(name));
+  const labelUsed = plan.type !== "scatter" && plan.measure.name === label?.field.name;
+  if (label && !labelUsed) {
+    notes.push(`Labels on marks come later, so ${label.field.name} on Label isn't shown in this chart.`);
+  }
   if (ignored.length) {
     notes.push(
       `Not shown yet: ${ignored.join(", ")}. Charts use one field on Columns and one on Rows for now.`
@@ -109,7 +128,8 @@ function choose(
   rows: Resolved[],
   dimOf: (l: Resolved[]) => Resolved | undefined,
   measureOf: (l: Resolved[]) => Resolved | undefined,
-  color: Field | undefined
+  color: Field | undefined,
+  label: Resolved | undefined
 ): ChartPlan | null {
   const colDim = dimOf(columns);
   const colMeasure = measureOf(columns);
@@ -155,6 +175,24 @@ function choose(
   const lone = onShelves.length === 1 ? onShelves[0] : undefined;
   if (lone && lone.field.role === "measure") {
     return { type: "card", measure: lone.field, agg: aggOf(lone.pill) };
+  }
+  if (onShelves.length === 0 && label) {
+    return { type: "card", measure: label.field, agg: aggOf(label.pill) };
+  }
+
+  // Dimensions and no measure on the shelves, a measure on Label: a text table, as in Tableau
+  const tableDim = rowDim ?? colDim;
+  if (tableDim && label && !colMeasure && !rowMeasure) {
+    return {
+      type: "text",
+      mark: "text",
+      horizontal: tableDim === rowDim,
+      dimension: tableDim.field,
+      measure: label.field,
+      agg: aggOf(label.pill),
+      grain: grainOf(tableDim.pill),
+      color,
+    };
   }
 
   return null;

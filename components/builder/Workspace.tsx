@@ -8,8 +8,11 @@ import {
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
+  rectIntersection,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
@@ -27,6 +30,14 @@ import MarksCard from "./MarksCard";
 import ShowMe from "./ShowMe";
 import { pillClass } from "./Pill";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
+
+// The Label button sits inside the Marks card, which takes Color drops as a whole.
+// With the pointer on Label, Label wins; everywhere else the usual overlap rule applies.
+const labelFirst: CollisionDetection = (args) => {
+  const onLabel = pointerWithin(args).find((hit) => hit.id === "label");
+  if (onLabel) return [onLabel];
+  return rectIntersection(args);
+};
 
 export default function Workspace() {
   const dataset = useWorkspace((s) => s.dataset);
@@ -69,6 +80,11 @@ export default function Workspace() {
       toast.error(`Color needs a dimension. ${field.name} is a measure.`);
       return;
     }
+    // Label shows a number, so it needs a measure
+    if (shelf === "label" && field.role !== "measure") {
+      toast.error(`Label takes a measure for now. ${field.name} is a dimension.`);
+      return;
+    }
     addPill(shelf, field);
   }
 
@@ -76,6 +92,7 @@ export default function Workspace() {
     <DndContext
       id="workspace"
       sensors={sensors}
+      collisionDetection={labelFirst}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}

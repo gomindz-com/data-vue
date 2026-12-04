@@ -7,6 +7,8 @@ import {
   IconChartBar,
   IconChartDots,
   IconChartLine,
+  IconChartPie,
+  IconChartTreemap,
   IconChevronDown,
   IconSelector,
   IconTable,
@@ -30,6 +32,8 @@ const MARK_ICON: Record<DrawnMark, Icon> = {
   area: IconChartArea,
   circle: IconChartDots,
   text: IconTable,
+  pie: IconChartPie,
+  treemap: IconChartTreemap,
 };
 
 export default function MarkTypeMenu() {

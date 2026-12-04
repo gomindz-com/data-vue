@@ -15,24 +15,34 @@ export type Pill = {
 export type Filter = { field: string; include: string[] };
 
 // Marks card type. "auto" lets the chart rules pick (bar, line or circle); the rest are chosen
-export type MarkType = "auto" | "bar" | "line" | "area" | "circle" | "text";
+export type MarkType =
+  | "auto"
+  | "bar"
+  | "line"
+  | "area"
+  | "circle"
+  | "text"
+  | "pie"
+  | "treemap";
 
 export type ViewSpec = {
   columns: Pill[];
   rows: Pill[];
   color: Pill | null;
+  label: Pill | null; // Marks card Label: a measure here alone makes a card
   filters: Filter[];
   mark: MarkType;
   markColor: string | null; // one color for all marks when Color is empty; null = default
   opacity: number; // 0 to 100, applied to every mark
 };
 
-export type ShelfId = "columns" | "rows" | "color";
+export type ShelfId = "columns" | "rows" | "color" | "label";
 
 export const emptySpec = (): ViewSpec => ({
   columns: [],
   rows: [],
   color: null,
+  label: null,
   filters: [],
   mark: "auto",
   markColor: null,
@@ -83,6 +93,7 @@ export function sheetIdsOf(dashboard: Dashboard): string[] {
 
 export function pillsOn(spec: ViewSpec, shelf: ShelfId): Pill[] {
   if (shelf === "color") return spec.color ? [spec.color] : [];
+  if (shelf === "label") return spec.label ? [spec.label] : [];
   return spec[shelf];
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
-// Every chart that splits a dimension by a measure: bars, lines, areas, dots and text tables.
+// Every chart that splits a dimension by a measure: bars, lines, areas, dots, text tables,
+// pies and treemaps.
 // The plan says which mark to draw; the data is already aggregated.
 
 import type { SeriesPlan } from "@/lib/charts/pickChart";
@@ -9,7 +10,9 @@ import { formatBucket } from "@/lib/data/dates";
 import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";
 import LineChart from "./LineChart";
+import PieChart from "./PieChart";
 import TextTable from "./TextTable";
+import TreemapChart from "./TreemapChart";
 import { ChartFrame } from "./parts";
 
 export default function GroupedChart({
@@ -54,6 +57,29 @@ export default function GroupedChart({
   return (
     <ChartFrame opacity={opacity} fill={fill}>
       {(width, height) => {
+        if (mark === "pie") {
+          return (
+            <PieChart
+              plan={plan}
+              data={data}
+              width={width}
+              height={height}
+              measureLabel={measureLabel}
+            />
+          );
+        }
+        if (mark === "treemap") {
+          return (
+            <TreemapChart
+              data={data}
+              colorOf={colorOf}
+              width={width}
+              height={height}
+              measureLabel={measureLabel}
+              dimLabel={dimLabel}
+            />
+          );
+        }
         if (plan.horizontal) {
           return <HBarChart {...common} width={width} xLabel={measureLabel} yLabel={dimLabel} />;
         }

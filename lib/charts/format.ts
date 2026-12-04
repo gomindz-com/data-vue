@@ -19,6 +19,10 @@ export const formatCard = (v: number) =>
 // Tooltips and labels: always the full value
 export const formatValue = (v: number) => full.format(v);
 
+// A part of a whole: 42.3%
+const share = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+export const formatShare = (v: number) => share.format(v);
+
 // Rough text width in px for 12px UI text (good enough for layout decisions)
 export const textWidth = (s: string, px = 12) => s.length * px * 0.58;
 

@@ -219,6 +219,7 @@ function mapPills(spec: ViewSpec, fn: (p: Pill) => Pill): ViewSpec {
     columns: spec.columns.map(fn),
     rows: spec.rows.map(fn),
     color: spec.color && fn(spec.color),
+    label: spec.label && fn(spec.label),
   };
 }
 
@@ -316,6 +317,7 @@ export const useWorkspace = create<State>((set, get) => ({
       const pill = newPill(field);
       // Color holds one field only; rows and columns can hold many
       if (shelf === "color") return commit(state, { ...spec, color: pill });
+      if (shelf === "label") return commit(state, { ...spec, label: pill });
 
       const current = spec[shelf];
       if (current.some((p) => p.field === field.name)) return state;
@@ -326,6 +328,7 @@ export const useWorkspace = create<State>((set, get) => ({
     set((state) => {
       const spec = selectSpec(state);
       if (shelf === "color") return commit(state, { ...spec, color: null });
+      if (shelf === "label") return commit(state, { ...spec, label: null });
       return commit(state, {
         ...spec,
         [shelf]: spec[shelf].filter((p) => p.field !== name),
@@ -338,6 +341,9 @@ export const useWorkspace = create<State>((set, get) => ({
       const apply = (p: Pill) => (p.field === name ? { ...p, ...patch } : p);
       if (shelf === "color") {
         return commit(state, { ...spec, color: spec.color && apply(spec.color) });
+      }
+      if (shelf === "label") {
+        return commit(state, { ...spec, label: spec.label && apply(spec.label) });
       }
       return commit(state, { ...spec, [shelf]: spec[shelf].map(apply) });
     }),

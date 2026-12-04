@@ -2,7 +2,7 @@
 // Applying a type only moves the pills already in the view between shelves.
 
 import type { Field } from "../types";
-import type { MarkType, Pill, ViewSpec } from "../spec";
+import { aggOf, type MarkType, type Pill, type ViewSpec } from "../spec";
 import type { ChartPlan } from "./pickChart";
 
 export type ShowMeType =
@@ -13,6 +13,8 @@ export type ShowMeType =
   | "stacked"
   | "line"
   | "area"
+  | "pie"
+  | "treemap"
   | "scatter";
 
 export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
@@ -22,8 +24,10 @@ export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
   { type: "stacked", name: "Stacked bars", needs: "2 or more dimensions, 1 or more measures" },
   { type: "line", name: "Lines (continuous)", needs: "1 date, 1 or more measures" },
   { type: "area", name: "Area (continuous)", needs: "1 date, 1 or more measures" },
+  { type: "pie", name: "Pie chart", needs: "1 dimension (not a date), 1 measure as SUM or COUNT" },
+  { type: "treemap", name: "Treemap", needs: "1 dimension (not a date), 1 measure as SUM or COUNT" },
   { type: "scatter", name: "Scatter plot", needs: "2 or more measures" },
-  { type: "card", name: "Card (one number)", needs: "1 measure, no dimensions" },
+  { type: "card", name: "Card (one number)", needs: "1 measure on Label, no dimensions" },
 ];
 
 type Used = { pill: Pill; field: Field };
@@ -33,7 +37,10 @@ function inView(spec: ViewSpec, fields: Field[]): Used[] {
   const byName = new Map(fields.map((f) => [f.name, f]));
   const seen = new Set<string>();
   const out: Used[] = [];
-  for (const pill of [...spec.columns, ...spec.rows, ...(spec.color ? [spec.color] : [])]) {
+  const marks: Pill[] = [];
+  if (spec.color) marks.push(spec.color);
+  if (spec.label) marks.push(spec.label);
+  for (const pill of [...spec.columns, ...spec.rows, ...marks]) {
     const field = byName.get(pill.field);
     if (field && !seen.has(field.name)) {
       seen.add(field.name);
@@ -55,13 +62,15 @@ function split(spec: ViewSpec, fields: Field[]) {
 }
 
 export function available(spec: ViewSpec, fields: Field[]): Set<ShowMeType> {
-  const { dims, dates, measures } = split(spec, fields);
+  const { dims, dates, others, measures } = split(spec, fields);
   const out = new Set<ShowMeType>();
   if (measures.length >= 1) out.add("card");
   if (dims.length >= 1 && measures.length >= 1) out.add("text").add("bar").add("hbar");
   if (dims.length >= 2 && measures.length >= 1) out.add("stacked");
   if (dates.length >= 1 && measures.length >= 1) out.add("line").add("area");
   if (measures.length >= 2) out.add("scatter");
+  const addsUp = measures.length >= 1 && aggOf(measures[0].pill) !== "avg";
+  if (others.length >= 1 && addsUp) out.add("pie").add("treemap");
   return out;
 }
 
@@ -73,6 +82,8 @@ export function currentType(plan: ChartPlan | null): ShowMeType | null {
   if (plan.horizontal) return "hbar";
   if (plan.mark === "line") return "line";
   if (plan.mark === "area") return "area";
+  if (plan.mark === "pie") return "pie";
+  if (plan.mark === "treemap") return "treemap";
   if (plan.mark === "circle") return null; // no Show Me thumbnail for dots yet
   return plan.color ? "stacked" : "bar";
 }
@@ -85,12 +96,14 @@ export function layout(type: ShowMeType, spec: ViewSpec, fields: Field[]): ViewS
     columns: [] as Pill[],
     rows: [] as Pill[],
     color: null as Pill | null,
+    label: null as Pill | null,
     mark: "auto" as MarkType,
   };
 
   switch (type) {
     case "card":
-      return { ...base, rows: [measures[0].pill] };
+      // Tableau's way: the measure on Label, Columns and Rows empty
+      return { ...base, label: measures[0].pill };
     case "bar":
     case "hbar": {
       const [dim] = dims;
@@ -131,6 +144,9 @@ export function layout(type: ShowMeType, spec: ViewSpec, fields: Field[]): ViewS
         mark: "text",
       };
     }
+    case "pie":
+    case "treemap":
+      return { ...base, columns: [others[0].pill], rows: [measures[0].pill], mark: type };
     case "scatter":
       return {
         ...base,

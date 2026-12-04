@@ -4,6 +4,8 @@ import {
   IconChartBarOff,
   IconChartDots,
   IconChartLine,
+  IconChartPie,
+  IconChartTreemap,
   IconChartScatter,
   IconNumber123,
   IconTable,
@@ -20,5 +22,7 @@ export default function ChartIcon({ plan, className }: { plan: ChartPlan | null;
   if (plan.mark === "circle") return <IconChartDots className={className} />;
   if (plan.mark === "area") return <IconChartArea className={className} />;
   if (plan.mark === "text") return <IconTable className={className} />;
+  if (plan.mark === "pie") return <IconChartPie className={className} />;
+  if (plan.mark === "treemap") return <IconChartTreemap className={className} />;
   return <IconChartBar className={cn(className, plan.horizontal && "rotate-90")} />;
 }
