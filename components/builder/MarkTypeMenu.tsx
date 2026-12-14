@@ -38,6 +38,9 @@ const MARK_ICON: Record<DrawnMark, Icon> = {
   heatmap: IconChartGridDots,
 };
 
+// Treemap and heatmap are Show Me charts, as in Tableau; the trigger still names them when Show Me picked one
+const MENU_MARKS: DrawnMark[] = ["bar", "line", "area", "circle", "text", "pie"];
+
 export default function MarkTypeMenu() {
   const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
@@ -80,7 +83,7 @@ export default function MarkTypeMenu() {
             Automatic
           </DropdownMenuRadioItem>
           <DropdownMenuSeparator />
-          {(Object.keys(MARK_NAME) as DrawnMark[]).map((m) => {
+          {MENU_MARKS.map((m) => {
             const MarkIcon = MARK_ICON[m];
             const label = MARK_NAME[m];
             return (
