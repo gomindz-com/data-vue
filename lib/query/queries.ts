@@ -1,0 +1,140 @@
+"use client";
+
+// Query definitions (key + function) for everything read from DuckDB. Keys start with the
+// table version, so a new file or a retyped column never serves an old result.
+// The table only changes by bumping the version, so a result never goes stale.
+
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
+import type { Field } from "../types";
+import type { Filter } from "../spec";
+import type { ChartPlan, SeriesPlan } from "../charts/pickChart";
+import { colorScale, SERIES_SLOTS } from "../charts/palette";
+import { runQuery } from "../duckdb/run";
+import * as compile from "./compile";
+import { shapePanes, shapeSeries, sortLabels } from "./shape";
+import type { CellRow, ChartView, Distinct, PaneCellRow } from "./types";
+
+// field undefined (e.g. a filter whose field was renamed away): nothing runs
+export function distinctOptions(version: number, field: Field | undefined) {
+  return queryOptions({
+    queryKey: ["duckdb", version, "distinct", field?.name, field?.type],
+    queryFn: field
+      ? async (): Promise<Distinct> => {
+          const rows = await runQuery<{ label: string; total: number }>(compile.compileDistinct(field));
+          return { values: sortLabels(rows.map((r) => r.label), false), total: rows[0]?.total ?? 0 };
+        }
+      : skipToken,
+    staleTime: Infinity,
+  });
+}
+
+// A pie's slice colors: categories ranked by value on all rows, unfiltered
+export function pieRankingOptions(version: number, plan: SeriesPlan, fields: Field[]) {
+  const { dimension, measure, agg, grain } = plan;
+  return queryOptions({
+    queryKey: ["duckdb", version, "pie-ranking", dimension.name, measure.name, agg, grain],
+    queryFn: async (): Promise<string[]> => {
+      const query = compile.compileSeries({ dimension, measure, agg, grain, keep: null, filters: [], fields });
+      const full = shapeSeries(await runQuery<CellRow>(query), {
+        isDate: dimension.type === "date",
+        measureName: measure.name,
+        seriesOrder: [],
+      });
+      const totals = full.series[0]?.values ?? {};
+      return Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
+    },
+    staleTime: Infinity,
+  });
+}
+
+export function previewOptions(version: number, fields: Field[], limit: number, offset: number) {
+  return queryOptions({
+    queryKey: ["duckdb", version, "preview", limit, offset],
+    queryFn: () => runQuery<Record<string, unknown>>(compile.compileRows(fields, { limit, offset })),
+    staleTime: Infinity,
+    placeholderData: (previous) => previous,
+  });
+}
+
+type ChartInput = { version: number; plan: ChartPlan; filters: Filter[]; fields: Field[] };
+
+// plan null: no chart yet, so nothing runs
+export function chartOptions(input: Omit<ChartInput, "plan"> & { plan: ChartPlan | null }) {
+  const { version, plan, filters, fields } = input;
+  return queryOptions({
+    queryKey: ["duckdb", version, "chart", plan, filters],
+    queryFn: plan ? ({ client }) => loadChartView(client, { version, plan, filters, fields }) : skipToken,
+    staleTime: Infinity,
+    // While a changed view loads, keep drawing the previous one (dimmed) instead of flashing empty
+    placeholderData: (previous) => previous,
+  });
+}
+
+async function loadChartView(client: QueryClient, input: ChartInput): Promise<ChartView> {
+  const { version, plan, filters, fields } = input;
+  const source = { filters, fields };
+
+  const counted = await runQuery<{ n: number }>(compile.compileRowCount(source));
+  const view: ChartView = {
+    plan,
+    rowCount: counted[0]?.n ?? 0,
+    colorValues: [],
+    grouped: null,
+    panes: null,
+    points: null,
+    pointTotal: 0,
+    card: null,
+    filterTotals: {},
+  };
+
+  // The filter summary under the title needs each filtered field's value count
+  for (const filter of filters) {
+    const field = fields.find((f) => f.name === filter.field);
+    if (!field) continue;
+    const distinct = await client.fetchQuery(distinctOptions(version, field));
+    view.filterTotals[field.name] = distinct.total;
+  }
+
+  if (plan.type === "card") {
+    const rows = await runQuery<{ value: number }>(compile.compileTotal({ ...source, measure: plan.measure, agg: plan.agg }));
+    view.card = rows[0]?.value ?? 0;
+    return view;
+  }
+
+  // Color values come from the full data, so a filter never repaints what's left.
+  // Past SERIES_SLOTS values, the first ones keep a series and the rest fold into "Other".
+  let keep: string[] | null = null;
+  if (plan.color) {
+    const distinct = await client.fetchQuery(distinctOptions(version, plan.color));
+    view.colorValues = distinct.values;
+    if (distinct.values.length > SERIES_SLOTS) keep = distinct.values.slice(0, SERIES_SLOTS - 1);
+  }
+
+  if (plan.type === "scatter") {
+    const query = compile.compileScatter({ ...source, x: plan.x, y: plan.y, color: plan.color, keep });
+    const rows = await runQuery<{ x: number; y: number; series: string | null; total: number }>(query);
+    view.points = rows.map((r) => ({ x: r.x, y: r.y, group: r.series ?? undefined }));
+    view.pointTotal = rows[0]?.total ?? 0;
+    return view;
+  }
+
+  const series = { ...source, dimension: plan.dimension, measure: plan.measure, agg: plan.agg, grain: plan.grain, color: plan.color, keep };
+  const shape = {
+    isDate: plan.dimension.type === "date",
+    measureName: plan.measure.name,
+    seriesOrder: colorScale(view.colorValues).names,
+  };
+  view.grouped = shapeSeries(await runQuery<CellRow>(compile.compileSeries(series)), shape);
+
+  if (plan.pane) {
+    const pane = { pane: plan.pane.field, paneGrain: plan.pane.grain };
+    const nameRows = await runQuery<{ name: string; total: number }>(compile.compilePaneNames({ ...source, ...pane }));
+    const names = sortLabels(nameRows.map((r) => r.name), plan.pane.field.type === "date").slice(0, compile.MAX_PANES);
+    const cells = await runQuery<PaneCellRow>(compile.compilePanes({ ...series, ...pane, names }));
+    view.panes = { panes: shapePanes(cells, names, shape), count: nameRows[0]?.total ?? 0 };
+  }
+
+  // Pies rank their slice colors on the full data; fetched here so the chart has it on first paint
+  if (plan.mark === "pie") await client.fetchQuery(pieRankingOptions(version, plan, fields));
+  return view;
+}

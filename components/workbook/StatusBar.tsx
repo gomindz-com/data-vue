@@ -14,7 +14,7 @@ export default function StatusBar({ view }: { view: WorkbookView }) {
   );
   if (!dataset) return null;
 
-  let parts = [`${dataset.fields.length} fields`, `${dataset.rows.length.toLocaleString()} rows`];
+  let parts = [`${dataset.fields.length} fields`, `${dataset.rowCount.toLocaleString()} rows`];
   if (view === "sheet" && status) {
     const marks = status.marks === 1 ? "1 mark" : `${status.marks.toLocaleString()} marks`;
     parts = [marks, status.detail, status.total].filter(Boolean);

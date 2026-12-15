@@ -2,8 +2,7 @@ import type { Field, Row } from "../types";
 import type { AggFn, DateGrain } from "../spec";
 import { bucketKey } from "./dates";
 
-export type Series = { name: string; values: Record<string, number> };
-export type Grouped = { labels: string[]; series: Series[] };
+import type { Grouped, PaneData, Series } from "../query/types";
 
 export function toLabel(raw: unknown): string {
   if (raw instanceof Date) return raw.toISOString().slice(0, 10);
@@ -90,7 +89,6 @@ export function aggregateSeries(rows: Row[], opts: Options): Grouped {
   return { labels, series };
 }
 
-export type PaneData = { name: string; data: Grouped };
 export const MAX_PANES = 12;
 
 // One Grouped per value of the pane field (first MAX_PANES in order), all with the same

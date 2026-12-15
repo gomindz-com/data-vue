@@ -5,7 +5,7 @@
 // Across (a dimension on Columns): side by side, the category labels once on the left.
 
 import type { Pane } from "@/lib/charts/pickChart";
-import type { PaneData } from "@/lib/data/aggregate";
+import type { PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
 import { sharedDomain } from "@/lib/charts/panes";
 import { textWidth, truncate } from "@/lib/charts/format";

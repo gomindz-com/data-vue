@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Dataset, Field } from "@/lib/types";
-import { convertValue, defaultRole } from "@/lib/data/convert";
+import { defaultRole } from "@/lib/data/convert";
+import { retypeField } from "@/lib/duckdb/load";
 import {
   emptySpec,
   isDateDimension,
@@ -56,7 +57,7 @@ type State = {
   updateField: (
     name: string,
     patch: Partial<Pick<Field, "type" | "role">>
-  ) => void;
+  ) => Promise<void>;
   addPill: (shelf: ShelfId, field: Field) => void;
   removePill: (shelf: ShelfId, name: string) => void;
   updatePill: (shelf: ShelfId, name: string, patch: PillPatch) => void;
@@ -271,24 +272,28 @@ export const useWorkspace = create<State>((set, get) => ({
   },
 
   // Changing a field's type or role isn't undoable (it rewrites the data); history resets
-  updateField: (name, patch) =>
+  // A type change rewrites the column in DuckDB first; the store changes only once that worked
+  updateField: async (name, patch) => {
+    const dataset = get().dataset;
+    const current = dataset?.fields.find((f) => f.name === name);
+    if (!dataset || !current) return;
+
+    const type = patch.type ?? current.type;
+    const role = patch.role ?? (patch.type ? defaultRole(patch.type) : current.role);
+    const updated: Field = { ...current, type, role };
+
+    let rows = dataset.rows;
+    let version = dataset.version;
+    if (type !== current.type) {
+      const retyped = await retypeField(current, type);
+      rows = retyped.rows;
+      version = retyped.version;
+    }
+
     set((state) => {
-      const { dataset } = state;
-      const current = dataset?.fields.find((f) => f.name === name);
-      if (!dataset || !current) return state;
-
-      const type = patch.type ?? current.type;
-      const role =
-        patch.role ?? (patch.type ? defaultRole(patch.type) : current.role);
-      const updated: Field = { ...current, type, role };
-
-      const rows =
-        type !== current.type
-          ? dataset.rows.map((r) => ({
-              ...r,
-              [name]: convertValue(r[name], type),
-            }))
-          : dataset.rows;
+      // Build on the latest state: another type change may have finished while this one ran
+      const latest = state.dataset;
+      if (!latest) return state;
 
       // Every sheet uses this field the same way, so fix its pills and filters on all of them
       const dropFilter = role !== "dimension" || type !== current.type;
@@ -301,15 +306,17 @@ export const useWorkspace = create<State>((set, get) => ({
 
       return {
         dataset: {
-          ...dataset,
+          ...latest,
           rows,
-          fields: dataset.fields.map((f) => (f.name === name ? updated : f)),
+          version: Math.max(version, latest.version),
+          fields: latest.fields.map((f) => (f.name === name ? updated : f)),
         },
         sheets,
         past: [],
         future: [],
       };
-    }),
+    });
+  },
 
   addPill: (shelf, field) =>
     set((state) => {

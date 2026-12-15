@@ -1,5 +1,4 @@
-import type { Dataset, Row } from "../types";
-import { buildDataset } from "../data/buildDataset";
+import type { Row } from "../types";
 import { flattenObject } from "../data/flatten";
 
 function findRows(json: unknown): Record<string, unknown>[] {
@@ -14,13 +13,9 @@ function findRows(json: unknown): Record<string, unknown>[] {
   throw new Error("JSON must be an array or an object");
 }
 
-export async function loadJson(file: File): Promise<Dataset> {
+export async function readJsonRows(file: File): Promise<Row[]> {
   const text = await file.text();
   const json = JSON.parse(text);
 
-  const rows: Row[] = findRows(json).map((item) =>
-    flattenObject(item as Record<string, unknown>)
-  );
-
-  return buildDataset(file.name, rows);
+  return findRows(json).map((item) => flattenObject(item as Record<string, unknown>));
 }

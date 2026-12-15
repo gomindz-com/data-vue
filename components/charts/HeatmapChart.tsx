@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { useTheme } from "next-themes";
-import type { Grouped } from "@/lib/data/aggregate";
+import type { Grouped } from "@/lib/query/types";
 import { formatCard, formatValue, textWidth, truncate } from "@/lib/charts/format";
 import { ChartTooltip, axisText, pointerIn } from "./parts";
 import HeatmapRamp, { RAMP_HEIGHT } from "./HeatmapRamp";

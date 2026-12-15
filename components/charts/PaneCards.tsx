@@ -4,7 +4,7 @@
 // Pie slice colors are ranked on all the data, so a value has one color in every pane.
 
 import type { Pane, SeriesPlan } from "@/lib/charts/pickChart";
-import type { PaneData } from "@/lib/data/aggregate";
+import type { PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
 import PieChart from "./PieChart";
 import TreemapChart from "./TreemapChart";

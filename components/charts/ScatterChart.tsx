@@ -13,7 +13,7 @@ import {
   pointerIn,
 } from "./parts";
 
-export type XY = { x: number; y: number; group?: string };
+import type { XY } from "@/lib/query/types";
 
 type Props = {
   points: XY[];

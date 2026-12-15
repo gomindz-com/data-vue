@@ -3,12 +3,13 @@
 // A donut: one slice per category, largest first from 12 o'clock, the total in the middle.
 // Slice colors are ranked on the full data, so a filter never repaints the slices that remain.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "@/store/useWorkspace";
 import type { SeriesPlan } from "@/lib/charts/pickChart";
-import type { Grouped } from "@/lib/data/aggregate";
-import { aggregateSeries } from "@/lib/data/aggregate";
+import type { Grouped } from "@/lib/query/types";
 import { colorScale } from "@/lib/charts/palette";
+import { pieRankingOptions } from "@/lib/query/queries";
 import { donutSlices, sharesOf } from "@/lib/charts/shares";
 import { formatCard, formatShare, formatValue } from "@/lib/charts/format";
 import { ChartTooltip, pointerIn } from "./parts";
@@ -35,15 +36,11 @@ export default function PieChart({
     y: number;
   } | null>(null);
 
-  // Rank categories by their value on all rows: the 7 largest keep a color, the rest fold into Other
-  const { dimension, measure, agg } = plan;
-  const scale = useMemo(() => {
-    if (!dataset) return colorScale([]);
-    const full = aggregateSeries(dataset.rows, { dimension, measure, agg });
-    const totals = full.series[0]?.values ?? {};
-    const ranked = Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
-    return colorScale(ranked);
-  }, [dataset, dimension, measure, agg]);
+  // Categories ranked by value on all rows: the 7 largest keep a color, the rest fold into Other.
+  // The chart query fetched this already, so it's there on first paint.
+  const ranking = useQuery(pieRankingOptions(dataset?.version ?? 0, plan, dataset?.fields ?? []));
+  const scale = colorScale(ranking.data ?? []);
+  const { dimension } = plan;
 
   const { shares, total, dropped } = sharesOf(data, scale.fold);
   if (shares.length === 0) {

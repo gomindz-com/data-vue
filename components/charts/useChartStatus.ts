@@ -1,0 +1,62 @@
+"use client";
+
+// Tells the status bar what's in the view: marks, layout and the total.
+// Dashboard tiles stay quiet so they don't fight over it.
+
+import { useEffect } from "react";
+import { useWorkspace, type ViewStatus } from "@/store/useWorkspace";
+import { formatValue } from "@/lib/charts/format";
+import type { ChartView } from "@/lib/query/types";
+
+function statusOf(view: ChartView): ViewStatus | null {
+  const { plan, grouped, panes } = view;
+  if (view.rowCount === 0) return null;
+  if (plan.type === "scatter") {
+    return { marks: view.points?.length ?? 0, detail: "1 row by 1 column", total: "" };
+  }
+  if (plan.type === "card") {
+    const label = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
+    return { marks: 1, detail: "1 row by 1 column", total: `${label}: ${formatValue(view.card ?? 0)}` };
+  }
+  if (!grouped) return null;
+
+  const n = grouped.labels.length;
+  let detail = `1 row by ${n} columns`;
+  if (plan.dimension.type === "date") detail = "1 row by 1 column";
+  if (plan.horizontal) detail = `${n} rows by 1 column`;
+  if (plan.mark === "text") {
+    const columns = grouped.series.length;
+    detail = `${n} rows by ${columns} ${columns === 1 ? "column" : "columns"}`;
+  }
+  let marks = grouped.series.reduce((sum, s) => sum + Object.keys(s.values).length, 0);
+  if (plan.pane && panes) {
+    detail = `${panes.panes.length} panes by ${plan.pane.field.name}`;
+    marks = 0;
+    for (const p of panes.panes) {
+      for (const s of p.data.series) marks += Object.keys(s.values).length;
+    }
+  }
+  // Values are already aggregated: adding up averages would mean nothing
+  let total = "";
+  if (plan.agg !== "avg") {
+    let sum = 0;
+    for (const s of grouped.series) {
+      for (const value of Object.values(s.values)) sum += value;
+    }
+    total = `${plan.agg.toUpperCase()}(${plan.measure.name}): ${formatValue(sum)}`;
+  }
+  return { marks, detail, total };
+}
+
+export function useChartStatus(view: ChartView | undefined, isTile: boolean) {
+  const setStatus = useWorkspace((s) => s.setStatus);
+  useEffect(() => {
+    if (isTile) return;
+    if (!view) return setStatus(null);
+    setStatus(statusOf(view));
+  }, [isTile, view, setStatus]);
+  useEffect(() => {
+    if (isTile) return;
+    return () => setStatus(null);
+  }, [isTile, setStatus]);
+}

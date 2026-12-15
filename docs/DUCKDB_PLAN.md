@@ -10,6 +10,21 @@ Built in 5 steps. Stop after every step for review, and do not batch steps.
 - Loading 1M rows: 1.8 s.
 - Queries on 1M rows: 75 ms for a one-level GROUP BY; 250–290 ms for a three-level GROUP BY.
 
+**Step 2 done, with these deviations from the step as written:**
+- `Dataset.rows` stays, as a temporary JS copy read back from DuckDB, so the charts keep working until Step 4 rewires them. As a result, a 1M-row load still freezes the page for about 8 s while that copy is built. The freeze ends when Step 4 removes the copy.
+- JSON is parsed and flattened in JS, then handed to DuckDB. DuckDB's own `read_json` would turn nested objects into STRUCT columns instead of `customer.name` columns.
+- Papa Parse, `buildDataset` and `inferTypes` are deleted now rather than in Step 5, because nothing calls them anymore.
+- A CSV row with extra cells now adds a `columnN` field. Papa Parse used to drop those cells silently.
+
+**Step 3 done.** `npx tsx scripts/parity.mts` runs 10,955 checks on 7 datasets.
+- The only differences are deliberate: SQL skips a missing measure value, while the old JS counted it as 0 (`Number(null)` is 0), which inflated COUNT and dragged AVG down.
+- Past 1,000 distinct values, the first 12 panes and the first 7 colours are chosen from the first 1,000 in SQL string order, not from a natural sort of every value.
+
+**Step 4 done.** Charts, pies, the filter checklist, the filter drop and the Data Source preview all read from DuckDB through TanStack Query.
+- One chart query returns a whole `ChartView` (row count, colours, series, panes, filter totals), and the chart draws `view.plan`. A dimmed previous view can then never mix with a new plan.
+- A field with more than 1,000 values can't be added as a filter yet; a toast says why. Before, its checklist would have listed every value.
+- The preview pages 20, 50 or 100 rows at a time; "All" is gone.
+
 ## Agreed decisions (do not relitigate)
 
 - DuckDB-WASM in the browser. Server-side DuckDB comes later, with saved workbooks and live connections.

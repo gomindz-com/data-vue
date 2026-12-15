@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconChevronDown } from "@tabler/icons-react";
+import { toast } from "sonner";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import { useWorkspace } from "@/store/useWorkspace";
 import type { Field, FieldType } from "@/lib/types";
@@ -32,6 +33,14 @@ export default function FieldMenu({
 }) {
   const updateField = useWorkspace((s) => s.updateField);
 
+  async function changeField(patch: Partial<Pick<Field, "type" | "role">>) {
+    try {
+      await updateField(field.name, patch);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `Could not change ${field.name}`);
+    }
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -52,9 +61,7 @@ export default function FieldMenu({
           <DropdownMenuLabel>Data type</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={field.type}
-            onValueChange={(v) =>
-              updateField(field.name, { type: v as FieldType })
-            }
+            onValueChange={(v) => changeField({ type: v as FieldType })}
           >
             {TYPES.map((t) => (
               <DropdownMenuRadioItem key={t.value} value={t.value} closeOnClick>
@@ -70,9 +77,7 @@ export default function FieldMenu({
           <DropdownMenuLabel>Use as</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={field.role}
-            onValueChange={(v) =>
-              updateField(field.name, { role: v as Field["role"] })
-            }
+            onValueChange={(v) => changeField({ role: v as Field["role"] })}
           >
             <DropdownMenuRadioItem value="dimension" closeOnClick>
               Dimension

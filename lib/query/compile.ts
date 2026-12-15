@@ -1,0 +1,148 @@
+// Turns a chart's needs into SQL over the "data" table: one function per kind of query.
+// Sorting by label happens in JS afterwards (shape.ts): SQL can't order "Item 2" before "Item 10".
+
+import type { Field } from "../types";
+import type { AggFn, DateGrain, Filter } from "../spec";
+import { OTHER } from "../charts/palette";
+import type { Query } from "./types";
+import {
+  aggExpr,
+  filterWhere,
+  groupExpr,
+  labelExpr,
+  measureExpr,
+  quoteIdent,
+  TABLE,
+  where,
+} from "./sql";
+
+// Caps on queries that return rows rather than aggregates
+export const MAX_DISTINCT = 1000;
+export const MAX_POINTS = 5000;
+// More panes than this would draw a wall of tiny charts; a note asks for a filter instead
+export const MAX_PANES = 12;
+
+type Source = { filters: Filter[]; fields: Field[] };
+
+type SeriesInput = Source & {
+  dimension: Field;
+  measure: Field;
+  agg: AggFn;
+  grain: DateGrain;
+  color?: Field;
+  // Color values that keep their own series; the rest fold into "Other". null: no folding.
+  keep: string[] | null;
+};
+
+// The color label, folded into "Other" past the kept values. Its parameters come first in the query.
+function seriesExpr(color: Field | undefined, keep: string[] | null): Query {
+  if (!color) return { sql: "NULL", params: [] };
+  const label = labelExpr(color);
+  if (keep === null) return { sql: label, params: [] };
+  if (keep.length === 0) return { sql: "?", params: [OTHER] };
+  const marks = keep.map(() => "?").join(", ");
+  return { sql: `CASE WHEN ${label} IN (${marks}) THEN ${label} ELSE ? END`, params: [...keep, OTHER] };
+}
+
+// One row per (dimension label, color series) with the aggregated measure
+export function compileSeries(input: SeriesInput): Query {
+  const label = groupExpr(input.dimension, input.grain);
+  const series = seriesExpr(input.color, input.keep);
+  const filters = filterWhere(input.filters, input.fields);
+  // Rows with no date can't be placed on a time axis
+  const dateCheck = input.dimension.type === "date" ? `${label} IS NOT NULL` : "";
+
+  const sql = `SELECT ${label} AS label, ${series.sql} AS series, ${aggExpr(input.agg, input.measure)} AS value
+    FROM ${TABLE}
+    ${where([dateCheck, filters.sql])}
+    GROUP BY ALL`;
+  return { sql, params: [...series.params, ...filters.params] };
+}
+
+type PaneInput = { pane: Field; paneGrain: DateGrain };
+
+// Every pane value (up to MAX_DISTINCT) with how many there are in all
+export function compilePaneNames(input: Source & PaneInput): Query {
+  const name = groupExpr(input.pane, input.paneGrain);
+  const filters = filterWhere(input.filters, input.fields);
+  const dateCheck = input.pane.type === "date" ? `${name} IS NOT NULL` : "";
+
+  const sql = `SELECT name, CAST(count(*) OVER () AS DOUBLE) AS total
+    FROM (SELECT DISTINCT ${name} AS name FROM ${TABLE} ${where([dateCheck, filters.sql])})
+    ORDER BY name
+    LIMIT ${MAX_DISTINCT}`;
+  return { sql, params: filters.params };
+}
+
+// The series query for the chosen panes in one go, with each cell's pane
+export function compilePanes(input: SeriesInput & PaneInput & { names: string[] }): Query {
+  if (input.names.length === 0) return { sql: "SELECT NULL AS pane WHERE FALSE", params: [] };
+  const pane = groupExpr(input.pane, input.paneGrain);
+  const label = groupExpr(input.dimension, input.grain);
+  const series = seriesExpr(input.color, input.keep);
+  const filters = filterWhere(input.filters, input.fields);
+  const dateCheck = input.dimension.type === "date" ? `${label} IS NOT NULL` : "";
+  const marks = input.names.map(() => "?").join(", ");
+
+  const sql = `SELECT ${pane} AS pane, ${label} AS label, ${series.sql} AS series,
+      ${aggExpr(input.agg, input.measure)} AS value
+    FROM ${TABLE}
+    ${where([`${pane} IN (${marks})`, dateCheck, filters.sql])}
+    GROUP BY ALL`;
+  return { sql, params: [...series.params, ...input.names, ...filters.params] };
+}
+
+// One number for the whole (filtered) data: a card. No rows gives 0, as before.
+export function compileTotal(input: Source & { measure: Field; agg: AggFn }): Query {
+  const filters = filterWhere(input.filters, input.fields);
+  const sql = `SELECT COALESCE(${aggExpr(input.agg, input.measure)}, 0) AS value
+    FROM ${TABLE}
+    ${where([filters.sql])}`;
+  return { sql, params: filters.params };
+}
+
+// One point per row (up to MAX_POINTS), in file order, with how many rows had both values
+export function compileScatter(
+  input: Source & { x: Field; y: Field; color?: Field; keep: string[] | null }
+): Query {
+  const x = measureExpr(input.x);
+  const y = measureExpr(input.y);
+  const series = seriesExpr(input.color, input.keep);
+  const filters = filterWhere(input.filters, input.fields);
+
+  const sql = `SELECT ${x} AS x, ${y} AS y, ${series.sql} AS series,
+      CAST(count(*) OVER () AS DOUBLE) AS total
+    FROM ${TABLE}
+    ${where([`${x} IS NOT NULL`, `${y} IS NOT NULL`, filters.sql])}
+    LIMIT ${MAX_POINTS}`;
+  return { sql, params: [...series.params, ...filters.params] };
+}
+
+// A field's distinct labels in the full data (up to MAX_DISTINCT) with how many there are in all
+export function compileDistinct(field: Field): Query {
+  const sql = `SELECT label, CAST(count(*) OVER () AS DOUBLE) AS total
+    FROM (SELECT DISTINCT ${labelExpr(field)} AS label FROM ${TABLE})
+    ORDER BY label
+    LIMIT ${MAX_DISTINCT}`;
+  return { sql, params: [] };
+}
+
+// Raw rows for the Data Source preview: plain numbers (not BigInt), dates and text as strings
+export function compileRows(fields: Field[], page?: { limit: number; offset: number }): Query {
+  const columns = fields.map((f) => {
+    const column = quoteIdent(f.name);
+    if (f.type === "number") return `CAST(${column} AS DOUBLE) AS ${column}`;
+    if (f.type === "boolean") return column;
+    return `CAST(${column} AS VARCHAR) AS ${column}`;
+  });
+  let sql = `SELECT ${columns.join(", ")} FROM ${TABLE}`;
+  if (page) sql += ` LIMIT ${Math.trunc(page.limit)} OFFSET ${Math.trunc(page.offset)}`;
+  return { sql, params: [] };
+}
+
+// How many rows pass the filters: none means "No data matches the filter"
+export function compileRowCount(input: Source): Query {
+  const filters = filterWhere(input.filters, input.fields);
+  const sql = `SELECT CAST(count(*) AS DOUBLE) AS n FROM ${TABLE} ${where([filters.sql])}`;
+  return { sql, params: filters.params };
+}

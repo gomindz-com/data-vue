@@ -1,6 +1,6 @@
 // Shared scales for panes: every pane draws on the same value range, so heights compare.
 
-import type { PaneData } from "../data/aggregate";
+import type { PaneData } from "../query/types";
 
 // The range covering every pane, from zero. Stacked marks (bars) count each label's stack;
 // others (lines, dots) count single values.

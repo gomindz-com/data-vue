@@ -4,7 +4,7 @@
 // to draw; the data is already aggregated.
 
 import type { SeriesPlan } from "@/lib/charts/pickChart";
-import type { Grouped, PaneData } from "@/lib/data/aggregate";
+import type { Grouped, PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
 import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";

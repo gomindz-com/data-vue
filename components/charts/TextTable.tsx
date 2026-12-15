@@ -3,7 +3,7 @@
 // A text table (crosstab): the dimension's values down the rows, one column per Color value
 // (or the measure alone). Numbers are the marks; a total row closes SUM and COUNT tables.
 
-import type { Grouped, PaneData } from "@/lib/data/aggregate";
+import type { Grouped, PaneData } from "@/lib/query/types";
 import { formatValue } from "@/lib/charts/format";
 import { cn } from "@/lib/utils";
 

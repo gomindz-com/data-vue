@@ -2,11 +2,12 @@
 
 // The Filters card: drop a dimension, then tick the values to keep.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { IconChevronDown, IconFilter, IconSearch } from "@tabler/icons-react";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
-import { distinctValues } from "@/lib/data/filter";
+import { distinctOptions } from "@/lib/query/queries";
 import type { Filter } from "@/lib/spec";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,10 +30,10 @@ function FilterPill({ filter }: { filter: Filter }) {
   const removeFilter = useWorkspace((s) => s.removeFilter);
   const [query, setQuery] = useState("");
 
-  const values = useMemo(
-    () => (dataset ? distinctValues(dataset.rows, filter.field) : []),
-    [dataset, filter.field]
-  );
+  const field = dataset?.fields.find((f) => f.name === filter.field);
+  // Same query (and cache) the chart and the filter drop use
+  const distinct = useQuery(distinctOptions(dataset?.version ?? 0, field));
+  const values = distinct.data?.values ?? [];
   const included = new Set(filter.include);
   const kept = values.filter((v) => included.has(v)).length;
   const shown = values.filter((v) =>

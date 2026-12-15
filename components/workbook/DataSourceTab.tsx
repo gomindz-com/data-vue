@@ -4,6 +4,7 @@
 // then the fields grid and a preview of the data.
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   IconArrowRight,
@@ -27,6 +28,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { formatCell } from "@/lib/data/format";
+import { previewOptions } from "@/lib/query/queries";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/store/useWorkspace";
 import FieldMenu from "./FieldMenu";
@@ -39,7 +41,7 @@ const SOURCE_LABEL: Record<string, string> = {
   xls: "Microsoft Excel",
 };
 
-const ROW_OPTIONS = ["20", "50", "100", "All"];
+const ROW_OPTIONS = ["20", "50", "100"];
 
 function PaneHeading({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -53,16 +55,24 @@ function PaneHeading({ children, action }: { children: React.ReactNode; action?:
 export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void }) {
   const dataset = useWorkspace((s) => s.dataset);
   const [limit, setLimit] = useState("100");
+  const [page, setPage] = useState(0);
   const [showMeta, setShowMeta] = useState(true);
   const connPane = usePaneSize("ds-connections", { initial: 240, min: 180, max: 400 });
   const canvasPane = usePaneSize("ds-canvas", { initial: 176, min: 120, max: 420 });
   const metaPane = usePaneSize("ds-fields", { initial: 380, min: 260, max: 640 });
+  // The preview reads one page at a time from DuckDB, never the whole table
+  const size = Number(limit);
+  const pageCount = Math.max(1, Math.ceil((dataset?.rowCount ?? 0) / size));
+  const current = Math.min(page, pageCount - 1);
+  const preview = useQuery({
+    ...previewOptions(dataset?.version ?? 0, dataset?.fields ?? [], size, current * size),
+    enabled: !!dataset,
+  });
   if (!dataset) return null;
 
   const ext = dataset.name.split(".").pop()?.toLowerCase() ?? "";
   const baseName = dataset.name.replace(/\.[^.]+$/, "");
-  const visible =
-    limit === "All" ? dataset.rows : dataset.rows.slice(0, Number(limit));
+  const visible = preview.data ?? [];
 
   return (
     <div className="flex h-full">
@@ -146,10 +156,38 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
             <span className="max-w-48 truncate">{dataset.name}</span>
           </span>
           <span className="text-muted-foreground tabular-nums">
-            {dataset.fields.length} fields {dataset.rows.length.toLocaleString()} rows
+            {dataset.fields.length} fields {dataset.rowCount.toLocaleString()} rows
           </span>
           <div className="ml-auto flex items-center gap-2">
-            <Select value={limit} onValueChange={(v) => v && setLimit(v)}>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Previous page"
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
+            >
+              <IconChevronLeft />
+            </Button>
+            <span className="text-muted-foreground tabular-nums">
+              Page {current + 1} of {pageCount.toLocaleString()}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Next page"
+              disabled={current >= pageCount - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              <IconChevronRight />
+            </Button>
+            <Select
+              value={limit}
+              onValueChange={(v) => {
+                if (!v) return;
+                setLimit(v);
+                setPage(0);
+              }}
+            >
               <SelectTrigger size="sm" className="w-20 bg-background">
                 <SelectValue />
               </SelectTrigger>
@@ -161,7 +199,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
                 ))}
               </SelectContent>
             </Select>
-            <span className="text-muted-foreground">rows</span>
+            <span className="text-muted-foreground">rows per page</span>
             <Button size="sm" onClick={onOpenSheet} className="ml-3">
               Go to worksheet
               <IconArrowRight />

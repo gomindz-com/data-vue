@@ -1,0 +1,8 @@
+Item,Group,When,Score,Ratio,Flag,Code
+Item 2,A,2025-01-03,1,0.1,true,10
+Item 10,B,2025-02-14,2.5,0.30000000000000004,false,2
+Item 1,,2025-02-28,,1e-7,true,10
+Item 10,A,,4,-3.25,,3
+,B,2026-12-31,5,100,false,
+It's,"Comma, inside",2025-01-03,6,1.0,true,4
+Item 2,A,2025-01-03,-7,2,true,10

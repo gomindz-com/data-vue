@@ -4,7 +4,7 @@
 // bars, or a grid of small pies and treemaps. Text tables nest their rows instead (TextTable).
 
 import type { Pane, SeriesPlan } from "@/lib/charts/pickChart";
-import type { PaneData } from "@/lib/data/aggregate";
+import type { PaneData } from "@/lib/query/types";
 import HPaneGrid from "./HPaneGrid";
 import PaneCards from "./PaneCards";
 import PaneGrid from "./PaneGrid";

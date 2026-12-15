@@ -1,6 +1,6 @@
 // Parts of a whole for pie and treemap: one value per category, from a single-series chart.
 
-import type { Grouped } from "../data/aggregate";
+import type { Grouped } from "../query/types";
 import { OTHER } from "./palette";
 
 export type Share = { name: string; value: number };

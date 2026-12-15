@@ -1,19 +1,19 @@
 import type { Dataset } from "../types";
-import { loadCsv } from "./csv";
-import { loadJson } from "./json";
-import { loadExcel } from "./excel";
+import { loadCsvTable, loadRowsTable } from "../duckdb/load";
+import { readJsonRows } from "./json";
+import { readExcelRows } from "./excel";
 
 export async function loadFile(file: File): Promise<Dataset> {
   const ext = file.name.split(".").pop()?.toLowerCase();
 
   switch (ext) {
     case "csv":
-      return loadCsv(file);
+      return loadCsvTable(file);
     case "json":
-      return loadJson(file);
+      return loadRowsTable(file.name, await readJsonRows(file));
     case "xlsx":
     case "xls":
-      return loadExcel(file);
+      return loadRowsTable(file.name, await readExcelRows(file));
     default:
       throw new Error(`Unsupported file type: .${ext}`);
   }

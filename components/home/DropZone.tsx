@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconLoader2, IconUpload } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
+import { getDb } from "@/lib/duckdb/db";
 import { useImportFile } from "@/lib/useImportFile";
 import { cn } from "@/lib/utils";
 
@@ -12,6 +13,12 @@ export default function DropZone() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const { importFile, loading } = useImportFile();
+
+  // Start DuckDB (~3 s on a first visit) while the user picks a file. A failed start is
+  // ignored here: the import calls getDb again and reports the error then.
+  useEffect(() => {
+    getDb().catch(() => {});
+  }, []);
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault();

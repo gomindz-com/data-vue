@@ -22,12 +22,12 @@ import FieldList from "@/components/data/FieldList";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import ChartRenderer from "@/components/charts/ChartRenderer";
 import { selectActiveSheet, useWorkspace, type ShelfId } from "@/store/useWorkspace";
-import { distinctValues } from "@/lib/data/filter";
 import type { Field } from "@/lib/types";
 import { ShelfRow } from "./Shelf";
 import FiltersCard, { FILTERS_SHELF } from "./FilterShelf";
 import MarksCard from "./MarksCard";
 import ShowMe from "./ShowMe";
+import { useAddFilter } from "./useAddFilter";
 import { pillClass } from "./Pill";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 
@@ -44,7 +44,7 @@ export default function Workspace() {
   const showMeOpen = useWorkspace((s) => s.showMeOpen);
   const activeSheet = useWorkspace(selectActiveSheet);
   const addPill = useWorkspace((s) => s.addPill);
-  const addFilter = useWorkspace((s) => s.addFilter);
+  const addFilterFor = useAddFilter();
   const [dragging, setDragging] = useState<Field | null>(null);
   const dataPane = usePaneSize("sheet-data", { initial: 224, min: 170, max: 420 });
   const cardsPane = usePaneSize("sheet-cards", { initial: 192, min: 160, max: 320 });
@@ -70,7 +70,7 @@ export default function Workspace() {
         toast.error(`Filters take a dimension for now. ${field.name} is a measure.`);
         return;
       }
-      addFilter(field.name, distinctValues(dataset.rows, field.name));
+      addFilterFor(field);
       return;
     }
 

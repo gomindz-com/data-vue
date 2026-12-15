@@ -8,7 +8,7 @@ import { OTHER } from "@/lib/charts/palette";
 import { sharesOf } from "@/lib/charts/shares";
 import { squarify } from "@/lib/charts/treemap";
 import { formatCard, formatShare, formatValue, truncate } from "@/lib/charts/format";
-import type { Grouped } from "@/lib/data/aggregate";
+import type { Grouped } from "@/lib/query/types";
 import { ChartTooltip, pointerIn } from "./parts";
 
 const MAX_RECTS = 100; // past this many, the smallest fold into "Other"

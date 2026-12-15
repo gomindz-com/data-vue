@@ -5,7 +5,7 @@
 // Down: stacked, a header on the left of each, category labels only under the last.
 
 import type { Pane } from "@/lib/charts/pickChart";
-import type { PaneData } from "@/lib/data/aggregate";
+import type { PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
 import { niceTicks } from "@/lib/charts/scales";
 import { sharedDomain } from "@/lib/charts/panes";

@@ -3,7 +3,7 @@
 // Vertical bars, stacked by color. Bars fill most of their slot (up to 72px); a 2px gap separates segments.
 
 import { useState } from "react";
-import type { Grouped } from "@/lib/data/aggregate";
+import type { Grouped } from "@/lib/query/types";
 import { niceTicks, scaleBand, scaleLinear } from "@/lib/charts/scales";
 import { formatValue, textWidth, tickFormatter, truncate } from "@/lib/charts/format";
 import {
