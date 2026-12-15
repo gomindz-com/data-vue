@@ -1,0 +1,194 @@
+// The compiler against real DuckDB. Expected numbers come from the CSV files themselves
+// (summed independently), never from the code under test.
+
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestDb, fieldOf } from "@/test/duckdb";
+import type { Field } from "@/lib/types";
+import { OTHER } from "@/lib/charts/palette";
+import * as compile from "./compile";
+import { shapeSeries, sortLabels } from "./shape";
+import type { CellRow } from "./types";
+
+let db: Awaited<ReturnType<typeof createTestDb>>;
+beforeAll(async () => {
+  db = await createTestDb();
+});
+
+const byLabel = (rows: CellRow[]) => Object.fromEntries(rows.map((r) => [r.label, r.value]));
+const round = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
+
+describe("Superstore", () => {
+  let fields: Field[];
+  const f = (name: string) => fieldOf(fields, name);
+  beforeAll(async () => {
+    fields = await db.loadCsv("public/samples/superstore-gm.csv");
+  });
+
+  it("sums a measure by a dimension", () => {
+    const rows = db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Segment"), measure: f("Sales"), agg: "sum", grain: "month", keep: null, filters: [], fields })
+    );
+    const sums = byLabel(rows);
+    expect(round(sums["Consumer"])).toBe(5455449.56);
+    expect(round(sums["Corporate"])).toBe(3098050.11);
+    expect(round(sums["Home Office"])).toBe(1931995.18);
+  });
+
+  it("counts and averages", () => {
+    const counts = byLabel(db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Segment"), measure: f("Sales"), agg: "count", grain: "month", keep: null, filters: [], fields })
+    ));
+    expect(counts).toEqual({ Consumer: 536, Corporate: 274, "Home Office": 190 });
+    const avgs = byLabel(db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Segment"), measure: f("Sales"), agg: "avg", grain: "month", keep: null, filters: [], fields })
+    ));
+    expect(avgs["Consumer"]).toBeCloseTo(5455449.56 / 536, 6);
+  });
+
+  it("buckets dates by year and month", () => {
+    const years = byLabel(db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Order Date"), measure: f("Sales"), agg: "sum", grain: "year", keep: null, filters: [], fields })
+    ));
+    expect(Object.keys(years).sort()).toEqual(["2025", "2026"]);
+    expect(round(years["2025"])).toBe(4628036.11);
+    const months = db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Order Date"), measure: f("Sales"), agg: "sum", grain: "month", keep: null, filters: [], fields })
+    );
+    expect(months).toHaveLength(24);
+    expect(months.every((r) => /^\d{4}-\d{2}$/.test(r.label))).toBe(true);
+  });
+
+  it("filters with AND across fields", () => {
+    const filters = [
+      { field: "Region", include: ["West Coast"] },
+      { field: "Segment", include: ["Consumer"] },
+    ];
+    const [total] = db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }));
+    expect(round(total.value)).toBe(1325255.36);
+  });
+
+  it("an empty include list matches nothing; a card over nothing is 0", () => {
+    const filters = [{ field: "Region", include: [] }];
+    const [count] = db.run<{ n: number }>(compile.compileRowCount({ filters, fields }));
+    expect(count.n).toBe(0);
+    const [total] = db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }));
+    expect(total.value).toBe(0);
+  });
+
+  it("folds colors past 8 values into Other", () => {
+    const distinct = db.run<{ label: string; total: number }>(compile.compileDistinct(f("Sub-Category")));
+    expect(distinct[0].total).toBe(11);
+    const all = sortLabels(distinct.map((d) => d.label), false);
+    const keep = all.slice(0, 7);
+    const rows = db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Region"), measure: f("Sales"), agg: "sum", grain: "month", color: f("Sub-Category"), keep, filters: [], fields })
+    );
+    const names = new Set(rows.map((r) => r.series));
+    expect(names.size).toBe(8);
+    expect(names.has(OTHER)).toBe(true);
+    // Folding regroups values; it never loses any
+    const sum = rows.reduce((s, r) => s + (r.value ?? 0), 0);
+    expect(round(sum)).toBe(10485494.85);
+  });
+
+  it("panes: names with their total, then cells for the chosen names only", () => {
+    const names = db.run<{ name: string; total: number }>(
+      compile.compilePaneNames({ pane: f("Region"), paneGrain: "month", filters: [], fields })
+    );
+    expect(names[0].total).toBe(7);
+    const cells = db.run<CellRow & { pane: string }>(
+      compile.compilePanes({
+        dimension: f("Segment"), measure: f("Sales"), agg: "sum", grain: "month", keep: null,
+        pane: f("Region"), paneGrain: "month", names: ["Banjul", "Kanifing"], filters: [], fields,
+      })
+    );
+    expect(new Set(cells.map((c) => c.pane))).toEqual(new Set(["Banjul", "Kanifing"]));
+    expect(cells).toHaveLength(6);
+  });
+
+  it("scatter: plain numbers (never BigInt), capped, with the full count", () => {
+    const rows = db.run<{ x: number; y: number; total: number }>(
+      compile.compileScatter({ x: f("Quantity"), y: f("Sales"), keep: null, filters: [], fields })
+    );
+    expect(rows).toHaveLength(1000);
+    expect(rows[0].total).toBe(1000);
+    expect(typeof rows[0].x).toBe("number");
+    expect(compile.MAX_POINTS).toBe(5000);
+  });
+
+  it("preview pages with LIMIT and OFFSET", () => {
+    const page = db.run<Record<string, unknown>>(compile.compileRows(fields, { limit: 100, offset: 100 }));
+    expect(page).toHaveLength(100);
+    expect(page[0]["Order ID"]).toBe("GM-2025-0101");
+    expect(page[0]["Order Date"]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe("labels, missing values and awkward input (probe.csv)", () => {
+  let fields: Field[];
+  const f = (name: string) => fieldOf(fields, name);
+  beforeAll(async () => {
+    fields = await db.loadCsv("test/fixtures/probe.csv");
+  });
+
+  it("number labels print the way JS does", () => {
+    const labels = db.run<{ label: string }>(compile.compileDistinct(f("Ratio"))).map((r) => r.label);
+    expect(sortLabels(labels, false)).toEqual(["-3.25", "0.1", "0.30000000000000004", "1", "1e-7", "2", "100"]);
+  });
+
+  it("a missing dimension value is (empty); a missing date is left out", () => {
+    const items = db.run<{ label: string }>(compile.compileDistinct(f("Item"))).map((r) => r.label);
+    expect(items).toContain("(empty)");
+    const months = db.run<CellRow>(
+      compile.compileSeries({ dimension: f("When"), measure: f("Score"), agg: "count", grain: "month", keep: null, filters: [], fields })
+    );
+    expect(months.map((r) => r.label)).not.toContain(null);
+  });
+
+  it("missing measure values are skipped by COUNT and AVG, not counted as 0", () => {
+    // Item 1's only row has no Score
+    const count = byLabel(db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Item"), measure: f("Score"), agg: "count", grain: "month", keep: null, filters: [], fields })
+    ));
+    expect(count["Item 1"]).toBe(0);
+    // Group B: scores 2.5 and 5 (no missing) -> 3.75; Group A: 1, 4, -7 -> -0.67
+    const avg = byLabel(db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Group"), measure: f("Score"), agg: "avg", grain: "month", keep: null, filters: [], fields })
+    ));
+    expect(avg["B"]).toBe(3.75);
+    expect(round(avg["A"])).toBe(-0.67);
+  });
+
+  it("filter values with quotes and commas match exactly", () => {
+    const filters = [
+      { field: "Item", include: ["It's"] },
+      { field: "Group", include: ["Comma, inside"] },
+    ];
+    const [count] = db.run<{ n: number }>(compile.compileRowCount({ filters, fields }));
+    expect(count.n).toBe(1);
+  });
+
+  it("labels sort naturally: Item 2 before Item 10", () => {
+    const rows = db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Item"), measure: f("Score"), agg: "sum", grain: "month", keep: null, filters: [], fields })
+    );
+    const grouped = shapeSeries(rows, { isDate: false, measureName: "Score", seriesOrder: [] });
+    expect(grouped.labels).toEqual(["(empty)", "It's", "Item 1", "Item 2", "Item 10"]);
+    // Item 1 has a mark even though its only value is missing
+    expect(grouped.series[0].values["Item 1"]).toBe(0);
+  });
+});
+
+describe("a header written to break SQL (inject.csv)", () => {
+  it("is quoted everywhere it's used", async () => {
+    const fields = await db.loadCsv("test/fixtures/inject.csv");
+    const nasty = fieldOf(fields, 'x"; DROP TABLE data; --');
+    const rows = db.run<CellRow>(
+      compile.compileSeries({ dimension: nasty, measure: fieldOf(fields, "v"), agg: "sum", grain: "month", keep: null, filters: [{ field: nasty.name, include: ["it's"] }], fields })
+    );
+    expect(rows).toEqual([{ label: "it's", series: null, value: 1 }]);
+    // The table is still there
+    const [count] = db.run<{ n: number }>(compile.compileRowCount({ filters: [], fields }));
+    expect(count.n).toBe(1);
+  });
+});

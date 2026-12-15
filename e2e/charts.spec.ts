@@ -1,0 +1,132 @@
+// Charts suite: real drags onto shelves; numbers checked against totals computed from the CSV.
+// One page walks through the steps in order, so DuckDB starts once.
+
+import { expect, test, type Page } from "@playwright/test";
+import { drag, goToSheet, newSheet, statusBar, upload } from "./helpers";
+
+// From the CSV itself (summed independently): all Sales, and all Sales except Banjul
+const TOTAL_SALES = "10,485,494.85";
+const WITHOUT_BANJUL = "8,856,519.88";
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+const pageErrors: string[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  await upload(page, "public/samples/superstore-gm.csv");
+});
+
+test.afterAll(async () => {
+  expect(pageErrors).toEqual([]);
+  await page.close();
+});
+
+test("Data Source preview pages through DuckDB", async () => {
+  await expect(page.getByText("1,000 rows", { exact: true })).toBeVisible();
+  const firstCell = page.locator("table").last().locator("tbody tr td").first();
+  await expect(firstCell).toHaveText("GM-2025-0001");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByText("Page 2 of 10")).toBeVisible();
+  await expect(firstCell).toHaveText("GM-2025-0101");
+});
+
+test("bar: a dimension and a measure", async () => {
+  await goToSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await expect(statusBar(page)).toContainText("7 marks");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${TOTAL_SALES}`);
+});
+
+test("color: one series per Segment, with a legend", async () => {
+  await drag(page, "Segment", "Color");
+  await expect(statusBar(page)).toContainText("21 marks");
+  for (const segment of ["Consumer", "Corporate", "Home Office"]) {
+    await expect(page.getByText(segment, { exact: true }).first()).toBeVisible();
+  }
+});
+
+test("filter: unticking Banjul takes its sales out", async () => {
+  await drag(page, "Region", "Filters");
+  const checklist = page.getByText("Filter Region");
+  if (!(await checklist.isVisible())) {
+    await page.locator('[data-shelf="Filters"]').getByRole("button", { name: /Region/ }).first().click();
+  }
+  await expect(checklist).toBeVisible();
+  await page.locator("label", { hasText: /^Banjul$/ }).locator("input").click();
+  await page.keyboard.press("Escape");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${WITHOUT_BANJUL}`);
+  await expect(page.getByText(/Region: 6 of 7/)).toBeVisible();
+});
+
+test("card: a measure on Label", async () => {
+  await newSheet(page);
+  await drag(page, "Sales", "Label");
+  await expect(statusBar(page)).toContainText("1 mark");
+  await expect(statusBar(page)).toContainText(TOTAL_SALES);
+});
+
+test("line: a date and a measure, by month", async () => {
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  await expect(statusBar(page)).toContainText("24 marks");
+});
+
+test("scatter: two measures, one point per row", async () => {
+  await newSheet(page);
+  await drag(page, "Sales", "Columns");
+  await drag(page, "Profit", "Rows");
+  await expect(statusBar(page)).toContainText("1,000 marks");
+});
+
+test("panes: two dimensions on Columns", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Segment", "Columns");
+  await drag(page, "Sales", "Rows");
+  await expect(statusBar(page)).toContainText("7 panes by Region");
+  await expect(statusBar(page)).toContainText("21 marks");
+});
+
+test("pie: chosen from the Marks menu", async () => {
+  await newSheet(page);
+  await drag(page, "Segment", "Columns");
+  await drag(page, "Sales", "Rows");
+  await expect(statusBar(page)).toContainText("3 marks");
+  await page.getByRole("button", { name: "Mark type" }).click();
+  await page.getByRole("menuitemradio", { name: /Pie/ }).click();
+  await expect(page.getByRole("button", { name: "Mark type" })).toContainText("Pie");
+  // One slice per segment (the chart may draw other paths too)
+  await expect.poll(() => page.locator("main svg path").count()).toBeGreaterThanOrEqual(3);
+});
+
+test("undo and redo in quick succession settle on the final shelves", async () => {
+  await newSheet(page);
+  await drag(page, "Category", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Region", "Color");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(statusBar(page)).toContainText("3 marks");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${TOTAL_SALES}`);
+});
+
+test("a field with exactly 1,000 values can still be filtered", async () => {
+  await drag(page, "Order ID", "Filters");
+  await expect(page.getByText("Filter Order ID")).toBeVisible();
+  await expect(page.getByText(/Filters work on fields with up to/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
+test("dashboard tiles load from the shared cache", async () => {
+  await page.getByRole("button", { name: "New dashboard" }).click();
+  const addButtons = page.getByRole("button", { name: /^Add .* to the dashboard$/ });
+  for (let i = 0; i < 3; i++) await addButtons.first().click();
+  await expect(page.getByText("Loading data…")).toHaveCount(0);
+  await expect(page.getByText(/Couldn.t/)).toHaveCount(0);
+});

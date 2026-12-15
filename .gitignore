@@ -40,3 +40,10 @@ next-env.d.ts
 
 # DuckDB bundle, copied from node_modules on postinstall
 /public/duckdb/
+
+# e2e: generated 1M-row file (about 85 MB)
+/e2e/.tmp/
+
+# Playwright output
+/test-results/
+/playwright-report/

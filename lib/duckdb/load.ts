@@ -1,10 +1,8 @@
 // Puts an uploaded file into DuckDB as the table "data" and describes it as a Dataset.
 // Only one data source is open at a time, so each load replaces the table.
 
-import type { AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
 import type { Dataset, Field, Row } from "../types";
 import { TABLE } from "../query/sql";
-import { compileRows } from "../query/compile";
 import { getDb } from "./db";
 import { changeColumnType, convertGroupedNumbers, readFields } from "./schema";
 
@@ -63,32 +61,24 @@ async function createTable(
     await convertGroupedNumbers(conn, await readFields(conn));
     const fields = await readFields(conn);
     tableVersion += 1;
-    return { name, fields, rowCount, version: tableVersion, rows: await readRows(conn, fields) };
+    return { name, fields, rowCount, version: tableVersion };
   } finally {
     await conn.close();
   }
 }
 
-// Changing a field's type rewrites the column in DuckDB, then the JS copy of the rows is re-read
+// Changing a field's type rewrites the column in DuckDB; returns the table's new version
 export async function retypeField(
   field: Field,
   to: Field["type"]
-): Promise<{ rows: Row[]; version: number }> {
+): Promise<number> {
   const db = await getDb();
   const conn = await db.connect();
   try {
     await changeColumnType(conn, field, to);
     tableVersion += 1;
-    // Types straight from the table, so a type change that finished meanwhile is included
-    const rows = await readRows(conn, await readFields(conn));
-    return { rows, version: tableVersion };
+    return tableVersion;
   } finally {
     await conn.close();
   }
-}
-
-// TEMPORARY (DuckDB plan Step 5 deletes it): charts still aggregate a JS copy of the rows
-async function readRows(conn: AsyncDuckDBConnection, fields: Field[]): Promise<Row[]> {
-  const result = await conn.query(compileRows(fields).sql);
-  return result.toArray().map((row) => row.toJSON() as Row);
 }

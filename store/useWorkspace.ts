@@ -282,13 +282,8 @@ export const useWorkspace = create<State>((set, get) => ({
     const role = patch.role ?? (patch.type ? defaultRole(patch.type) : current.role);
     const updated: Field = { ...current, type, role };
 
-    let rows = dataset.rows;
     let version = dataset.version;
-    if (type !== current.type) {
-      const retyped = await retypeField(current, type);
-      rows = retyped.rows;
-      version = retyped.version;
-    }
+    if (type !== current.type) version = await retypeField(current, type);
 
     set((state) => {
       // Build on the latest state: another type change may have finished while this one ran
@@ -307,7 +302,6 @@ export const useWorkspace = create<State>((set, get) => ({
       return {
         dataset: {
           ...latest,
-          rows,
           version: Math.max(version, latest.version),
           fields: latest.fields.map((f) => (f.name === name ? updated : f)),
         },
