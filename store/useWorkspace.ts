@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import type { Dataset, Field } from "@/lib/types";
+import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
-import { retypeField } from "@/lib/duckdb/load";
+import { renameColumn, retypeField } from "@/lib/duckdb/load";
 import {
   emptySpec,
   grainOf,
@@ -47,6 +47,8 @@ type HistoryEntry = { before: Snapshot; after: Snapshot };
 
 type State = {
   dataset: Dataset | null;
+  // Display formats set on the Data Source page, by field name; a field without one shows as before
+  fieldFormats: Record<string, FieldFormat>;
   sheets: Sheet[]; // in tab order
   dashboards: Dashboard[]; // in tab order, after the sheets
   activeSheetId: string; // the last sheet opened
@@ -59,10 +61,10 @@ type State = {
   lastEdit: string | null; // key of the last coalescing edit
 
   setDataset: (dataset: Dataset) => void;
-  updateField: (
-    name: string,
-    patch: Partial<Pick<Field, "type" | "role">>
-  ) => Promise<void>;
+  setFieldFormat: (name: string, format: FieldFormat | null) => void;
+  updateField: (name: string, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;
+  // Renames the column and every use of it on every sheet; throws on an empty or taken name
+  renameField: (name: string, next: string) => Promise<void>;
   addPill: (shelf: ShelfId, field: Field) => void;
   // Pills on Rows and Columns are found by position: a date can sit there twice (YEAR, QUARTER)
   removePill: (shelf: ShelfId, index: number) => void;
@@ -105,7 +107,7 @@ type State = {
     dashboardId: string,
     sheetId: string,
     target: DropTarget,
-    newRowHeight: number
+    newRowHeight: number,
   ) => void;
   moveTile: (dashboardId: string, sheetId: string, target: DropTarget) => void;
   removeFromDashboard: (dashboardId: string, sheetId: string) => void;
@@ -150,7 +152,7 @@ function nameTaken(state: State, name: string, exceptId: string) {
   const lower = name.toLowerCase();
   const sheetClash = state.sheets.some((s) => s.id !== exceptId && s.name.toLowerCase() === lower);
   const dashboardClash = state.dashboards.some(
-    (d) => d.id !== exceptId && d.name.toLowerCase() === lower
+    (d) => d.id !== exceptId && d.name.toLowerCase() === lower,
   );
   return sheetClash || dashboardClash;
 }
@@ -179,7 +181,7 @@ function withTile(
   rows: DashboardRow[],
   sheetId: string,
   target: DropTarget,
-  newRowHeight: number
+  newRowHeight: number,
 ): DashboardRow[] | null {
   if (target.kind === "newRow") {
     const row: DashboardRow = {
@@ -211,7 +213,7 @@ function nextName(state: State, prefix: string) {
 // A key repeated back to back (e.g. dragging the opacity slider) replaces, not stacks.
 function commit(state: State, spec: ViewSpec, key: string | null = null) {
   const sheets = state.sheets.map((sheet) =>
-    sheet.id === state.activeSheetId ? { ...sheet, spec } : sheet
+    sheet.id === state.activeSheetId ? { ...sheet, spec } : sheet,
   );
   const last = state.past[state.past.length - 1];
   if (key && key === state.lastEdit && last) {
@@ -280,6 +282,7 @@ const firstSheet = newSheet("Sheet 1");
 
 export const useWorkspace = create<State>((set, get) => ({
   dataset: null,
+  fieldFormats: {},
   sheets: [firstSheet],
   dashboards: [],
   activeSheetId: firstSheet.id,
@@ -296,6 +299,7 @@ export const useWorkspace = create<State>((set, get) => ({
     const sheet = newSheet("Sheet 1");
     set({
       dataset,
+      fieldFormats: {},
       sheets: [sheet],
       dashboards: [],
       activeSheetId: sheet.id,
@@ -327,6 +331,10 @@ export const useWorkspace = create<State>((set, get) => ({
       const latest = state.dataset;
       if (!latest) return state;
 
+      // A number format means nothing on text, nor a date format on a number: a new type drops it
+      const fieldFormats = { ...state.fieldFormats };
+      if (type !== current.type) delete fieldFormats[name];
+
       // Every sheet uses this field the same way, so fix its pills and filters on all of them
       const dropFilter = role !== current.role || type !== current.type;
       const sheets = state.sheets.map((sheet) => {
@@ -343,11 +351,78 @@ export const useWorkspace = create<State>((set, get) => ({
           fields: latest.fields.map((f) => (f.name === name ? updated : f)),
         },
         sheets,
+        fieldFormats,
         past: [],
         future: [],
       };
     });
   },
+
+  // Like a type change, a rename rewrites the table, so undo can't reverse it: history resets
+  renameField: async (name, next) => {
+    const to = next.trim();
+    const dataset = get().dataset;
+    if (!dataset || to === name) return;
+    if (to === "") throw new Error("A field needs a name.");
+    // DuckDB column names ignore case, so "sales" clashes with "Sales" (but a field may recase itself)
+    const clash = dataset.fields.some(
+      (f) => f.name !== name && f.name.toLowerCase() === to.toLowerCase(),
+    );
+    if (clash) throw new Error(`There is already a field called "${to}".`);
+
+    const version = await renameColumn(name, to);
+
+    set((state) => {
+      const latest = state.dataset;
+      if (!latest) return state;
+
+      const sheets = state.sheets.map((sheet) => {
+        const spec = mapPills(sheet.spec, (p) => (p.field === name ? { ...p, field: to } : p));
+        spec.filters = spec.filters.map((filter) => {
+          let renamed = filter;
+          if (filter.field === name) renamed = { ...renamed, field: to };
+          // A Top N filter ranks by a measure, which may be the renamed field
+          if (renamed.kind === "values" && renamed.top && renamed.top.by === name) {
+            renamed = { ...renamed, top: { ...renamed.top, by: to } };
+          }
+          return renamed;
+        });
+        return { ...sheet, spec };
+      });
+
+      let openFilter = state.openFilter;
+      if (openFilter === name) openFilter = to;
+
+      const fieldFormats = { ...state.fieldFormats };
+      const format = fieldFormats[name];
+      if (format) {
+        delete fieldFormats[name];
+        fieldFormats[to] = format;
+      }
+
+      return {
+        dataset: {
+          ...latest,
+          version: Math.max(version, latest.version),
+          fields: latest.fields.map((f) => (f.name === name ? { ...f, name: to } : f)),
+        },
+        sheets,
+        openFilter,
+        fieldFormats,
+        past: [],
+        future: [],
+      };
+    });
+  },
+
+  // Changes no data and no sheet, so it isn't an undo step
+  setFieldFormat: (name, format) =>
+    set((state) => {
+      const fieldFormats = { ...state.fieldFormats };
+      if (format) fieldFormats[name] = format;
+      else delete fieldFormats[name];
+      return { fieldFormats };
+    }),
 
   addPill: (shelf, field) =>
     set((state) => {
@@ -646,7 +721,12 @@ export const useWorkspace = create<State>((set, get) => ({
         if (target.index > from) adjusted = { ...target, index: target.index - 1 };
       }
 
-      const rows = withTile(withoutTile(dashboard.rows, sheetId), sheetId, adjusted, fromRow.height);
+      const rows = withTile(
+        withoutTile(dashboard.rows, sheetId),
+        sheetId,
+        adjusted,
+        fromRow.height,
+      );
       if (!rows) return state;
       const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
       return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
@@ -674,7 +754,9 @@ export const useWorkspace = create<State>((set, get) => ({
       const total = widths.reduce((sum, w) => sum + w, 0);
       const tiles = row.tiles.map((t, i) => ({ ...t, width: widths[i] / total }));
       const clamped = Math.round(Math.max(height, MIN_ROW_HEIGHT));
-      const rows = dashboard.rows.map((r) => (r.id === rowId ? { ...r, height: clamped, tiles } : r));
+      const rows = dashboard.rows.map((r) =>
+        r.id === rowId ? { ...r, height: clamped, tiles } : r,
+      );
       const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
       return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
     }),

@@ -2,7 +2,7 @@
 // Only one data source is open at a time, so each load replaces the table.
 
 import type { Dataset, Field, Row } from "../types";
-import { TABLE } from "../query/sql";
+import { quoteIdent, TABLE } from "../query/sql";
 import { getDb } from "./db";
 import { changeColumnType, convertGroupedNumbers, readFields } from "./schema";
 
@@ -24,7 +24,7 @@ export async function loadCsvTable(file: File): Promise<Dataset> {
   return createTable(
     file.name,
     `SELECT * FROM read_csv('${CSV_FILE}', header = true, null_padding = true)`,
-    () => db.dropFile(CSV_FILE)
+    () => db.dropFile(CSV_FILE),
   );
 }
 
@@ -38,14 +38,14 @@ export async function loadRowsTable(name: string, rows: Row[]): Promise<Dataset>
   return createTable(
     name,
     `SELECT * FROM read_json('${ROWS_FILE}', format = 'array', sample_size = -1)`,
-    () => db.dropFile(ROWS_FILE)
+    () => db.dropFile(ROWS_FILE),
   );
 }
 
 async function createTable(
   name: string,
   select: string,
-  releaseFile: () => Promise<unknown>
+  releaseFile: () => Promise<unknown>,
 ): Promise<Dataset> {
   const db = await getDb();
   const conn = await db.connect();
@@ -67,11 +67,21 @@ async function createTable(
   }
 }
 
+// Renames a column of the "data" table; returns the table's new version
+export async function renameColumn(from: string, to: string): Promise<number> {
+  const db = await getDb();
+  const conn = await db.connect();
+  try {
+    await conn.query(`ALTER TABLE ${TABLE} RENAME COLUMN ${quoteIdent(from)} TO ${quoteIdent(to)}`);
+    tableVersion += 1;
+    return tableVersion;
+  } finally {
+    await conn.close();
+  }
+}
+
 // Changing a field's type rewrites the column in DuckDB; returns the table's new version
-export async function retypeField(
-  field: Field,
-  to: Field["type"]
-): Promise<number> {
+export async function retypeField(field: Field, to: Field["type"]): Promise<number> {
   const db = await getDb();
   const conn = await db.connect();
   try {

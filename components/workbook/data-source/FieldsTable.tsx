@@ -4,6 +4,8 @@ import { IconChevronLeft } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import type { Dataset } from "@/lib/types";
 import FieldMenu from "../FieldMenu";
+import FieldName from "./FieldName";
+import FormatPopover from "./FormatPopover";
 
 type Props = {
   dataset: Dataset;
@@ -38,6 +40,7 @@ export default function FieldsTable({ dataset, tableName, style, paneKey, onHide
               <th className="w-14">Type</th>
               <th>Field Name</th>
               <th>Role</th>
+              <th>Format</th>
             </tr>
           </thead>
           <tbody>
@@ -46,8 +49,13 @@ export default function FieldsTable({ dataset, tableName, style, paneKey, onHide
                 <td>
                   <FieldMenu field={f} variant="icon" />
                 </td>
-                <td className="max-w-40 truncate">{f.name}</td>
+                <td className="max-w-40">
+                  <FieldName name={f.name} />
+                </td>
                 <td className="text-muted-foreground capitalize">{f.role}</td>
+                <td className="max-w-32">
+                  <FormatPopover field={f} />
+                </td>
               </tr>
             ))}
           </tbody>
