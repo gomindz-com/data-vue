@@ -36,8 +36,8 @@ export default function HPaneGrid({
   };
 }) {
   const domain = sharedDomain(panes, true);
-  // Every pane has the same labels (aggregatePanes shares them), so one width fits all
-  const labels = panes[0]?.data.labels ?? [];
+  // One label width for every pane, so bars start at the same x; nested panes differ in labels
+  const labels = panes.flatMap((p) => p.data.labels);
   const labelText = (l: string) => truncate(common.formatLabel ? common.formatLabel(l) : l, 22);
   const labelWidth = Math.min(Math.max(...labels.map((l) => textWidth(labelText(l)))) + 16, 180);
 

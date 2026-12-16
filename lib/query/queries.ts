@@ -131,7 +131,7 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     const nameRows = await runQuery<{ name: string; total: number }>(compile.compilePaneNames({ ...source, ...pane }));
     const names = sortLabels(nameRows.map((r) => r.name), plan.pane.field.type === "date").slice(0, compile.MAX_PANES);
     const cells = await runQuery<PaneCellRow>(compile.compilePanes({ ...series, ...pane, names }));
-    view.panes = { panes: shapePanes(cells, names, shape), count: nameRows[0]?.total ?? 0 };
+    view.panes = { panes: shapePanes(cells, names, { ...shape, nested: plan.pane.nested }), count: nameRows[0]?.total ?? 0 };
   }
 
   // Pies rank their slice colors on the full data; fetched here so the chart has it on first paint

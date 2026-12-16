@@ -5,7 +5,15 @@
 import { useState } from "react";
 import type { Grouped } from "@/lib/query/types";
 import { niceTicks, scaleBand, scaleLinear } from "@/lib/charts/scales";
-import { formatValue, textWidth, tickFormatter, truncate } from "@/lib/charts/format";
+import {
+  categoryAxisFor,
+  categoryText,
+  formatValue,
+  textWidth,
+  tickFormatter,
+  wrapTwo,
+  type CategoryAxis,
+} from "@/lib/charts/format";
 import {
   CHART_HEIGHT,
   ChartTooltip,
@@ -29,24 +37,13 @@ export type BarProps = {
   domain?: [number, number];
   valueAxis?: boolean;
   categoryAxis?: boolean;
+  // Panes pass one label layout for all, so every pane's baseline sits at the same height
+  labelLayout?: CategoryAxis;
 };
 
 const BAR_MAX = 72;
 const GAP = 2;
 const identity = (s: string) => s;
-
-// Split a label into at most two lines at the space nearest the middle
-function wrapTwo(text: string): string[] {
-  const words = text.split(" ");
-  if (words.length < 2) return [text];
-  let best = 1;
-  for (let i = 1; i < words.length; i++) {
-    const a = words.slice(0, i).join(" ").length;
-    const b = words.slice(0, best).join(" ").length;
-    if (Math.abs(a - text.length / 2) < Math.abs(b - text.length / 2)) best = i;
-  }
-  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
-}
 
 export default function BarChart({
   data,
@@ -61,6 +58,7 @@ export default function BarChart({
   domain,
   valueAxis = true,
   categoryAxis = true,
+  labelLayout,
 }: BarProps) {
   const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
 
@@ -84,21 +82,17 @@ export default function BarChart({
   const ticks = niceTicks(low, high);
   const fmt = tickFormatter(ticks);
 
-  const texts = data.labels.map((l) => truncate(formatLabel(l), 24));
+  const texts = data.labels.map((l) => categoryText(l, formatLabel));
   let left = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
   if (!valueAxis) left = 8;
   const innerW = Math.max(width - left - 8, 50);
   const step = innerW / Math.max(data.labels.length, 1);
-  // Labels: one line if they fit, else wrap onto two lines (like "Office / Supplies"),
-  // else rotate them
-  const room = step - 8;
-  const widest = Math.max(...texts.map((t) => textWidth(t)));
+  const layout = labelLayout ?? categoryAxisFor(texts, step);
+  const wraps = layout.mode === "wrap";
+  const rotate = layout.mode === "rotate";
   const wrapped = texts.map((t) => wrapTwo(t));
-  const wraps =
-    widest > room && wrapped.every((ls) => Math.max(...ls.map((l) => textWidth(l))) <= room);
-  const rotate = widest > room && !wraps;
   const every = rotate ? Math.max(1, Math.ceil(16 / step)) : 1;
-  let bottom = (rotate ? Math.min(widest * 0.72, 110) + 22 : wraps ? 44 : 30) + 22;
+  let bottom = layout.height;
   if (!categoryAxis) bottom = 8;
   const top = 12;
   const innerH = height - top - bottom;

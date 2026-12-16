@@ -92,6 +92,18 @@ test("panes: two dimensions on Columns", async () => {
   await expect(statusBar(page)).toContainText("21 marks");
 });
 
+test("nested panes: each category shows only its own sub-categories", async () => {
+  await newSheet(page);
+  await drag(page, "Category", "Columns");
+  await drag(page, "Sub-Category", "Columns");
+  await drag(page, "Sales", "Rows");
+  await expect(statusBar(page)).toContainText("3 panes by Category");
+  await expect(statusBar(page)).toContainText("11 marks");
+  const furniture = page.locator('[data-pane="Furniture"]');
+  await expect(furniture).toContainText("Bookcases");
+  await expect(furniture).not.toContainText("Phones");
+});
+
 test("pie: chosen from the Marks menu", async () => {
   await newSheet(page);
   await drag(page, "Segment", "Columns");

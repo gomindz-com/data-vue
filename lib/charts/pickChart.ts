@@ -28,9 +28,10 @@ export type SeriesPlan = {
   pane?: Pane; // a second dimension: one copy of the chart per value
 };
 
-// Tableau's panes: "across" when two dimensions share Columns (the first is the outer header),
-// "down" when the other shelf holds a dimension too (small multiples)
-export type Pane = { field: Field; grain: DateGrain; direction: "across" | "down" };
+// Tableau's panes. Nested: both dimensions share a shelf, the first is the outer header and each
+// pane lists only its own categories. Not nested: the other shelf holds the second dimension
+// (small multiples), and every pane lists every category so the marks line up.
+export type Pane = { field: Field; grain: DateGrain; direction: "across" | "down"; nested: boolean };
 
 export type DrawnMark = Exclude<MarkType, "auto">;
 
@@ -154,9 +155,9 @@ function choose(
     const outerRow = dimOf(rows);
     let pane: Pane | undefined;
     if (colDims.length >= 2) {
-      pane = { field: colDims[0].field, grain: grainOf(colDims[0].pill), direction: "across" };
+      pane = { field: colDims[0].field, grain: grainOf(colDims[0].pill), direction: "across", nested: true };
     } else if (outerRow) {
-      pane = { field: outerRow.field, grain: grainOf(outerRow.pill), direction: "down" };
+      pane = { field: outerRow.field, grain: grainOf(outerRow.pill), direction: "down", nested: false };
     }
     const isDate = inner.field.type === "date";
     return {
@@ -180,9 +181,9 @@ function choose(
     const outerCol = dimOf(columns);
     let pane: Pane | undefined;
     if (rowDims.length >= 2) {
-      pane = { field: rowDims[0].field, grain: grainOf(rowDims[0].pill), direction: "down" };
+      pane = { field: rowDims[0].field, grain: grainOf(rowDims[0].pill), direction: "down", nested: true };
     } else if (outerCol) {
-      pane = { field: outerCol.field, grain: grainOf(outerCol.pill), direction: "across" };
+      pane = { field: outerCol.field, grain: grainOf(outerCol.pill), direction: "across", nested: false };
     }
     return {
       type: "bar",

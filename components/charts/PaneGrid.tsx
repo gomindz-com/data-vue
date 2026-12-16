@@ -9,7 +9,15 @@ import type { PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
 import { niceTicks } from "@/lib/charts/scales";
 import { sharedDomain } from "@/lib/charts/panes";
-import { textWidth, tickFormatter, truncate } from "@/lib/charts/format";
+import {
+  categoryAxisFor,
+  categoryText,
+  roomiestCategoryAxis,
+  textWidth,
+  tickFormatter,
+  truncate,
+  type CategoryAxis,
+} from "@/lib/charts/format";
 import BarChart from "./BarChart";
 import LineChart from "./LineChart";
 
@@ -59,21 +67,43 @@ export default function PaneGrid({
 
   // Across, the pane headers name the outer values, so the inner axis title would only repeat
   const xLabel = pane.direction === "across" ? "" : dimLabel;
-  function chart(p: PaneData, w: number, h: number, valueAxis: boolean, categoryAxis: boolean) {
+  function chart(
+    p: PaneData,
+    w: number,
+    h: number,
+    valueAxis: boolean,
+    categoryAxis: boolean,
+    labelLayout?: CategoryAxis
+  ) {
     const props = { ...common, data: p.data, width: w, height: h, domain, valueAxis, categoryAxis };
-    if (mark === "bar") return <BarChart {...props} xLabel={xLabel} yLabel={measureLabel} />;
+    if (mark === "bar") {
+      return <BarChart {...props} xLabel={xLabel} yLabel={measureLabel} labelLayout={labelLayout} />;
+    }
     return (
       <LineChart {...props} xLabel={xLabel} yLabel={measureLabel} isTime={isDate} shape={mark} />
     );
   }
 
   if (pane.direction === "across") {
-    const plotWidth = (width - axisWidth - PANE_GAP * (panes.length - 1)) / panes.length;
+    // Width in proportion to each pane's categories, so every bar is the same width
+    const slots = panes.map((p) => Math.max(p.data.labels.length, 1));
+    const totalSlots = slots.reduce((sum, n) => sum + n, 0);
+    const plotsWidth = width - axisWidth - PANE_GAP * (panes.length - 1);
+    const plotWidths = slots.map((n) => (plotsWidth * n) / totalSlots);
+
+    // Nested panes hold different labels: one layout for all, so every baseline lines up
+    const formatLabel = common.formatLabel ?? ((label: string) => label);
+    const labelLayout = roomiestCategoryAxis(
+      panes.map((p, i) => {
+        const texts = p.data.labels.map((l) => categoryText(l, formatLabel));
+        return categoryAxisFor(texts, plotWidths[i] / slots[i]);
+      })
+    );
     return (
       // Narrow panes rotate their labels; let them run past the pane's edge instead of clipping
       <div className="flex [&_svg]:overflow-visible" aria-label={`Panes by ${pane.field.name}`}>
         {panes.map((p, i) => {
-          const paneWidth = i === 0 ? axisWidth + plotWidth : PANE_GAP + plotWidth;
+          const paneWidth = i === 0 ? axisWidth + plotWidths[i] : PANE_GAP + plotWidths[i];
           return (
             <div key={p.name} data-pane={p.name} className="relative" style={{ width: paneWidth }}>
               <p
@@ -83,7 +113,7 @@ export default function PaneGrid({
               >
                 {paneName(p.name)}
               </p>
-              {chart(p, Math.floor(paneWidth), height - HEADER_HEIGHT, i === 0, true)}
+              {chart(p, Math.floor(paneWidth), height - HEADER_HEIGHT, i === 0, true, labelLayout)}
             </div>
           );
         })}

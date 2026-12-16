@@ -6,7 +6,7 @@ import { createTestDb, fieldOf } from "@/test/duckdb";
 import type { Field } from "@/lib/types";
 import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
-import { shapeSeries, sortLabels } from "./shape";
+import { shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow } from "./types";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -104,6 +104,27 @@ describe("Superstore", () => {
     );
     expect(new Set(cells.map((c) => c.pane))).toEqual(new Set(["Banjul", "Kanifing"]));
     expect(cells).toHaveLength(6);
+  });
+
+  it("nested panes list only their own categories; small multiples share every category", () => {
+    const names = ["Furniture", "Office Supplies", "Technology"];
+    const cells = db.run<CellRow & { pane: string }>(
+      compile.compilePanes({
+        dimension: f("Sub-Category"), measure: f("Sales"), agg: "sum", grain: "month", keep: null,
+        pane: f("Category"), paneGrain: "month", names, filters: [], fields,
+      })
+    );
+    const shape = { isDate: false, measureName: "Sales", seriesOrder: [] };
+
+    const nested = shapePanes(cells, names, { ...shape, nested: true });
+    expect(nested.map((p) => p.data.labels)).toEqual([
+      ["Bookcases", "Chairs", "Furnishings", "Tables"],
+      ["Art", "Binders", "Paper", "Storage"],
+      ["Accessories", "Machines", "Phones"],
+    ]);
+
+    const shared = shapePanes(cells, names, { ...shape, nested: false });
+    for (const p of shared) expect(p.data.labels).toHaveLength(11);
   });
 
   it("scatter: plain numbers (never BigInt), capped, with the full count", () => {

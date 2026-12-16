@@ -45,12 +45,19 @@ export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
   return { labels, series };
 }
 
-// Panes in the given order, all sharing one category list so their marks line up
-export function shapePanes(rows: PaneCellRow[], names: string[], opts: ShapeOptions): PaneData[] {
+// Panes in the given order. Nested panes keep their own categories; small multiples all share
+// one category list so their marks line up.
+export function shapePanes(
+  rows: PaneCellRow[],
+  names: string[],
+  opts: ShapeOptions & { nested: boolean }
+): PaneData[] {
   const panes = names.map((name) => ({
     name,
     data: shapeSeries(rows.filter((r) => r.pane === name), opts),
   }));
+  if (opts.nested) return panes;
+
   const labels = sortLabels([...new Set(rows.map((r) => r.label))], opts.isDate);
   for (const pane of panes) pane.data.labels = labels;
   return panes;

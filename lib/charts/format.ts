@@ -28,3 +28,45 @@ export const textWidth = (s: string, px = 12) => s.length * px * 0.58;
 
 export const truncate = (s: string, max: number) =>
   s.length > max ? `${s.slice(0, max - 1)}…` : s;
+
+// A category label as a vertical bar chart's axis prints it
+export const categoryText = (label: string, formatLabel: (label: string) => string) =>
+  truncate(formatLabel(label), 24);
+
+// Split a label into at most two lines at the space nearest the middle
+export function wrapTwo(text: string): string[] {
+  const words = text.split(" ");
+  if (words.length < 2) return [text];
+  let best = 1;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(" ").length;
+    const b = words.slice(0, best).join(" ").length;
+    if (Math.abs(a - text.length / 2) < Math.abs(b - text.length / 2)) best = i;
+  }
+  return [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+}
+
+// How a vertical bar chart's category labels fit their slot: one line, two lines
+// (like "Office / Supplies"), or rotated, and the axis height that takes
+export type CategoryAxis = { mode: "flat" | "wrap" | "rotate"; height: number };
+
+export function categoryAxisFor(texts: string[], step: number): CategoryAxis {
+  const room = step - 8;
+  const widest = Math.max(...texts.map((t) => textWidth(t)));
+  if (widest <= room) return { mode: "flat", height: 52 };
+  const wrapsInRoom = texts.every((t) => Math.max(...wrapTwo(t).map((l) => textWidth(l))) <= room);
+  if (wrapsInRoom) return { mode: "wrap", height: 66 };
+  return { mode: "rotate", height: Math.min(widest * 0.72, 110) + 44 };
+}
+
+// The layout that needs the most room, with the tallest height: one fits every pane
+export function roomiestCategoryAxis(axes: CategoryAxis[]): CategoryAxis {
+  const order = { flat: 0, wrap: 1, rotate: 2 };
+  let result: CategoryAxis = { mode: "flat", height: 0 };
+  for (const axis of axes) {
+    let mode = result.mode;
+    if (order[axis.mode] > order[mode]) mode = axis.mode;
+    result = { mode, height: Math.max(axis.height, result.height) };
+  }
+  return result;
+}
