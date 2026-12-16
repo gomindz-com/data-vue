@@ -71,20 +71,23 @@ export function aggExpr(agg: AggFn, field: Field): string {
   return `CAST(COUNT(${value}) AS DOUBLE)`;
 }
 
-// Filters keep rows whose label is in the include list. All filters must match.
+// Include keeps rows whose label is listed; exclude drops them. All filters must match.
 export function filterWhere(filters: Filter[], fields: Field[]): Query {
   const conditions: string[] = [];
   const params: unknown[] = [];
   for (const filter of filters) {
     const field = fields.find((f) => f.name === filter.field);
     if (!field) continue;
-    if (filter.include.length === 0) {
-      conditions.push("FALSE");
+    // Nothing included keeps nothing; nothing excluded keeps everything
+    if (filter.values.length === 0) {
+      if (filter.mode === "include") conditions.push("FALSE");
       continue;
     }
-    const marks = filter.include.map(() => "?").join(", ");
-    conditions.push(`${labelExpr(field)} IN (${marks})`);
-    params.push(...filter.include);
+    const marks = filter.values.map(() => "?").join(", ");
+    // labelExpr is never NULL (a missing value is "(empty)"), so NOT IN is safe
+    const operator = filter.mode === "include" ? "IN" : "NOT IN";
+    conditions.push(`${labelExpr(field)} ${operator} (${marks})`);
+    params.push(...filter.values);
   }
   return { sql: conditions.join(" AND "), params };
 }

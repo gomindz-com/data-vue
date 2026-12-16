@@ -20,10 +20,15 @@ const GRAIN_WORD: Record<DateGrain, string> = {
 function describeFilters(filters: Filter[], totals: Record<string, number>) {
   return filters
     .map((f) => {
+      if (f.mode === "exclude") {
+        if (f.values.length === 0) return null;
+        if (f.values.length <= 2) return `${f.field}: excluding ${f.values.join(", ")}`;
+        return `${f.field}: excluding ${f.values.length}`;
+      }
       const total = totals[f.field] ?? 0;
-      if (f.include.length === total) return null;
-      if (f.include.length <= 2) return `${f.field}: ${f.include.join(", ") || "none"}`;
-      return `${f.field}: ${f.include.length} of ${total}`;
+      if (f.values.length === total) return null;
+      if (f.values.length <= 2) return `${f.field}: ${f.values.join(", ") || "none"}`;
+      return `${f.field}: ${f.values.length} of ${total}`;
     })
     .filter(Boolean)
     .join(" · ");

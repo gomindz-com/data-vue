@@ -22,6 +22,7 @@ export default function GroupedChart({
   data,
   panes,
   colorOf,
+  shadeOf,
   opacity,
   fill,
 }: {
@@ -29,6 +30,7 @@ export default function GroupedChart({
   data: Grouped;
   panes: PaneData[] | null; // set when the plan has a pane dimension
   colorOf: (series: string) => string;
+  shadeOf?: (value: number) => string; // a measure on Color
   opacity: number; // Marks card opacity, 0 to 100
   fill: boolean; // fill a dashboard tile
 }) {
@@ -44,6 +46,7 @@ export default function GroupedChart({
     colorOf,
     hasColor: !!plan.color,
     showTotal: plan.agg !== "avg",
+    shadeOf,
   };
 
   if (plan.mark === "text") {

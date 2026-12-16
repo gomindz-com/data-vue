@@ -100,7 +100,7 @@ export default function MarksCard() {
         )}
         {!spec.color && !spec.label && (
           <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">
-            Drop a dimension here to color the marks, or a measure on Label for a card.
+            Drop a field here to color the marks, or a measure on Label for a card.
           </p>
         )}
       </div>

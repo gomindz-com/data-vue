@@ -128,6 +128,11 @@
     --seq-high: #0e3d7e;
     --seq-ink-low: #191919;
     --seq-ink-high: #ffffff;
+    /* Diverging (a measure on Color that crosses 0): red losses, blue gains, gray at 0.
+       Mid is darker than the palette's #efefef so a near-0 bar still shows on the card. */
+    --div-neg: #c42b2c;
+    --div-mid: #cfcfcf;
+    --div-pos: #1b64be;
 }
 
 .dark {
@@ -195,6 +200,9 @@
     --seq-high: #cce3fd;
     --seq-ink-low: #efefef;
     --seq-ink-high: #191919;
+    --div-neg: #eb6263;
+    --div-mid: #4a4a4a;
+    --div-pos: #519ced;
 }
 
 /* Thin, quiet scrollbars everywhere. Standard properties (Chrome 121+, Firefox),

@@ -24,6 +24,7 @@ export default function HBarChart({
   yLabel,
   formatLabel = identity,
   colorOf,
+  shadeOf,
   hasColor,
   showTotal,
   domain,
@@ -31,6 +32,12 @@ export default function HBarChart({
   categoryAxis = true,
   labelWidth,
 }: HBarProps) {
+  // A measure on Color shades each bar by its own value; otherwise the series color
+  const fillOf = (series: string, label: string) => {
+    const shade = data.shades?.[label];
+    if (shadeOf && shade !== undefined) return shadeOf(shade);
+    return colorOf(series);
+  };
   const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
 
   const extents = data.labels.map((label) => {
@@ -126,7 +133,7 @@ export default function HBarChart({
                     d = barPath(startX, cy, endX - startX, barH, j === lastNeg ? "left" : "none");
                     neg += v;
                   }
-                  return d ? <path key={s.name} d={d} fill={colorOf(s.name)} data-mark /> : null;
+                  return d ? <path key={s.name} d={d} fill={fillOf(s.name, label)} data-mark /> : null;
                 })}
                 {categoryAxis && (
                   <text

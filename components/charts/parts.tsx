@@ -149,3 +149,12 @@ export const axisTitle = {
   fontWeight: 500,
   fill: "var(--chart-ink-2)",
 };
+
+// What every chart inside a pane shares, passed down from GroupedChart
+export type PaneChartProps = {
+  formatLabel?: (label: string) => string;
+  colorOf: (series: string) => string;
+  hasColor: boolean;
+  showTotal: boolean;
+  shadeOf?: (value: number) => string; // a measure on Color
+};

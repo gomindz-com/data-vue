@@ -12,6 +12,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import type { ColorScale } from "@/lib/charts/palette";
+import type { ShadeScale } from "@/lib/charts/shade";
 import type { ChartView } from "@/lib/query/types";
 import type { ViewSpec } from "@/lib/spec";
 import CardChart from "./CardChart";
@@ -22,11 +23,13 @@ import { ChartFrame } from "./parts";
 export default function ChartBody({
   view,
   scale,
+  shade,
   spec,
   isTile,
 }: {
   view: ChartView;
   scale: ColorScale;
+  shade: ShadeScale | null; // a measure on Color
   spec: ViewSpec;
   isTile: boolean;
 }) {
@@ -90,6 +93,7 @@ export default function ChartBody({
       data={view.grouped}
       panes={view.panes?.panes ?? null}
       colorOf={scale.colorOf}
+      shadeOf={shade?.colorOf}
       opacity={spec.opacity}
       fill={isTile}
     />

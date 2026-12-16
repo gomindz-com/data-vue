@@ -10,6 +10,7 @@ import { formatBucket } from "@/lib/data/dates";
 import { sharedDomain } from "@/lib/charts/panes";
 import { textWidth, truncate } from "@/lib/charts/format";
 import HBarChart from "./HBarChart";
+import type { PaneChartProps } from "./parts";
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 110;
@@ -28,12 +29,7 @@ export default function HPaneGrid({
   width: number;
   dimLabel: string;
   measureLabel: string;
-  common: {
-    formatLabel?: (label: string) => string;
-    colorOf: (series: string) => string;
-    hasColor: boolean;
-    showTotal: boolean;
-  };
+  common: PaneChartProps;
 }) {
   const domain = sharedDomain(panes, true);
   // One label width for every pane, so bars start at the same x; nested panes differ in labels

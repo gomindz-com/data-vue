@@ -118,7 +118,7 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     return view;
   }
 
-  const series = { ...source, dimension: plan.dimension, measure: plan.measure, agg: plan.agg, grain: plan.grain, color: plan.color, keep };
+  const series = { ...source, dimension: plan.dimension, measure: plan.measure, agg: plan.agg, grain: plan.grain, color: plan.color, keep, shade: plan.shade };
   const shape = {
     isDate: plan.dimension.type === "date",
     measureName: plan.measure.name,

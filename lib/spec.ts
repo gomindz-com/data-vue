@@ -20,7 +20,10 @@ export type Pill = {
   grain?: DateGrain; // date dimensions only; defaults to "month"
 };
 
-export type Filter = { field: string; include: string[] };
+// A values filter. Include keeps the ticked values; exclude drops them (as Tableau's Exclude box:
+// the ticks stay, their meaning flips).
+export type FilterMode = "include" | "exclude";
+export type Filter = { field: string; mode: FilterMode; values: string[] };
 
 // Marks card type. "auto" lets the chart rules pick (bar, line or circle); the rest are chosen
 export type MarkType =

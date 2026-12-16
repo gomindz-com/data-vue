@@ -13,6 +13,7 @@ import {
   type Dashboard,
   type DashboardRow,
   type DateGrain,
+  type FilterMode,
   type DropTarget,
   type MarkType,
   type Pill,
@@ -65,7 +66,8 @@ type State = {
   removePill: (shelf: ShelfId, index: number) => void;
   updatePill: (shelf: ShelfId, index: number, patch: PillPatch) => void;
   addFilter: (field: string, allValues: string[]) => void;
-  setFilter: (field: string, include: string[]) => void;
+  setFilter: (field: string, values: string[]) => void;
+  setFilterMode: (field: string, mode: FilterMode) => void;
   removeFilter: (field: string) => void;
   setOpenFilter: (field: string | null) => void;
   setSpec: (spec: ViewSpec) => void; // replace the whole view (Show Me)
@@ -378,18 +380,27 @@ export const useWorkspace = create<State>((set, get) => ({
       return {
         ...commit(state, {
           ...spec,
-          filters: [...spec.filters, { field, include: allValues }],
+          filters: [...spec.filters, { field, mode: "include", values: allValues }],
         }),
         openFilter: field,
       };
     }),
 
-  setFilter: (field, include) =>
+  setFilter: (field, values) =>
     set((state) => {
       const spec = selectSpec(state);
       return commit(state, {
         ...spec,
-        filters: spec.filters.map((f) => (f.field === field ? { field, include } : f)),
+        filters: spec.filters.map((f) => (f.field === field ? { ...f, values } : f)),
+      });
+    }),
+
+  setFilterMode: (field, mode) =>
+    set((state) => {
+      const spec = selectSpec(state);
+      return commit(state, {
+        ...spec,
+        filters: spec.filters.map((f) => (f.field === field ? { ...f, mode } : f)),
       });
     }),
 

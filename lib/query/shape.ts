@@ -42,6 +42,15 @@ export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
     .map(([name, values]) => ({ name, values }))
     .sort((a, b) => rank(a.name) - rank(b.name) || naturalCompare(a.name, b.name));
 
+  // A measure on Color: one value per label (Color holds one field, so there's one series)
+  const shades: Record<string, number> = {};
+  let shaded = false;
+  for (const row of rows) {
+    if (row.shade === null || row.shade === undefined) continue;
+    shades[row.label] = row.shade;
+    shaded = true;
+  }
+  if (shaded) return { labels, series, shades };
   return { labels, series };
 }
 

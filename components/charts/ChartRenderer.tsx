@@ -26,6 +26,8 @@ import type { Sheet } from "@/lib/spec";
 import ChartBody from "./ChartBody";
 import { Panel, subtitleFor, type Variant } from "./ChartPanel";
 import Legend from "./Legend";
+import GradientLegend from "./GradientLegend";
+import { shadeScale, shadeValues, type ShadeScale } from "@/lib/charts/shade";
 import { useChartStatus } from "./useChartStatus";
 
 const RULES = [
@@ -142,10 +144,17 @@ export default function ChartRenderer({
   if (view.plan.color && scale.names.length > 1 && !isHeatmap) {
     legend = <Legend title={view.plan.color.name} names={scale.names} colorOf={scale.colorOf} />;
   }
+  // A measure on Color: one gradient over every shaded bar, in every pane
+  let shade: ShadeScale | null = null;
+  if (view.plan.type !== "scatter" && view.plan.type !== "card" && view.plan.shade) {
+    shade = shadeScale(shadeValues(view));
+    const { field, agg } = view.plan.shade;
+    if (shade) legend = <GradientLegend title={`${agg.toUpperCase()}(${field.name})`} scale={shade} />;
+  }
 
   const body = (
     <div className={cn("h-full transition-opacity", query.isPlaceholderData && "opacity-50")}>
-      <ChartBody view={view} scale={scale} spec={spec} isTile={isTile} />
+      <ChartBody view={view} scale={scale} shade={shade} spec={spec} isTile={isTile} />
     </div>
   );
 

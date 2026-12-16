@@ -25,6 +25,7 @@ export type SeriesPlan = {
   agg: AggFn;
   grain: DateGrain;
   color?: Field;
+  shade?: { field: Field; agg: AggFn }; // a measure on Color: each bar shaded by its value
   pane?: Pane; // a second dimension: one copy of the chart per value
 };
 
@@ -108,6 +109,15 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
       plan.mark = spec.mark;
     } else {
       notes.push(`${MARK_NAME[spec.mark]} doesn't fit this view, so the automatic chart is shown.`);
+    }
+  }
+
+  // A measure on Color shades each bar by its value (bars only, for now)
+  if (spec.color && colorField?.role === "measure") {
+    if (plan.type !== "scatter" && plan.mark === "bar") {
+      plan.shade = { field: colorField, agg: aggOf(spec.color) };
+    } else {
+      notes.push(`A measure on Color shades bars only for now, so ${colorField.name} isn't shown.`);
     }
   }
 

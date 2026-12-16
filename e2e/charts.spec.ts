@@ -62,6 +62,44 @@ test("filter: unticking Banjul takes its sales out", async () => {
   await expect(page.getByText(/Region: 6 of 7/)).toBeVisible();
 });
 
+// Acceptance view 4, done the Tableau way: tick Banjul, then Exclude
+test("exclude: Banjul ticked and excluded leaves six bars", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Region", "Filters");
+  await expect(page.getByText("Filter Region")).toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.locator("label", { hasText: /^Banjul$/ }).locator("input").click();
+  await page.locator("label", { hasText: /^Exclude$/ }).locator("input").click();
+  await expect(page.getByText("1 excluded")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(statusBar(page)).toContainText("6 marks");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${WITHOUT_BANJUL}`);
+  await expect(page.getByText("Region: excluding Banjul")).toBeVisible();
+  await expect(page.locator('[data-shelf="Filters"]').getByTitle("1 excluded")).toHaveText("−1");
+});
+
+// Acceptance view 5: losses one color, profits another, with a gradient legend
+test("measure on Color: Profit shades bars on a diverging gradient", async () => {
+  await newSheet(page);
+  await drag(page, "Sub-Category", "Rows");
+  await drag(page, "Profit", "Columns");
+  await drag(page, "Profit", "Color");
+  await expect(statusBar(page)).toContainText("11 marks");
+  const legend = page.getByLabel("SUM(Profit) color legend");
+  await expect(legend).toBeVisible();
+  // Its ends: Tables' loss and Phones' profit (from the CSV)
+  await expect(legend).toContainText("-68.4K");
+  await expect(legend).toContainText("483.5K");
+  // Tables and Machines lose money (from the CSV); the other nine make it
+  const fills = await page.locator("main svg path[data-mark]").evaluateAll((paths) =>
+    paths.map((p) => p.getAttribute("fill") ?? "")
+  );
+  expect(fills.filter((f) => f.includes("--div-neg"))).toHaveLength(2);
+  expect(fills.filter((f) => f.includes("--div-pos"))).toHaveLength(9);
+});
+
 test("card: a measure on Label", async () => {
   await newSheet(page);
   await drag(page, "Sales", "Label");

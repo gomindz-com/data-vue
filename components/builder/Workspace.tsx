@@ -75,11 +75,6 @@ export default function Workspace() {
     }
 
     const shelf = event.over.id as ShelfId;
-    // Color splits marks into groups, so it needs a dimension
-    if (shelf === "color" && field.role === "measure") {
-      toast.error(`Color needs a dimension. ${field.name} is a measure.`);
-      return;
-    }
     // Label shows a number, so it needs a measure
     if (shelf === "label" && field.role !== "measure") {
       toast.error(`Label takes a measure for now. ${field.name} is a dimension.`);

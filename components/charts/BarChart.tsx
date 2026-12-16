@@ -32,6 +32,7 @@ export type BarProps = {
   colorOf: (series: string) => string;
   hasColor: boolean; // series come from a Color field (otherwise one series)
   showTotal: boolean; // totals only make sense for SUM and COUNT
+  shadeOf?: (value: number) => string; // a measure on Color: the color for a value in data.shades
   height?: number; // drawing height; dashboard tiles pass theirs. HBar sizes by row count instead.
   // Panes: a value range shared by every pane, and which axes this pane draws
   domain?: [number, number];
@@ -54,12 +55,19 @@ export default function BarChart({
   colorOf,
   hasColor,
   showTotal,
+  shadeOf,
   height = CHART_HEIGHT,
   domain,
   valueAxis = true,
   categoryAxis = true,
   labelLayout,
 }: BarProps) {
+  // A measure on Color shades each bar by its own value; otherwise the series color
+  const fillOf = (series: string, label: string) => {
+    const shade = data.shades?.[label];
+    if (shadeOf && shade !== undefined) return shadeOf(shade);
+    return colorOf(series);
+  };
   const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
 
   // Stack extents: positives go up from 0, negatives go down
@@ -165,7 +173,7 @@ export default function BarChart({
                     d = barPath(cx, topY, barW, bottomY - topY, j === lastNeg ? "bottom" : "none");
                     neg += v;
                   }
-                  return d ? <path key={s.name} d={d} fill={colorOf(s.name)} data-mark /> : null;
+                  return d ? <path key={s.name} d={d} fill={fillOf(s.name, label)} data-mark /> : null;
                 })}
 
                 {categoryAxis && i % every === 0 && (

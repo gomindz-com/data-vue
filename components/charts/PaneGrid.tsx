@@ -20,6 +20,7 @@ import {
 } from "@/lib/charts/format";
 import BarChart from "./BarChart";
 import LineChart from "./LineChart";
+import type { PaneChartProps } from "./parts";
 
 const HEADER_HEIGHT = 24; // header row above panes laid across
 const HEADER_WIDTH = 110; // header column beside panes laid down
@@ -48,12 +49,7 @@ export default function PaneGrid({
   dimLabel: string;
   measureLabel: string;
   isTime: boolean;
-  common: {
-    formatLabel?: (label: string) => string;
-    colorOf: (series: string) => string;
-    hasColor: boolean;
-    showTotal: boolean;
-  };
+  common: PaneChartProps;
 }) {
   const domain = sharedDomain(panes, mark === "bar");
   const ticks = niceTicks(domain[0], domain[1]);

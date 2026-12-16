@@ -8,6 +8,7 @@ import type { PaneData } from "@/lib/query/types";
 import HPaneGrid from "./HPaneGrid";
 import PaneCards from "./PaneCards";
 import PaneGrid from "./PaneGrid";
+import type { PaneChartProps } from "./parts";
 
 export default function PanedChart({
   plan,
@@ -30,12 +31,7 @@ export default function PanedChart({
   dimLabel: string;
   measureLabel: string;
   isTime: boolean;
-  common: {
-    formatLabel?: (label: string) => string;
-    colorOf: (series: string) => string;
-    hasColor: boolean;
-    showTotal: boolean;
-  };
+  common: PaneChartProps;
 }) {
   const mark = plan.mark;
   if (mark === "pie" || mark === "treemap") {
