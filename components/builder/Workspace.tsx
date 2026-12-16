@@ -66,10 +66,6 @@ export default function Workspace() {
     if (!field || !event.over || !dataset) return;
 
     if (event.over.id === FILTERS_SHELF) {
-      if (field.role === "measure") {
-        toast.error(`Filters take a dimension for now. ${field.name} is a measure.`);
-        return;
-      }
       addFilterFor(field);
       return;
     }

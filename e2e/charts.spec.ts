@@ -100,6 +100,28 @@ test("measure on Color: Profit shades bars on a diverging gradient", async () =>
   expect(fills.filter((f) => f.includes("--div-pos"))).toHaveLength(9);
 });
 
+// Acceptance view 6: 2025 only, and sub-categories whose SUM(Profit) is at most 10,000.
+// From the CSV: Bookcases, Machines, Storage and Tables, with these Sales.
+test("weaker sub-categories in 2025: a date filter by year and a measure filter", async () => {
+  await newSheet(page);
+  await drag(page, "Sub-Category", "Rows");
+  await drag(page, "Sales", "Columns");
+  await drag(page, "Order Date", "Filters");
+  await expect(page.getByText("Filter Order Date")).toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.locator("label", { hasText: /^2025$/ }).locator("input").click();
+  await page.keyboard.press("Escape");
+
+  await drag(page, "Profit", "Filters");
+  await expect(page.getByText("Filter SUM(Profit)")).toBeVisible();
+  await page.getByLabel("At most").fill("10000");
+  await page.keyboard.press("Escape");
+
+  await expect(statusBar(page)).toContainText("4 marks");
+  await expect(statusBar(page)).toContainText("SUM(Sales): 2,184,130.21");
+  await expect(page.getByText(/Order Date: 2025 · SUM\(Profit\) at most 10,000/)).toBeVisible();
+});
+
 test("card: a measure on Label", async () => {
   await newSheet(page);
   await drag(page, "Sales", "Label");

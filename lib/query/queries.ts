@@ -6,7 +6,7 @@
 
 import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 import type { Field } from "../types";
-import type { Filter } from "../spec";
+import type { DateGrain, Filter } from "../spec";
 import type { ChartPlan, SeriesPlan } from "../charts/pickChart";
 import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
@@ -14,13 +14,14 @@ import * as compile from "./compile";
 import { shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow, ChartView, Distinct, PaneCellRow } from "./types";
 
-// field undefined (e.g. a filter whose field was renamed away): nothing runs
-export function distinctOptions(version: number, field: Field | undefined) {
+// field undefined (e.g. a filter whose field was renamed away): nothing runs.
+// grain: a date filtered by a level lists its buckets.
+export function distinctOptions(version: number, field: Field | undefined, grain?: DateGrain) {
   return queryOptions({
-    queryKey: ["duckdb", version, "distinct", field?.name, field?.type],
+    queryKey: ["duckdb", version, "distinct", field?.name, field?.type, grain],
     queryFn: field
       ? async (): Promise<Distinct> => {
-          const rows = await runQuery<{ label: string; total: number }>(compile.compileDistinct(field));
+          const rows = await runQuery<{ label: string; total: number }>(compile.compileDistinct(field, grain));
           return { values: sortLabels(rows.map((r) => r.label), false), total: rows[0]?.total ?? 0 };
         }
       : skipToken,
@@ -90,8 +91,8 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   // The filter summary under the title needs each filtered field's value count
   for (const filter of filters) {
     const field = fields.find((f) => f.name === filter.field);
-    if (!field) continue;
-    const distinct = await client.fetchQuery(distinctOptions(version, field));
+    if (!field || filter.kind !== "values") continue;
+    const distinct = await client.fetchQuery(distinctOptions(version, field, filter.grain));
     view.filterTotals[field.name] = distinct.total;
   }
 

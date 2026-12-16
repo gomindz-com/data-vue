@@ -1,6 +1,7 @@
 "use client";
 
-// The Filters card: drop a dimension, then tick the values to keep (or, with Exclude, to drop).
+// The Filters card. A dimension: tick the values to keep (or, with Exclude, to drop).
+// A measure: keep marks whose aggregate is at least / at most a number.
 
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -11,9 +12,35 @@ import type { Filter } from "@/lib/spec";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, useDropZone } from "./Shelf";
 import { RemoveButton, pillButtonClass, pillClass } from "./Pill";
+import { formatCard } from "@/lib/charts/format";
 import FilterValues from "./FilterValues";
+import MeasureFilterCard from "./MeasureFilterCard";
 
 export const FILTERS_SHELF = "filters";
+
+// What the pill says the filter is doing, short because the card is narrow:
+// "6/7" kept, "−1" excluded, "≤10K" for a measure
+function badgeFor(filter: Filter, values: string[]): { text: string; title: string } | null {
+  if (filter.kind === "measure") {
+    const name = `${filter.agg.toUpperCase()}(${filter.field})`;
+    const { min, max } = filter;
+    if (min !== null && max !== null) {
+      return { text: `${formatCard(min)}–${formatCard(max)}`, title: `${name} from ${min} to ${max}` };
+    }
+    if (max !== null) return { text: `≤${formatCard(max)}`, title: `${name} at most ${max}` };
+    if (min !== null) return { text: `≥${formatCard(min)}`, title: `${name} at least ${min}` };
+    return null;
+  }
+  const ticked = new Set(filter.values);
+  const kept = values.filter((v) => ticked.has(v)).length;
+  if (filter.mode === "include" && kept < values.length) {
+    return { text: `${kept}/${values.length}`, title: `${kept} of ${values.length} kept` };
+  }
+  if (filter.mode === "exclude" && filter.values.length > 0) {
+    return { text: `−${filter.values.length}`, title: `${filter.values.length} excluded` };
+  }
+  return null;
+}
 
 function FilterPill({ filter }: { filter: Filter }) {
   const dataset = useWorkspace((s) => s.dataset);
@@ -22,30 +49,25 @@ function FilterPill({ filter }: { filter: Filter }) {
   const removeFilter = useWorkspace((s) => s.removeFilter);
 
   const field = dataset?.fields.find((f) => f.name === filter.field);
-  // Same query (and cache) the chart and the filter drop use
-  const distinct = useQuery(distinctOptions(dataset?.version ?? 0, field));
+  // Same query (and cache) the chart and the filter drop use; a measure filter lists no values
+  const valuesField = filter.kind === "values" ? field : undefined;
+  const grain = filter.kind === "values" ? filter.grain : undefined;
+  const distinct = useQuery(distinctOptions(dataset?.version ?? 0, valuesField, grain));
   const values = distinct.data?.values ?? [];
+  const badge = badgeFor(filter, values);
 
-  // The pill says what the filter is doing: "6/7" kept, or "−1" excluded. Short: the card is narrow.
-  const ticked = new Set(filter.values);
-  const kept = values.filter((v) => ticked.has(v)).length;
-  let badge: { text: string; title: string } | null = null;
-  if (filter.mode === "include" && kept < values.length) {
-    badge = { text: `${kept}/${values.length}`, title: `${kept} of ${values.length} kept` };
-  }
-  if (filter.mode === "exclude" && filter.values.length > 0) {
-    badge = { text: `−${filter.values.length}`, title: `${filter.values.length} excluded` };
-  }
+  let label = filter.field;
+  if (filter.kind === "measure") label = `${filter.agg.toUpperCase()}(${filter.field})`;
 
   return (
-    <span className={pillClass("dimension", true)}>
+    <span className={pillClass(filter.kind === "measure" ? "measure" : "dimension", true)}>
       <Popover
         open={openFilter === filter.field}
         onOpenChange={(open) => setOpenFilter(open ? filter.field : null)}
       >
         <PopoverTrigger className={pillButtonClass}>
           <IconFilter className="size-3.5 shrink-0 opacity-80" />
-          <span className="truncate">{filter.field}</span>
+          <span className="truncate">{label}</span>
           {badge && (
             <span
               title={badge.title}
@@ -57,7 +79,8 @@ function FilterPill({ filter }: { filter: Filter }) {
           <IconChevronDown className="ml-auto size-3.5 shrink-0 opacity-70" />
         </PopoverTrigger>
         <PopoverContent side="right" align="start" className="w-72 space-y-3">
-          <FilterValues filter={filter} values={values} />
+          {filter.kind === "values" && <FilterValues filter={filter} values={values} />}
+          {filter.kind === "measure" && <MeasureFilterCard filter={filter} />}
         </PopoverContent>
       </Popover>
       <RemoveButton

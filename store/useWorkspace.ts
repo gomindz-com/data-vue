@@ -13,7 +13,7 @@ import {
   type Dashboard,
   type DashboardRow,
   type DateGrain,
-  type FilterMode,
+  type Filter,
   type DropTarget,
   type MarkType,
   type Pill,
@@ -65,9 +65,10 @@ type State = {
   // Pills on Rows and Columns are found by position: a date can sit there twice (YEAR, QUARTER)
   removePill: (shelf: ShelfId, index: number) => void;
   updatePill: (shelf: ShelfId, index: number, patch: PillPatch) => void;
-  addFilter: (field: string, allValues: string[]) => void;
-  setFilter: (field: string, values: string[]) => void;
-  setFilterMode: (field: string, mode: FilterMode) => void;
+  // A field has one filter. Adding one that exists just opens its card.
+  addFilter: (filter: Filter) => void;
+  // key: repeated edits with the same key (typing a number) make one undo step
+  replaceFilter: (filter: Filter, key?: string) => void;
   removeFilter: (field: string) => void;
   setOpenFilter: (field: string | null) => void;
   setSpec: (spec: ViewSpec) => void; // replace the whole view (Show Me)
@@ -307,10 +308,10 @@ export const useWorkspace = create<State>((set, get) => ({
       if (!latest) return state;
 
       // Every sheet uses this field the same way, so fix its pills and filters on all of them
-      const dropFilter = role !== "dimension" || type !== current.type;
+      const dropFilter = role !== current.role || type !== current.type;
       const sheets = state.sheets.map((sheet) => {
         const spec = mapPills(sheet.spec, (p) => (p.field === name ? fitPill(p, updated) : p));
-        // Filters are for dimensions only, and a new type changes the values
+        // A new role changes the kind of filter, and a new type changes the values
         if (dropFilter) spec.filters = spec.filters.filter((f) => f.field !== name);
         return { ...sheet, spec };
       });
@@ -370,38 +371,23 @@ export const useWorkspace = create<State>((set, get) => ({
       return commit(state, { ...spec, [shelf]: pills });
     }),
 
-  // A new filter starts with every value included, and opens its checklist
-  addFilter: (field, allValues) =>
+  addFilter: (filter) =>
     set((state) => {
       const spec = selectSpec(state);
-      if (spec.filters.some((f) => f.field === field)) {
-        return { openFilter: field };
+      if (spec.filters.some((f) => f.field === filter.field)) {
+        return { openFilter: filter.field };
       }
       return {
-        ...commit(state, {
-          ...spec,
-          filters: [...spec.filters, { field, mode: "include", values: allValues }],
-        }),
-        openFilter: field,
+        ...commit(state, { ...spec, filters: [...spec.filters, filter] }),
+        openFilter: filter.field,
       };
     }),
 
-  setFilter: (field, values) =>
+  replaceFilter: (filter, key) =>
     set((state) => {
       const spec = selectSpec(state);
-      return commit(state, {
-        ...spec,
-        filters: spec.filters.map((f) => (f.field === field ? { ...f, values } : f)),
-      });
-    }),
-
-  setFilterMode: (field, mode) =>
-    set((state) => {
-      const spec = selectSpec(state);
-      return commit(state, {
-        ...spec,
-        filters: spec.filters.map((f) => (f.field === field ? { ...f, mode } : f)),
-      });
+      const filters = spec.filters.map((f) => (f.field === filter.field ? filter : f));
+      return commit(state, { ...spec, filters }, key ?? null);
     }),
 
   removeFilter: (field) =>

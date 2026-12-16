@@ -21,9 +21,28 @@ export type Pill = {
 };
 
 // A values filter. Include keeps the ticked values; exclude drops them (as Tableau's Exclude box:
-// the ticks stay, their meaning flips).
+// the ticks stay, their meaning flips). On a date the values are buckets at `grain` (2025, Q1 2025),
+// as Tableau asks "filter Order Date by years?".
 export type FilterMode = "include" | "exclude";
-export type Filter = { field: string; mode: FilterMode; values: string[] };
+export type ValuesFilter = {
+  kind: "values";
+  field: string;
+  mode: FilterMode;
+  values: string[];
+  grain?: DateGrain; // date fields only
+};
+
+// A measure filter: each mark's aggregate must be at least min and at most max (null: open end).
+// It tests the view's marks, not rows: SUM(Profit) per sub-category, run as SQL HAVING.
+export type MeasureFilter = {
+  kind: "measure";
+  field: string;
+  agg: AggFn;
+  min: number | null;
+  max: number | null;
+};
+
+export type Filter = ValuesFilter | MeasureFilter;
 
 // Marks card type. "auto" lets the chart rules pick (bar, line or circle); the rest are chosen
 export type MarkType =

@@ -7,9 +7,12 @@ import { OTHER } from "../charts/palette";
 import type { Query } from "./types";
 import {
   aggExpr,
+  filterExpr,
   filterWhere,
   groupExpr,
+  having,
   labelExpr,
+  measureConditions,
   measureExpr,
   quoteIdent,
   TABLE,
@@ -56,6 +59,7 @@ export function compileSeries(input: SeriesInput): Query {
   const label = groupExpr(input.dimension, input.grain);
   const series = seriesExpr(input.color, input.keep);
   const filters = filterWhere(input.filters, input.fields);
+  const measures = measureConditions(input.filters, input.fields, false);
   // Rows with no date can't be placed on a time axis
   const dateCheck = input.dimension.type === "date" ? `${label} IS NOT NULL` : "";
 
@@ -63,8 +67,9 @@ export function compileSeries(input: SeriesInput): Query {
       ${shadeExpr(input.shade)} AS shade
     FROM ${TABLE}
     ${where([dateCheck, filters.sql])}
-    GROUP BY ALL`;
-  return { sql, params: [...series.params, ...filters.params] };
+    GROUP BY ALL
+    ${having(measures)}`;
+  return { sql, params: [...series.params, ...filters.params, ...measures.params] };
 }
 
 type PaneInput = { pane: Field; paneGrain: DateGrain };
@@ -89,6 +94,7 @@ export function compilePanes(input: SeriesInput & PaneInput & { names: string[] 
   const label = groupExpr(input.dimension, input.grain);
   const series = seriesExpr(input.color, input.keep);
   const filters = filterWhere(input.filters, input.fields);
+  const measures = measureConditions(input.filters, input.fields, false);
   const dateCheck = input.dimension.type === "date" ? `${label} IS NOT NULL` : "";
   const marks = input.names.map(() => "?").join(", ");
 
@@ -96,17 +102,21 @@ export function compilePanes(input: SeriesInput & PaneInput & { names: string[] 
       ${aggExpr(input.agg, input.measure)} AS value, ${shadeExpr(input.shade)} AS shade
     FROM ${TABLE}
     ${where([`${pane} IN (${marks})`, dateCheck, filters.sql])}
-    GROUP BY ALL`;
-  return { sql, params: [...series.params, ...input.names, ...filters.params] };
+    GROUP BY ALL
+    ${having(measures)}`;
+  return { sql, params: [...series.params, ...input.names, ...filters.params, ...measures.params] };
 }
 
 // One number for the whole (filtered) data: a card. No rows gives 0, as before.
+// A measure filter tests that one number; failing it leaves no row (the card shows 0).
 export function compileTotal(input: Source & { measure: Field; agg: AggFn }): Query {
   const filters = filterWhere(input.filters, input.fields);
+  const measures = measureConditions(input.filters, input.fields, false);
   const sql = `SELECT COALESCE(${aggExpr(input.agg, input.measure)}, 0) AS value
     FROM ${TABLE}
-    ${where([filters.sql])}`;
-  return { sql, params: filters.params };
+    ${where([filters.sql])}
+    ${having(measures)}`;
+  return { sql, params: [...filters.params, ...measures.params] };
 }
 
 // One point per row (up to MAX_POINTS), in file order, with how many rows had both values
@@ -117,19 +127,22 @@ export function compileScatter(
   const y = measureExpr(input.y);
   const series = seriesExpr(input.color, input.keep);
   const filters = filterWhere(input.filters, input.fields);
+  // One point per row, so a measure filter tests each row's own value
+  const measures = measureConditions(input.filters, input.fields, true);
 
   const sql = `SELECT ${x} AS x, ${y} AS y, ${series.sql} AS series,
       CAST(count(*) OVER () AS DOUBLE) AS total
     FROM ${TABLE}
-    ${where([`${x} IS NOT NULL`, `${y} IS NOT NULL`, filters.sql])}
+    ${where([`${x} IS NOT NULL`, `${y} IS NOT NULL`, filters.sql, measures.sql])}
     LIMIT ${MAX_POINTS}`;
-  return { sql, params: [...series.params, ...filters.params] };
+  return { sql, params: [...series.params, ...filters.params, ...measures.params] };
 }
 
-// A field's distinct labels in the full data (up to MAX_DISTINCT) with how many there are in all
-export function compileDistinct(field: Field): Query {
+// A field's distinct labels in the full data (up to MAX_DISTINCT) with how many there are in all.
+// A date filtered by a level lists its buckets ("2025", "2026") instead of every day.
+export function compileDistinct(field: Field, grain?: DateGrain): Query {
   const sql = `SELECT label, CAST(count(*) OVER () AS DOUBLE) AS total
-    FROM (SELECT DISTINCT ${labelExpr(field)} AS label FROM ${TABLE})
+    FROM (SELECT DISTINCT ${filterExpr(field, grain)} AS label FROM ${TABLE})
     ORDER BY label
     LIMIT ${MAX_DISTINCT}`;
   return { sql, params: [] };

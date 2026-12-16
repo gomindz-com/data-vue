@@ -36,12 +36,18 @@ function statusOf(view: ChartView): ViewStatus | null {
       for (const s of p.data.series) marks += Object.keys(s.values).length;
     }
   }
-  // Values are already aggregated: adding up averages would mean nothing
+  // Values are already aggregated: adding up averages would mean nothing.
+  // Added up from the marks drawn: in panes those are the pane marks, which a measure filter
+  // tests per pane, so the un-paned totals could differ.
   let total = "";
   if (plan.agg !== "avg") {
+    let drawn = [grouped];
+    if (plan.pane && panes) drawn = panes.panes.map((p) => p.data);
     let sum = 0;
-    for (const s of grouped.series) {
-      for (const value of Object.values(s.values)) sum += value;
+    for (const data of drawn) {
+      for (const s of data.series) {
+        for (const value of Object.values(s.values)) sum += value;
+      }
     }
     total = `${plan.agg.toUpperCase()}(${plan.measure.name}): ${formatValue(sum)}`;
   }

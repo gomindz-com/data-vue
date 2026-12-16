@@ -71,25 +71,58 @@ export function aggExpr(agg: AggFn, field: Field): string {
   return `CAST(COUNT(${value}) AS DOUBLE)`;
 }
 
-// Include keeps rows whose label is listed; exclude drops them. All filters must match.
+// What a values filter compares: the label, or for a date filtered by a level, its bucket.
+// Never NULL (a missing value is "(empty)"), so NOT IN is safe.
+export function filterExpr(field: Field, grain: DateGrain | undefined): string {
+  if (field.type === "date" && grain) return `COALESCE(${bucketExpr(field, grain)}, '${EMPTY_LABEL}')`;
+  return labelExpr(field);
+}
+
+// Values filters, on rows: include keeps the listed values, exclude drops them. All must match.
 export function filterWhere(filters: Filter[], fields: Field[]): Query {
   const conditions: string[] = [];
   const params: unknown[] = [];
   for (const filter of filters) {
     const field = fields.find((f) => f.name === filter.field);
-    if (!field) continue;
+    if (!field || filter.kind !== "values") continue;
     // Nothing included keeps nothing; nothing excluded keeps everything
     if (filter.values.length === 0) {
       if (filter.mode === "include") conditions.push("FALSE");
       continue;
     }
     const marks = filter.values.map(() => "?").join(", ");
-    // labelExpr is never NULL (a missing value is "(empty)"), so NOT IN is safe
     const operator = filter.mode === "include" ? "IN" : "NOT IN";
-    conditions.push(`${labelExpr(field)} ${operator} (${marks})`);
+    conditions.push(`${filterExpr(field, filter.grain)} ${operator} (${marks})`);
     params.push(...filter.values);
   }
   return { sql: conditions.join(" AND "), params };
+}
+
+// Measure filters. On a grouped query they test each group's aggregate (HAVING); on a
+// row-level query (scatter) there's nothing to aggregate, so they test each row's value.
+export function measureConditions(filters: Filter[], fields: Field[], rowLevel: boolean): Query {
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  for (const filter of filters) {
+    const field = fields.find((f) => f.name === filter.field);
+    if (!field || filter.kind !== "measure") continue;
+    const value = rowLevel ? measureExpr(field) : aggExpr(filter.agg, field);
+    if (filter.min !== null) {
+      conditions.push(`${value} >= ?`);
+      params.push(filter.min);
+    }
+    if (filter.max !== null) {
+      conditions.push(`${value} <= ?`);
+      params.push(filter.max);
+    }
+  }
+  return { sql: conditions.join(" AND "), params };
+}
+
+// "HAVING a AND b", or "" when there's nothing to test
+export function having(conditions: Query): string {
+  if (conditions.sql === "") return "";
+  return `HAVING ${conditions.sql}`;
 }
 
 // Joins WHERE conditions, skipping empty ones: [] -> "", ["a", "b"] -> "WHERE a AND b"

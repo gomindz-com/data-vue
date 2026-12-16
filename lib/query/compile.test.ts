@@ -89,8 +89,8 @@ describe("Superstore", () => {
 
   it("filters with AND across fields", () => {
     const filters = [
-      { field: "Region", mode: "include" as const, values: ["West Coast"] },
-      { field: "Segment", mode: "include" as const, values: ["Consumer"] },
+      { kind: "values" as const, field: "Region", mode: "include" as const, values: ["West Coast"] },
+      { kind: "values" as const, field: "Segment", mode: "include" as const, values: ["Consumer"] },
     ];
     const [total] = db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }));
     expect(round(total.value)).toBe(1325255.36);
@@ -113,15 +113,44 @@ describe("Superstore", () => {
 
   it("exclude drops the listed values; excluding nothing keeps every row", () => {
     const run = (values: string[]) => {
-      const filters = [{ field: "Region", mode: "exclude" as const, values }];
+      const filters = [{ kind: "values" as const, field: "Region", mode: "exclude" as const, values }];
       return db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }))[0];
     };
     expect(round(run(["Banjul"]).value)).toBe(8856519.88);
     expect(round(run([]).value)).toBe(10485494.85);
   });
 
+  it("a date filters by year; a measure filter tests each mark's aggregate (view 6)", () => {
+    const years = db.run<{ label: string }>(compile.compileDistinct(f("Order Date"), "year"));
+    expect(years.map((r) => r.label).sort()).toEqual(["2025", "2026"]);
+
+    const filters = [
+      { kind: "values" as const, field: "Order Date", mode: "include" as const, values: ["2025"], grain: "year" as const },
+      { kind: "measure" as const, field: "Profit", agg: "sum" as const, min: null, max: 10000 },
+    ];
+    const rows = db.run<CellRow>(
+      compile.compileSeries({ dimension: f("Sub-Category"), measure: f("Sales"), agg: "sum", grain: "month", keep: null, filters, fields })
+    );
+    // From the CSV: 2025 sub-categories with SUM(Profit) at most 10,000, and their Sales
+    expect(rows.map((r) => r.label).sort()).toEqual(["Bookcases", "Machines", "Storage", "Tables"]);
+    const sales = rows.reduce((sum, r) => sum + (r.value ?? 0), 0);
+    expect(round(sales)).toBe(2184130.21);
+  });
+
+  it("a measure filter on a scatter tests each row; on a card, the one total", () => {
+    const filters = [{ kind: "measure" as const, field: "Profit", agg: "sum" as const, min: 0, max: null }];
+    const points = db.run<{ y: number }>(
+      compile.compileScatter({ x: f("Sales"), y: f("Profit"), keep: null, filters, fields })
+    );
+    expect(points.length).toBeGreaterThan(0);
+    expect(points.every((p) => p.y >= 0)).toBe(true);
+    const tooHigh = [{ kind: "measure" as const, field: "Sales", agg: "sum" as const, min: 1e12, max: null }];
+    const card = db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters: tooHigh, fields }));
+    expect(card).toHaveLength(0);
+  });
+
   it("an empty include list matches nothing; a card over nothing is 0", () => {
-    const filters = [{ field: "Region", mode: "include" as const, values: [] }];
+    const filters = [{ kind: "values" as const, field: "Region", mode: "include" as const, values: [] }];
     const [count] = db.run<{ n: number }>(compile.compileRowCount({ filters, fields }));
     expect(count.n).toBe(0);
     const [total] = db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }));
@@ -235,8 +264,8 @@ describe("labels, missing values and awkward input (probe.csv)", () => {
 
   it("filter values with quotes and commas match exactly", () => {
     const filters = [
-      { field: "Item", mode: "include" as const, values: ["It's"] },
-      { field: "Group", mode: "include" as const, values: ["Comma, inside"] },
+      { kind: "values" as const, field: "Item", mode: "include" as const, values: ["It's"] },
+      { kind: "values" as const, field: "Group", mode: "include" as const, values: ["Comma, inside"] },
     ];
     const [count] = db.run<{ n: number }>(compile.compileRowCount({ filters, fields }));
     expect(count.n).toBe(1);
@@ -258,7 +287,7 @@ describe("a header written to break SQL (inject.csv)", () => {
     const fields = await db.loadCsv("test/fixtures/inject.csv");
     const nasty = fieldOf(fields, 'x"; DROP TABLE data; --');
     const rows = db.run<CellRow>(
-      compile.compileSeries({ dimension: nasty, measure: fieldOf(fields, "v"), agg: "sum", grain: "month", keep: null, filters: [{ field: nasty.name, mode: "include" as const, values: ["it's"] }], fields })
+      compile.compileSeries({ dimension: nasty, measure: fieldOf(fields, "v"), agg: "sum", grain: "month", keep: null, filters: [{ kind: "values" as const, field: nasty.name, mode: "include" as const, values: ["it's"] }], fields })
     );
     expect(rows).toEqual([{ label: "it's", series: null, value: 1, shade: null }]);
     // The table is still there
