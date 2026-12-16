@@ -25,7 +25,9 @@ export async function newSheet(page: Page) {
 // start a drag, and a drop released at once can land before it registers which shelf it's over.
 export async function pointToShelf(page: Page, fieldName: string, shelf: string) {
   const source = page.locator("div.cursor-grab").filter({ has: page.getByText(fieldName, { exact: true }) });
-  const target = page.locator(`[data-shelf="${shelf}"]`);
+  // The whole Marks card takes Color drops, but its middle is the Size button: aim at Color's own
+  let target = page.locator(`[data-shelf="${shelf}"]`);
+  if (shelf === "Color") target = target.getByRole("button", { name: "Color", exact: true });
   const from = await source.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error(`Can't see ${fieldName} or the ${shelf} shelf`);

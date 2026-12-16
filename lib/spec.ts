@@ -65,19 +65,25 @@ export type ViewSpec = {
   rows: Pill[];
   color: Pill | null;
   label: Pill | null; // Marks card Label: a measure here alone makes a card
+  size: Pill | null; // Marks card Size: a measure sizes scatter dots
+  detail: Pill[]; // Marks card Detail: dimensions that split scatter dots without encoding them
+  aggregate: boolean; // Tableau's Aggregate Measures: off draws a scatter's rows one by one
   filters: Filter[];
   mark: MarkType;
   markColor: string | null; // one color for all marks when Color is empty; null = default
   opacity: number; // 0 to 100, applied to every mark
 };
 
-export type ShelfId = "columns" | "rows" | "color" | "label";
+export type ShelfId = "columns" | "rows" | "color" | "label" | "size" | "detail";
 
 export const emptySpec = (): ViewSpec => ({
   columns: [],
   rows: [],
   color: null,
   label: null,
+  size: null,
+  detail: [],
+  aggregate: true,
   filters: [],
   mark: "auto",
   markColor: null,
@@ -129,6 +135,7 @@ export function sheetIdsOf(dashboard: Dashboard): string[] {
 export function pillsOn(spec: ViewSpec, shelf: ShelfId): Pill[] {
   if (shelf === "color") return spec.color ? [spec.color] : [];
   if (shelf === "label") return spec.label ? [spec.label] : [];
+  if (shelf === "size") return spec.size ? [spec.size] : [];
   return spec[shelf];
 }
 

@@ -180,11 +180,29 @@ test("YEAR then QUARTER: quarters nested under year headers", async () => {
   await expect(page.getByText("Sales by year of Order Date and quarter of Order Date")).toBeVisible();
 });
 
-test("scatter: two measures, one point per row", async () => {
+test("scatter: aggregated to one dot; Aggregate measures off gives one per row", async () => {
   await newSheet(page);
   await drag(page, "Sales", "Columns");
   await drag(page, "Profit", "Rows");
+  await expect(statusBar(page)).toContainText("1 mark");
+  await page.getByLabel("Aggregate measures").uncheck();
   await expect(statusBar(page)).toContainText("1,000 marks");
+  await page.getByLabel("Aggregate measures").check();
+  await expect(statusBar(page)).toContainText("1 mark");
+});
+
+// Acceptance view 8: one dot per Sub-Category and Segment (33 in the CSV), sized by Quantity
+test("scatter with Detail, Color and Size: 33 dots with color and size legends", async () => {
+  await newSheet(page);
+  await drag(page, "Sales", "Columns");
+  await drag(page, "Profit", "Rows");
+  await drag(page, "Sub-Category", "Detail");
+  await drag(page, "Segment", "Color");
+  await drag(page, "Quantity", "Size");
+  await expect(statusBar(page)).toContainText("33 marks");
+  await expect(page.getByLabel("SUM(Quantity) size legend")).toBeVisible();
+  await expect(page.getByText(/Profit vs Sales · aggregated · one point per Sub-Category/)).toBeVisible();
+  await expect(page.locator("svg circle[data-mark]")).toHaveCount(33);
 });
 
 test("panes: two dimensions on Columns", async () => {

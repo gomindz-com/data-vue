@@ -73,6 +73,7 @@ type State = {
   setOpenFilter: (field: string | null) => void;
   setSpec: (spec: ViewSpec) => void; // replace the whole view (Show Me)
   setMark: (mark: MarkType) => void;
+  setAggregate: (aggregate: boolean) => void; // Aggregate Measures on or off
   // key: repeated changes with the same key (an opacity drag) make one undo step
   setMarkStyle: (patch: Partial<Pick<ViewSpec, "markColor" | "opacity">>, key?: string) => void;
   swapShelves: () => void;
@@ -227,6 +228,8 @@ function mapPills(spec: ViewSpec, fn: (p: Pill) => Pill): ViewSpec {
     rows: spec.rows.map(fn),
     color: spec.color && fn(spec.color),
     label: spec.label && fn(spec.label),
+    size: spec.size && fn(spec.size),
+    detail: spec.detail.map(fn),
   };
 }
 
@@ -334,9 +337,10 @@ export const useWorkspace = create<State>((set, get) => ({
     set((state) => {
       const spec = selectSpec(state);
       const pill = newPill(field);
-      // Color holds one field only; rows and columns can hold many
+      // Color, Label and Size hold one field only; rows, columns and Detail can hold many
       if (shelf === "color") return commit(state, { ...spec, color: pill });
       if (shelf === "label") return commit(state, { ...spec, label: pill });
+      if (shelf === "size") return commit(state, { ...spec, size: pill });
 
       // A field goes on a shelf once, except a date: its second copy drills one level finer
       const current = spec[shelf];
@@ -353,6 +357,7 @@ export const useWorkspace = create<State>((set, get) => ({
       const spec = selectSpec(state);
       if (shelf === "color") return commit(state, { ...spec, color: null });
       if (shelf === "label") return commit(state, { ...spec, label: null });
+      if (shelf === "size") return commit(state, { ...spec, size: null });
       return commit(state, {
         ...spec,
         [shelf]: spec[shelf].filter((_, i) => i !== index),
@@ -367,6 +372,9 @@ export const useWorkspace = create<State>((set, get) => ({
       }
       if (shelf === "label") {
         return commit(state, { ...spec, label: spec.label && { ...spec.label, ...patch } });
+      }
+      if (shelf === "size") {
+        return commit(state, { ...spec, size: spec.size && { ...spec.size, ...patch } });
       }
       const pills = spec[shelf].map((p, i) => (i === index ? { ...p, ...patch } : p));
       return commit(state, { ...spec, [shelf]: pills });
@@ -405,6 +413,8 @@ export const useWorkspace = create<State>((set, get) => ({
   setSpec: (spec) => set((state) => commit(state, spec)),
 
   setMark: (mark) => set((state) => commit(state, { ...selectSpec(state), mark })),
+
+  setAggregate: (aggregate) => set((state) => commit(state, { ...selectSpec(state), aggregate })),
 
   setMarkStyle: (patch, key) =>
     set((state) => commit(state, { ...selectSpec(state), ...patch }, key ?? null)),

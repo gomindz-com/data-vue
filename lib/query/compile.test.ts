@@ -9,7 +9,7 @@ import type { DateGrain } from "@/lib/spec";
 import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
 import { shapePanes, shapeSeries, sortLabels } from "./shape";
-import type { CellRow } from "./types";
+import type { CellRow, ScatterRow } from "./types";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
 beforeAll(async () => {
@@ -18,6 +18,14 @@ beforeAll(async () => {
 
 const byLabel = (rows: CellRow[]) => Object.fromEntries(rows.map((r) => [r.label, r.value]));
 const round = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
+// A scatter with Aggregate Measures off: one dot per row
+const rowLevel = {
+  xAgg: "sum" as const,
+  yAgg: "sum" as const,
+  keep: null,
+  aggregate: false,
+  detail: [],
+};
 
 describe("Superstore", () => {
   let fields: Field[];
@@ -156,10 +164,36 @@ describe("Superstore", () => {
     expect(round(sales)).toBe(2184130.21);
   });
 
+  it("scatter dots aggregate by Color and Detail, sized by a measure (view 8)", () => {
+    const rows = db.run<ScatterRow>(
+      compile.compileScatter({
+        x: f("Sales"), y: f("Profit"), xAgg: "sum", yAgg: "sum", color: f("Segment"), keep: null,
+        aggregate: true, detail: [{ field: f("Sub-Category"), grain: "month" }],
+        size: { field: f("Quantity"), agg: "sum" }, filters: [], fields,
+      })
+    );
+    // From the CSV: 11 sub-categories x 3 segments all occur
+    expect(rows).toHaveLength(33);
+    expect(rows[0].total).toBe(33);
+    const phones = rows.find((r) => r.d0 === "Phones" && r.series === "Consumer")!;
+    expect(round(phones.x)).toBe(2068395.16);
+    expect(round(phones.y)).toBe(263312.52);
+    expect(phones.size).toBe(177);
+  });
+
+  it("an aggregated scatter with no dimension is one dot; a measure filter tests the dot", () => {
+    const one = { ...rowLevel, aggregate: true, x: f("Sales"), y: f("Profit"), fields };
+    const rows = db.run<ScatterRow>(compile.compileScatter({ ...one, filters: [] }));
+    expect(rows).toHaveLength(1);
+    expect(round(rows[0].x)).toBe(10485494.85);
+    const tooHigh = [{ kind: "measure" as const, field: "Sales", agg: "sum" as const, min: 1e12, max: null }];
+    expect(db.run<ScatterRow>(compile.compileScatter({ ...one, filters: tooHigh }))).toHaveLength(0);
+  });
+
   it("a measure filter on a scatter tests each row; on a card, the one total", () => {
     const filters = [{ kind: "measure" as const, field: "Profit", agg: "sum" as const, min: 0, max: null }];
     const points = db.run<{ y: number }>(
-      compile.compileScatter({ x: f("Sales"), y: f("Profit"), keep: null, filters, fields })
+      compile.compileScatter({ ...rowLevel, x: f("Sales"), y: f("Profit"), filters, fields })
     );
     expect(points.length).toBeGreaterThan(0);
     expect(points.every((p) => p.y >= 0)).toBe(true);
@@ -230,7 +264,7 @@ describe("Superstore", () => {
 
   it("scatter: plain numbers (never BigInt), capped, with the full count", () => {
     const rows = db.run<{ x: number; y: number; total: number }>(
-      compile.compileScatter({ x: f("Quantity"), y: f("Sales"), keep: null, filters: [], fields })
+      compile.compileScatter({ ...rowLevel, x: f("Quantity"), y: f("Sales"), filters: [], fields })
     );
     expect(rows).toHaveLength(1000);
     expect(rows[0].total).toBe(1000);

@@ -62,7 +62,8 @@ export default function Toolbar({
   const { undo, redo, swapShelves, clearSheet, toggleShowMe, addSheet, duplicateSheet } =
     useWorkspace.getState();
   const onShelves = spec.columns.length + spec.rows.length + spec.filters.length;
-  const hasPills = onShelves > 0 || spec.color !== null || spec.label !== null;
+  const onMarks = [spec.color, spec.label, spec.size].filter((p) => p !== null).length;
+  const hasPills = onShelves > 0 || onMarks > 0 || spec.detail.length > 0;
 
   return (
     <header className="flex h-11 shrink-0 items-center gap-0.5 overflow-hidden border-b bg-background px-2">

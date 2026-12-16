@@ -13,8 +13,22 @@ import {
 // What to draw, resolved from the view spec. Not the same thing as the ViewSpec.
 export type ChartPlan =
   | SeriesPlan
-  | { type: "scatter"; x: Field; y: Field; color?: Field }
+  | ScatterPlan
   | { type: "card"; measure: Field; agg: AggFn; color?: undefined }; // one big number (a KPI)
+
+// Two measures against each other. Aggregated (Tableau's default), one dot per combination of
+// the Color and Detail values; with Aggregate Measures off, one dot per row.
+export type ScatterPlan = {
+  type: "scatter";
+  x: Field;
+  y: Field;
+  xAgg: AggFn;
+  yAgg: AggFn;
+  color?: Field;
+  aggregate: boolean;
+  detail: { field: Field; grain: DateGrain }[];
+  size?: { field: Field; agg: AggFn }; // a measure on Size
+};
 
 // A dimension split by a measure (and maybe by Color): every chart except scatter and card
 export type SeriesPlan = {
@@ -117,6 +131,27 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
       plan.mark = spec.mark;
     } else {
       notes.push(`${MARK_NAME[spec.mark]} doesn't fit this view, so the automatic chart is shown.`);
+    }
+  }
+
+  // Size and Detail change scatter dots only, for now
+  const sizeField = spec.size ? byName.get(spec.size.field) : undefined;
+  const detail = spec.detail.flatMap((pill) => {
+    const field = byName.get(pill.field);
+    if (field?.role !== "dimension") return [];
+    return [{ field, grain: grainOf(pill) }];
+  });
+  if (plan.type === "scatter") {
+    plan.aggregate = spec.aggregate;
+    plan.detail = detail;
+    if (spec.size && sizeField?.role === "measure") {
+      plan.size = { field: sizeField, agg: aggOf(spec.size) };
+    }
+  } else {
+    if (sizeField) notes.push(`Size works on scatter plots only for now, so ${sizeField.name} isn't shown.`);
+    if (detail.length > 0) {
+      const names = detail.map((d) => d.field.name).join(", ");
+      notes.push(`Detail splits scatter plots only for now, so ${names} isn't used.`);
     }
   }
 
@@ -227,7 +262,16 @@ function choose(
 
   // Measure on both: scatter
   if (colMeasure && rowMeasure) {
-    return { type: "scatter", x: colMeasure.field, y: rowMeasure.field, color };
+    return {
+      type: "scatter",
+      x: colMeasure.field,
+      y: rowMeasure.field,
+      xAgg: aggOf(colMeasure.pill),
+      yAgg: aggOf(rowMeasure.pill),
+      color,
+      aggregate: true,
+      detail: [],
+    };
   }
 
   // One measure and no dimension anywhere on the shelves: a card. Tableau needs a Text mark and

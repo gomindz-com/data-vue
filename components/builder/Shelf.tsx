@@ -37,7 +37,9 @@ export function ShelfRow({
   const dataset = useWorkspace((s) => s.dataset);
   const pills = pillsOn(spec, id);
   const fields = dataset?.fields ?? [];
-  const rowLevel = dataset ? pickChart(spec, dataset.fields).plan?.type === "scatter" : false;
+  // A scatter with Aggregate Measures off plots each row's own value, so measures show no SUM()
+  const plan = dataset ? pickChart(spec, dataset.fields).plan : null;
+  const rowLevel = plan?.type === "scatter" && !plan.aggregate;
 
   return (
     <div className="flex min-h-9 items-stretch border-b">

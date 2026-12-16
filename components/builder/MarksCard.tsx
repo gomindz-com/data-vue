@@ -1,104 +1,109 @@
 "use client";
 
 // The Marks card: the mark type, the encoding buttons, and the pills on them.
-// Color and Label work today; Size, Detail and Tooltip are on the roadmap.
 
-import { useDroppable } from "@dnd-kit/core";
-import {
-  IconCircles,
-  IconLetterT,
-  IconMessage,
-  IconTag,
-  type Icon,
-} from "@tabler/icons-react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { IconCircles, IconLetterT, IconMessage, IconTag } from "@tabler/icons-react";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
+import { pickChart } from "@/lib/charts/pickChart";
 import { cn } from "@/lib/utils";
 import { Card, useDropZone } from "./Shelf";
-import Pill from "./Pill";
 import MarkTypeMenu from "./MarkTypeMenu";
-import ColorPopover, { ColorDotsIcon } from "./ColorPopover";
-
-// Encodings on the roadmap: shown like Tableau, disabled with a tooltip
-function SoonEncoding({ icon: Icon, label }: { icon: Icon; label: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} aria-label={`${label}: coming soon`} />}>
-        <span className="flex h-12 cursor-not-allowed flex-col items-center justify-center gap-1 border text-[11px] text-muted-foreground/60">
-          <Icon className="size-4" />
-          {label}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{label}: coming soon</TooltipContent>
-    </Tooltip>
-  );
-}
-
-// Label: its own drop target inside the card. A measure here with Columns and Rows empty is a card.
-function LabelEncoding({ active }: { active: boolean }) {
-  const { setNodeRef, isOver } = useDroppable({ id: "label" });
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<div ref={setNodeRef} data-shelf="Label" tabIndex={0} aria-label="Label" />}
-      >
-        <span
-          className={cn(
-            "flex h-12 flex-col items-center justify-center gap-1 border bg-background text-[11px]",
-            (active || isOver) && "border-brand bg-brand/10",
-            isOver && "outline-2 outline-brand"
-          )}
-        >
-          <IconLetterT className="size-4" />
-          Label
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>Drop a measure here to show it as a number</TooltipContent>
-    </Tooltip>
-  );
-}
+import ColorPopover from "./ColorPopover";
+import { DropEncoding, EncodedPill, SoonEncoding } from "./MarkEncodings";
 
 export default function MarksCard() {
   const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
-  // The whole card accepts drops onto Color, except the Label button
+  const setAggregate = useWorkspace((s) => s.setAggregate);
+  // The whole card accepts drops onto Color, except the Size, Label and Detail buttons
   const { setNodeRef, isOver, zoneClass } = useDropZone("color");
-
-  const colorField = spec.color && dataset?.fields.find((f) => f.name === spec.color!.field);
-  const labelField = spec.label && dataset?.fields.find((f) => f.name === spec.label!.field);
+  const fields = dataset?.fields ?? [];
+  const isScatter = dataset ? pickChart(spec, fields).plan?.type === "scatter" : false;
+  const empty = !spec.color && !spec.label && !spec.size && spec.detail.length === 0;
 
   return (
     <Card title="Marks">
       <div ref={setNodeRef} data-shelf="Color" className={cn("space-y-2 px-2 pb-2", zoneClass)}>
         <MarkTypeMenu />
+        {isScatter && (
+          <label className="flex items-center gap-1.5 px-0.5 text-[11px]">
+            <input
+              type="checkbox"
+              checked={spec.aggregate}
+              onChange={(e) => setAggregate(e.target.checked)}
+            />
+            Aggregate measures
+          </label>
+        )}
 
         <div className="grid grid-cols-3 gap-1">
           <ColorPopover active={isOver || !!spec.color} />
-          <SoonEncoding icon={IconCircles} label="Size" />
-          <LabelEncoding active={!!spec.label} />
-          <SoonEncoding icon={IconTag} label="Detail" />
+          <DropEncoding
+            id="size"
+            icon={IconCircles}
+            label="Size"
+            hint="Drop a measure here to size scatter dots"
+            active={!!spec.size}
+          />
+          <DropEncoding
+            id="label"
+            icon={IconLetterT}
+            label="Label"
+            hint="Drop a measure here to show it as a number"
+            active={!!spec.label}
+          />
+          <DropEncoding
+            id="detail"
+            icon={IconTag}
+            label="Detail"
+            hint="Drop dimensions here to split scatter dots"
+            active={spec.detail.length > 0}
+          />
           <SoonEncoding icon={IconMessage} label="Tooltip" />
         </div>
 
         {spec.color && (
-          <div className="flex items-center gap-1.5">
-            <span role="img" aria-label="Color">
-              <ColorDotsIcon />
-            </span>
-            <Pill shelf="color" pill={spec.color} field={colorField || undefined} block />
-          </div>
+          <EncodedPill
+            shelf="color"
+            index={0}
+            pill={spec.color}
+            fields={fields}
+            icon={null}
+            name="Color"
+          />
+        )}
+        {spec.size && (
+          <EncodedPill
+            shelf="size"
+            index={0}
+            pill={spec.size}
+            fields={fields}
+            icon={IconCircles}
+            name="Size"
+          />
         )}
         {spec.label && (
-          <div className="flex items-center gap-1.5">
-            <IconLetterT role="img" aria-label="Label" className="size-4 shrink-0 text-muted-foreground" />
-            <Pill shelf="label" pill={spec.label} field={labelField || undefined} block />
-          </div>
+          <EncodedPill
+            shelf="label"
+            index={0}
+            pill={spec.label}
+            fields={fields}
+            icon={IconLetterT}
+            name="Label"
+          />
         )}
-        {!spec.color && !spec.label && (
+        {spec.detail.map((pill, i) => (
+          <EncodedPill
+            key={`${pill.field}-${i}`}
+            shelf="detail"
+            index={i}
+            pill={pill}
+            fields={fields}
+            icon={IconTag}
+            name="Detail"
+          />
+        ))}
+        {empty && (
           <p className="px-0.5 text-[11px] leading-snug text-muted-foreground">
             Drop a field here to color the marks, or a measure on Label for a card.
           </p>

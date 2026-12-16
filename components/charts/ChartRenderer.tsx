@@ -25,9 +25,7 @@ import { MAX_POINTS } from "@/lib/query/compile";
 import type { Sheet } from "@/lib/spec";
 import ChartBody from "./ChartBody";
 import { Panel, subtitleFor, type Variant } from "./ChartPanel";
-import Legend from "./Legend";
-import GradientLegend from "./GradientLegend";
-import { shadeScale, shadeValues, type ShadeScale } from "@/lib/charts/shade";
+import { chartLegend } from "./chartLegend";
 import { useChartStatus } from "./useChartStatus";
 
 const RULES = [
@@ -59,7 +57,7 @@ export default function ChartRenderer({
       plan,
       filters: spec.filters,
       fields: dataset?.fields ?? [],
-    })
+    }),
   );
   const view = plan ? query.data : undefined;
   useChartStatus(view, isTile);
@@ -126,35 +124,27 @@ export default function ChartRenderer({
   if (plan.type !== "scatter" && plan.type !== "card" && plan.pane && view.panes) {
     const { panes, count } = view.panes;
     if (count > panes.length) {
-      notes.push(`Showing the first ${panes.length} of ${count} ${plan.pane.field.name} values. Filter ${plan.pane.field.name} to choose which.`);
+      notes.push(
+        `Showing the first ${panes.length} of ${count} ${plan.pane.field.name} values. Filter ${plan.pane.field.name} to choose which.`,
+      );
     }
   }
   if (view.points && view.pointTotal > view.points.length) {
-    notes.push(`Showing the first ${MAX_POINTS.toLocaleString()} of ${view.pointTotal.toLocaleString()} points. Filter the data to see the rest.`);
+    notes.push(
+      `Showing the first ${MAX_POINTS.toLocaleString()} of ${view.pointTotal.toLocaleString()} points. Filter the data to see the rest.`,
+    );
   }
   if (plan.type === "scatter" && plan.color && scale.names.length > 3) {
     notes.push(
-      `${plan.color.name} has ${scale.names.length} values. More than 3 colors are hard to tell apart in a scatter plot; try filtering it.`
+      `${plan.color.name} has ${scale.names.length} values. More than 3 colors are hard to tell apart in a scatter plot; try filtering it.`,
     );
   }
 
-  // A heatmap names its Color values on the grid itself and draws its own value ramp
-  const isHeatmap = view.plan.type !== "scatter" && view.plan.type !== "card" && view.plan.mark === "heatmap";
-  let legend: React.ReactNode = null;
-  if (view.plan.color && scale.names.length > 1 && !isHeatmap) {
-    legend = <Legend title={view.plan.color.name} names={scale.names} colorOf={scale.colorOf} />;
-  }
-  // A measure on Color: one gradient over every shaded bar, in every pane
-  let shade: ShadeScale | null = null;
-  if (view.plan.type !== "scatter" && view.plan.type !== "card" && view.plan.shade) {
-    shade = shadeScale(shadeValues(view));
-    const { field, agg } = view.plan.shade;
-    if (shade) legend = <GradientLegend title={`${agg.toUpperCase()}(${field.name})`} scale={shade} />;
-  }
+  const { legend, shade, size } = chartLegend(view, scale);
 
   const body = (
     <div className={cn("h-full transition-opacity", query.isPlaceholderData && "opacity-50")}>
-      <ChartBody view={view} scale={scale} shade={shade} spec={spec} isTile={isTile} />
+      <ChartBody view={view} scale={scale} shade={shade} size={size} spec={spec} isTile={isTile} />
     </div>
   );
 

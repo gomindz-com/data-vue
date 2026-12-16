@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/empty";
 import type { ColorScale } from "@/lib/charts/palette";
 import type { ShadeScale } from "@/lib/charts/shade";
+import type { SizeScale } from "@/lib/charts/sizes";
 import type { ChartView } from "@/lib/query/types";
 import type { ViewSpec } from "@/lib/spec";
 import CardChart from "./CardChart";
@@ -24,12 +25,14 @@ export default function ChartBody({
   view,
   scale,
   shade,
+  size,
   spec,
   isTile,
 }: {
   view: ChartView;
   scale: ColorScale;
   shade: ShadeScale | null; // a measure on Color
+  size: SizeScale | null; // a measure on Size
   spec: ViewSpec;
   isTile: boolean;
 }) {
@@ -74,12 +77,12 @@ export default function ChartBody({
       <ChartFrame opacity={spec.opacity} fill={isTile}>
         {(width, height) => (
           <ScatterChart
+            plan={plan}
             points={points}
             width={width}
             height={height}
-            xLabel={plan.x.name}
-            yLabel={plan.y.name}
             colorOf={scale.colorOf}
+            size={size}
           />
         )}
       </ChartFrame>

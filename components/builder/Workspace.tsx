@@ -31,11 +31,12 @@ import { useAddFilter } from "./useAddFilter";
 import { pillClass } from "./Pill";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 
-// The Label button sits inside the Marks card, which takes Color drops as a whole.
-// With the pointer on Label, Label wins; everywhere else the usual overlap rule applies.
-const labelFirst: CollisionDetection = (args) => {
-  const onLabel = pointerWithin(args).find((hit) => hit.id === "label");
-  if (onLabel) return [onLabel];
+// The Size, Label and Detail buttons sit inside the Marks card, which takes Color drops as a
+// whole. With the pointer on a button, the button wins; elsewhere the usual overlap rule applies.
+const MARK_BUTTONS = new Set(["size", "label", "detail"]);
+const buttonsFirst: CollisionDetection = (args) => {
+  const onButton = pointerWithin(args).find((hit) => MARK_BUTTONS.has(String(hit.id)));
+  if (onButton) return [onButton];
   return rectIntersection(args);
 };
 
@@ -76,6 +77,14 @@ export default function Workspace() {
       toast.error(`Label takes a measure for now. ${field.name} is a dimension.`);
       return;
     }
+    if (shelf === "size" && field.role !== "measure") {
+      toast.error(`Size takes a measure for now. ${field.name} is a dimension.`);
+      return;
+    }
+    if (shelf === "detail" && field.role !== "dimension") {
+      toast.error(`Detail takes dimensions for now. ${field.name} is a measure.`);
+      return;
+    }
     addPill(shelf, field);
   }
 
@@ -83,7 +92,7 @@ export default function Workspace() {
     <DndContext
       id="workspace"
       sensors={sensors}
-      collisionDetection={labelFirst}
+      collisionDetection={buttonsFirst}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}

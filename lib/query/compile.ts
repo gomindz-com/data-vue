@@ -123,20 +123,60 @@ export function compileTotal(input: Source & { measure: Field; agg: AggFn }): Qu
 }
 
 // One point per row (up to MAX_POINTS), in file order, with how many rows had both values
-export function compileScatter(
-  input: Source & { x: Field; y: Field; color?: Field; keep: string[] | null }
-): Query {
-  const x = measureExpr(input.x);
-  const y = measureExpr(input.y);
+export type ScatterInput = Source & {
+  x: Field;
+  y: Field;
+  xAgg: AggFn;
+  yAgg: AggFn;
+  color?: Field;
+  keep: string[] | null;
+  aggregate: boolean;
+  detail: { field: Field; grain: DateGrain }[];
+  size?: { field: Field; agg: AggFn };
+};
+
+// Scatter dots, capped at MAX_POINTS, each with the full count. Aggregated: one dot per
+// combination of Color and Detail values (d0, d1, ... in Detail order). Otherwise one per row.
+export function compileScatter(input: ScatterInput): Query {
   const series = seriesExpr(input.color, input.keep);
   const filters = filterWhere(input.filters, input.fields);
-  // One point per row, so a measure filter tests each row's own value
-  const measures = measureConditions(input.filters, input.fields, true);
 
-  const sql = `SELECT ${x} AS x, ${y} AS y, ${series.sql} AS series,
-      CAST(count(*) OVER () AS DOUBLE) AS total
-    FROM ${TABLE}
-    ${where([`${x} IS NOT NULL`, `${y} IS NOT NULL`, filters.sql, measures.sql])}
+  if (!input.aggregate) {
+    const x = measureExpr(input.x);
+    const y = measureExpr(input.y);
+    let size = "NULL";
+    if (input.size) size = measureExpr(input.size.field);
+    // One point per row, so a measure filter tests each row's own value
+    const measures = measureConditions(input.filters, input.fields, true);
+    const sql = `SELECT ${x} AS x, ${y} AS y, ${series.sql} AS series, ${size} AS size,
+        CAST(count(*) OVER () AS DOUBLE) AS total
+      FROM ${TABLE}
+      ${where([`${x} IS NOT NULL`, `${y} IS NOT NULL`, filters.sql, measures.sql])}
+      LIMIT ${MAX_POINTS}`;
+    return { sql, params: [...series.params, ...filters.params, ...measures.params] };
+  }
+
+  let size = "NULL";
+  if (input.size) size = aggExpr(input.size.agg, input.size.field);
+  const details = input.detail.map((d, i) => `${groupExpr(d.field, d.grain)} AS d${i}`);
+  const columns = [
+    `${aggExpr(input.xAgg, input.x)} AS x`,
+    `${aggExpr(input.yAgg, input.y)} AS y`,
+    `${series.sql} AS series`,
+    `${size} AS size`,
+    ...details,
+  ];
+  // Each dot is an aggregate, so a measure filter tests the dot (HAVING), as for bars
+  const measures = measureConditions(input.filters, input.fields, false);
+  const sql = `SELECT *, CAST(count(*) OVER () AS DOUBLE) AS total FROM (
+      SELECT ${columns.join(", ")}
+      FROM ${TABLE}
+      ${where([filters.sql])}
+      GROUP BY ALL
+      ${having(measures)}
+    )
+    WHERE x IS NOT NULL AND y IS NOT NULL
+    ORDER BY ALL
     LIMIT ${MAX_POINTS}`;
   return { sql, params: [...series.params, ...filters.params, ...measures.params] };
 }

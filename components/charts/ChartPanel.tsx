@@ -117,9 +117,20 @@ export function Panel({
 // e.g. "Sales by Region · sum · colored by Segment · filtered to Region: 3 of 7"
 export function subtitleFor(plan: ChartPlan, filters: Filter[], totals: Record<string, number>) {
   const filterText = describeFilters(filters, totals);
+  let how = "";
+  let split = "";
+  if (plan.type === "scatter") {
+    how = plan.aggregate ? "aggregated" : "one point per row";
+    if (plan.aggregate && plan.detail.length > 0) {
+      split = `one point per ${plan.detail.map((d) => d.field.name).join(" and ")}`;
+    }
+  } else {
+    how = AGG_WORD[plan.agg].toLowerCase();
+  }
   const parts = [
     titleFor(plan),
-    plan.type === "scatter" ? "one point per row" : AGG_WORD[plan.agg].toLowerCase(),
+    how,
+    split,
     plan.color ? `colored by ${plan.color.name}` : "",
     filterText ? `filtered to ${filterText}` : "",
   ];

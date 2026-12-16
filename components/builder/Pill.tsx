@@ -19,7 +19,7 @@ import PillMenu, { AGGS, DATE_PARTS, DATE_VALUES, type Menu } from "./PillMenu";
 export function pillClass(role: Field["role"] | undefined, block = false) {
   return cn(
     "inline-flex h-6 items-center rounded-full text-[13px] font-medium shadow-xs",
-    block && "flex w-full",
+    block && "flex w-full min-w-0",
     role === "measure"
       ? "bg-measure text-measure-foreground"
       : "bg-dimension text-dimension-foreground"

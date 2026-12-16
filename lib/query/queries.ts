@@ -12,7 +12,7 @@ import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
 import * as compile from "./compile";
 import { shapePanes, shapeSeries, sortLabels } from "./shape";
-import type { CellRow, ChartView, Distinct, PaneCellRow } from "./types";
+import type { CellRow, ChartView, Distinct, PaneCellRow, ScatterRow, XY } from "./types";
 
 // field undefined (e.g. a filter whose field was renamed away): nothing runs.
 // grain: a date filtered by a level lists its buckets.
@@ -112,9 +112,14 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   }
 
   if (plan.type === "scatter") {
-    const query = compile.compileScatter({ ...source, x: plan.x, y: plan.y, color: plan.color, keep });
-    const rows = await runQuery<{ x: number; y: number; series: string | null; total: number }>(query);
-    view.points = rows.map((r) => ({ x: r.x, y: r.y, group: r.series ?? undefined }));
+    const query = compile.compileScatter({ ...source, ...plan, keep });
+    const rows = await runQuery<ScatterRow>(query);
+    view.points = rows.map((r) => {
+      const point: XY = { x: r.x, y: r.y, group: r.series ?? undefined };
+      if (plan.aggregate && plan.detail.length > 0) point.detail = plan.detail.map((_, i) => r[`d${i}`]);
+      if (r.size !== null) point.size = r.size;
+      return point;
+    });
     view.pointTotal = rows[0]?.total ?? 0;
     return view;
   }

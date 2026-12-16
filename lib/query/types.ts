@@ -10,8 +10,19 @@ export type Grouped = {
   markLabels?: Record<string, number>;
 };
 export type PaneData = { name: string; data: Grouped };
-// One scatter point; group is its Color value
-export type XY = { x: number; y: number; group?: string };
+// One scatter point: group is its Color value, detail its Detail values (in shelf order),
+// size its Size measure
+export type XY = { x: number; y: number; group?: string; detail?: string[]; size?: number };
+
+// What a scatter query returns; d0, d1, ... are the Detail values
+export type ScatterRow = {
+  x: number;
+  y: number;
+  series: string | null;
+  size: number | null;
+  total: number;
+  [detail: `d${number}`]: string;
+};
 
 // A SQL string with its `?` parameters, in order
 export type Query = { sql: string; params: unknown[] };
