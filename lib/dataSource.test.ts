@@ -7,6 +7,7 @@ import {
   columnOf,
   type DataSource,
   type SourceTable,
+  viewChanges,
   viewFields,
 } from "./dataSource";
 import type { Field } from "./types";
@@ -125,5 +126,28 @@ describe("a star of lookups", () => {
   it("leaves unrelated tables out of the view", () => {
     const source: DataSource = { ...star, relationships: [star.relationships[0]] };
     expect(viewFields(source).map((f) => f.name)).not.toContain("Cadre_Group");
+  });
+});
+
+describe("what a change does to field names", () => {
+  it("follows a rename that frees a clash name: Region becomes Zone, Region (Facilities) becomes Region", () => {
+    const renamedStaff: SourceTable = {
+      ...staff,
+      fields: staff.fields.map((f) => (f.name === "Region" ? { ...f, name: "Zone" } : f)),
+    };
+    const after: DataSource = { ...star, tables: [renamedStaff, facilities, cadres] };
+    const { renamed, gone } = viewChanges(star, after);
+    expect(Object.fromEntries(renamed)).toEqual({
+      Region: "Zone",
+      "Region (Facilities)": "Region",
+    });
+    expect(gone.size).toBe(0);
+  });
+
+  it("an unrelated table's fields are gone", () => {
+    const after: DataSource = { ...star, relationships: [star.relationships[0]] };
+    const { renamed, gone } = viewChanges(star, after);
+    expect([...gone]).toEqual(["Cadre_Group"]);
+    expect(renamed.size).toBe(0);
   });
 });

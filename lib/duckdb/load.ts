@@ -7,6 +7,7 @@ import {
   buildViewSql,
   columnOf,
   type DataSource,
+  type Relationship,
   type SourceTable,
   viewFields,
 } from "../dataSource";
@@ -224,6 +225,116 @@ export function changeField(
     try {
       await changeColumnType(conn, tableId, { ...field, name: column }, patch.type);
       return await replaceSource(conn, next);
+    } finally {
+      await conn.close();
+    }
+  });
+}
+
+// What saving a relationship would do. problem: why it can't be saved; unmatched: main rows
+// that find no lookup row (they stay, with empty lookup fields)
+export type RelationshipCheck = { problem: string | null; unmatched: number };
+
+export function checkRelationship(relationship: Relationship): Promise<RelationshipCheck> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const conn = await (await getDb()).connect();
+    try {
+      return await check(conn, source, relationship);
+    } finally {
+      await conn.close();
+    }
+  });
+}
+
+// Keys must have the same type, and the lookup at most one row per key: a second row would
+// repeat main rows and inflate every total
+async function check(
+  conn: AsyncDuckDBConnection,
+  current: DataSource,
+  relationship: Relationship,
+): Promise<RelationshipCheck> {
+  const main = current.tables[0];
+  const lookup = current.tables.find((t) => t.id === relationship.tableId);
+  if (!lookup) throw new Error("That table isn't in the data source any more.");
+  if (relationship.keys.length === 0)
+    return { problem: "Pick a field on each side.", unmatched: 0 };
+
+  for (const key of relationship.keys) {
+    const mainField = main.fields.find((f) => f.name === key.main);
+    const lookupField = lookup.fields.find((f) => f.name === key.lookup);
+    if (!mainField || !lookupField) return { problem: "Pick a field on each side.", unmatched: 0 };
+    if (mainField.type !== lookupField.type) {
+      const problem = `${key.main} is ${mainField.type} in ${main.name} but ${lookupField.type} in ${lookup.name}. Change one type so they match.`;
+      return { problem, unmatched: 0 };
+    }
+  }
+
+  const lookupTable = quoteIdent(lookup.id);
+  const lookupKeys = relationship.keys.map((k) => `${lookupTable}.${quoteIdent(k.lookup)}`);
+  const keyText = lookupKeys.map((k) => `CAST(${k} AS VARCHAR)`).join(" || ' / ' || ");
+  const duplicates = await conn.query(
+    `SELECT ${keyText} AS key, count(*) AS n FROM ${lookupTable}
+     WHERE ${lookupKeys.map((k) => `${k} IS NOT NULL`).join(" AND ")}
+     GROUP BY ALL HAVING count(*) > 1 ORDER BY n DESC, key LIMIT 3`,
+  );
+  const repeats = duplicates.toArray().map((row) => `${row.key} (${Number(row.n)} rows)`);
+  if (repeats.length > 0) {
+    const problem = `${lookup.name} has more than one row for ${repeats.join(", ")}. Each ${main.name} row must match at most one ${lookup.name} row.`;
+    return { problem, unmatched: 0 };
+  }
+
+  const mainTable = quoteIdent(main.id);
+  const on = relationship.keys
+    .map((k) => `${mainTable}.${quoteIdent(k.main)} = ${lookupTable}.${quoteIdent(k.lookup)}`)
+    .join(" AND ");
+  const missing = await conn.query(
+    `SELECT count(*) AS n FROM ${mainTable}
+     WHERE NOT EXISTS (SELECT 1 FROM ${lookupTable} WHERE ${on})`,
+  );
+  return { problem: null, unmatched: Number(missing.toArray()[0].n) };
+}
+
+// Relates a table to the main table, or changes how it's related. The first time, its number
+// fields become dimensions: repeated on every matching main row, a SUM of them would be wrong.
+export function relateTable(relationship: Relationship): Promise<Opened> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const current = source;
+    const conn = await (await getDb()).connect();
+    try {
+      const result = await check(conn, current, relationship);
+      if (result.problem) throw new Error(result.problem);
+
+      const wasRelated = current.relationships.some((r) => r.tableId === relationship.tableId);
+      const tables = current.tables.map((table) => {
+        if (wasRelated || table.id !== relationship.tableId) return table;
+        const fields = table.fields.map((f) => {
+          if (f.type === "number") return { ...f, role: "dimension" as const };
+          return f;
+        });
+        return { ...table, fields };
+      });
+      // Editing keeps the relationship's place, so the other lookups' field names don't move
+      let relationships = current.relationships.map((r) =>
+        r.tableId === relationship.tableId ? relationship : r,
+      );
+      if (!wasRelated) relationships = [...relationships, relationship];
+      return await replaceSource(conn, { ...current, tables, relationships });
+    } finally {
+      await conn.close();
+    }
+  });
+}
+
+export function unrelateTable(tableId: string): Promise<Opened> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const current = source;
+    const conn = await (await getDb()).connect();
+    try {
+      const relationships = current.relationships.filter((r) => r.tableId !== tableId);
+      return await replaceSource(conn, { ...current, relationships });
     } finally {
       await conn.close();
     }

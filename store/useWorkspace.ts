@@ -1,8 +1,15 @@
 import { create } from "zustand";
 import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
-import type { DataSource } from "@/lib/dataSource";
-import { changeField, type Opened, removeTable, renameColumn } from "@/lib/duckdb/load";
+import { type DataSource, type Relationship, viewChanges } from "@/lib/dataSource";
+import {
+  changeField,
+  type Opened,
+  relateTable,
+  removeTable,
+  renameColumn,
+  unrelateTable,
+} from "@/lib/duckdb/load";
 import {
   emptySpec,
   grainOf,
@@ -69,6 +76,9 @@ type State = {
   addTable: (opened: Opened) => void;
   // Its fields leave every sheet. Throws for the main table while other tables remain.
   removeTable: (id: string) => Promise<void>;
+  // Relating adds the table's fields; changing or removing a relationship can rename or drop them
+  relateTable: (relationship: Relationship) => Promise<void>;
+  unrelateTable: (tableId: string) => Promise<void>;
   setFieldFormat: (name: string, format: FieldFormat | null) => void;
   updateField: (name: string, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;
   // Renames the column and every use of it on every sheet; throws on an empty or taken name
@@ -262,31 +272,83 @@ function mapPills(spec: ViewSpec, fn: (p: Pill) => Pill): ViewSpec {
   };
 }
 
-// Takes fields that no longer exist off every shelf, and drops their filters and Top N rankings
-function withoutFields(spec: ViewSpec, gone: Set<string>): ViewSpec {
-  const keep = (pill: Pill | null) => (pill && !gone.has(pill.field) ? pill : null);
+// Follows renamed fields onto every shelf, filter and Top N ranking, and takes gone ones off.
+// One pass with nameOf, so a swap (Region → Zone, "Region (Facilities)" → Region) can't collide.
+function withFieldChanges(
+  spec: ViewSpec,
+  nameOf: (name: string) => string,
+  gone: Set<string>,
+): ViewSpec {
+  const fix = (pill: Pill): Pill => ({ ...pill, field: nameOf(pill.field) });
+  const fixAll = (pills: Pill[]) => pills.filter((p) => !gone.has(p.field)).map(fix);
+  const fixOne = (pill: Pill | null) => {
+    if (!pill || gone.has(pill.field)) return null;
+    return fix(pill);
+  };
+
   const filters: Filter[] = [];
   for (const filter of spec.filters) {
     if (gone.has(filter.field)) continue;
-    if (filter.kind === "values" && filter.top && gone.has(filter.top.by)) {
-      const withoutTop = { ...filter };
-      delete withoutTop.top;
-      filters.push(withoutTop);
-    } else {
-      filters.push(filter);
+    const next = { ...filter, field: nameOf(filter.field) };
+    if (next.kind === "values" && next.top) {
+      if (gone.has(next.top.by)) delete next.top;
+      else next.top = { ...next.top, by: nameOf(next.top.by) };
     }
+    filters.push(next);
   }
+
   return {
     ...spec,
-    columns: spec.columns.filter((p) => !gone.has(p.field)),
-    rows: spec.rows.filter((p) => !gone.has(p.field)),
-    color: keep(spec.color),
-    label: keep(spec.label),
-    size: keep(spec.size),
-    detail: spec.detail.filter((p) => !gone.has(p.field)),
-    tooltip: spec.tooltip.filter((p) => !gone.has(p.field)),
+    columns: fixAll(spec.columns),
+    rows: fixAll(spec.rows),
+    color: fixOne(spec.color),
+    label: fixOne(spec.label),
+    size: fixOne(spec.size),
+    detail: fixAll(spec.detail),
+    tooltip: fixAll(spec.tooltip),
     filters,
   };
+}
+
+// Names of the sheets that use any of these fields, to warn before they're taken away
+export function sheetsUsingFields(sheets: Sheet[], fields: Set<string>): string[] {
+  const names: string[] = [];
+  for (const sheet of sheets) {
+    const spec = sheet.spec;
+    const pills = [...spec.columns, ...spec.rows, ...spec.detail, ...spec.tooltip];
+    for (const pill of [spec.color, spec.label, spec.size]) if (pill) pills.push(pill);
+    const usesPill = pills.some((p) => fields.has(p.field));
+    const usesFilter = spec.filters.some((f) => {
+      if (fields.has(f.field)) return true;
+      return f.kind === "values" && f.top !== undefined && fields.has(f.top.by);
+    });
+    if (usesPill || usesFilter) names.push(sheet.name);
+  }
+  return names;
+}
+
+// A data source change may rename or drop view fields; sheets, formats and the open filter follow.
+// Undo snapshots would still name the old fields, so history resets when any field moved.
+function applySourceChange(state: State, opened: Opened): Partial<State> {
+  const base = { dataSource: opened.source, dataset: opened.dataset };
+  if (!state.dataSource) return base;
+  const { renamed, gone } = viewChanges(state.dataSource, opened.source);
+  if (renamed.size === 0 && gone.size === 0) return base;
+
+  const nameOf = (name: string) => renamed.get(name) ?? name;
+  const sheets = state.sheets.map((sheet) => ({
+    ...sheet,
+    spec: withFieldChanges(sheet.spec, nameOf, gone),
+  }));
+  const fieldFormats: Record<string, FieldFormat> = {};
+  for (const [name, format] of Object.entries(state.fieldFormats)) {
+    if (!gone.has(name)) fieldFormats[nameOf(name)] = format;
+  }
+  let openFilter = state.openFilter;
+  if (openFilter && gone.has(openFilter)) openFilter = null;
+  if (openFilter) openFilter = nameOf(openFilter);
+
+  return { ...base, sheets, fieldFormats, openFilter, past: [], future: [] };
 }
 
 function withoutPill(spec: ViewSpec, shelf: ShelfId, index: number): ViewSpec {
@@ -364,36 +426,19 @@ export const useWorkspace = create<State>((set, get) => ({
 
   addTable: (opened) => set({ dataSource: opened.source, dataset: opened.dataset }),
 
-  // Undo can't bring a dropped table back, so history resets when fields go with it
   removeTable: async (id) => {
     const opened = await removeTable(id);
-    set((state) => {
-      const remaining = new Set(opened.dataset.fields.map((f) => f.name));
-      const gone = new Set<string>();
-      for (const field of state.dataset?.fields ?? []) {
-        if (!remaining.has(field.name)) gone.add(field.name);
-      }
-      if (gone.size === 0) return { dataSource: opened.source, dataset: opened.dataset };
+    set((state) => applySourceChange(state, opened));
+  },
 
-      const sheets = state.sheets.map((sheet) => ({
-        ...sheet,
-        spec: withoutFields(sheet.spec, gone),
-      }));
-      const fieldFormats = { ...state.fieldFormats };
-      for (const name of gone) delete fieldFormats[name];
-      let openFilter = state.openFilter;
-      if (openFilter && gone.has(openFilter)) openFilter = null;
+  relateTable: async (relationship) => {
+    const opened = await relateTable(relationship);
+    set((state) => applySourceChange(state, opened));
+  },
 
-      return {
-        dataSource: opened.source,
-        dataset: opened.dataset,
-        sheets,
-        fieldFormats,
-        openFilter,
-        past: [],
-        future: [],
-      };
-    });
+  unrelateTable: async (tableId) => {
+    const opened = await unrelateTable(tableId);
+    set((state) => applySourceChange(state, opened));
   },
 
   // Changing a field's type or role isn't undoable (it rewrites the data); history resets
@@ -447,43 +492,9 @@ export const useWorkspace = create<State>((set, get) => ({
     );
     if (clash) throw new Error(`There is already a field called "${to}".`);
 
+    // Can rename other fields too: freeing "Region" turns "Region (Facilities)" back into it
     const opened = await renameColumn(name, to);
-
-    set((state) => {
-      const sheets = state.sheets.map((sheet) => {
-        const spec = mapPills(sheet.spec, (p) => (p.field === name ? { ...p, field: to } : p));
-        spec.filters = spec.filters.map((filter) => {
-          let renamed = filter;
-          if (filter.field === name) renamed = { ...renamed, field: to };
-          // A Top N filter ranks by a measure, which may be the renamed field
-          if (renamed.kind === "values" && renamed.top && renamed.top.by === name) {
-            renamed = { ...renamed, top: { ...renamed.top, by: to } };
-          }
-          return renamed;
-        });
-        return { ...sheet, spec };
-      });
-
-      let openFilter = state.openFilter;
-      if (openFilter === name) openFilter = to;
-
-      const fieldFormats = { ...state.fieldFormats };
-      const format = fieldFormats[name];
-      if (format) {
-        delete fieldFormats[name];
-        fieldFormats[to] = format;
-      }
-
-      return {
-        dataSource: opened.source,
-        dataset: opened.dataset,
-        sheets,
-        openFilter,
-        fieldFormats,
-        past: [],
-        future: [],
-      };
-    });
+    set((state) => applySourceChange(state, opened));
   },
 
   // Changes no data and no sheet, so it isn't an undo step

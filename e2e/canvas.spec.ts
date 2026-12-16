@@ -56,6 +56,10 @@ test("selecting a table shows its own rows", async () => {
 test("a file added from the left pane becomes a table", async () => {
   await page.getByLabel("Add a file to this data source").setInputFiles("public/samples/sales.csv");
   await expect(card("sales.csv")).toBeVisible();
+  // A new table opens its relationship straight away, as in Tableau
+  const panel = page.getByRole("region", { name: "Edit relationship" });
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Close" }).click();
 });
 
 test("removing a table takes it off the canvas and the grid goes back to the main table", async () => {

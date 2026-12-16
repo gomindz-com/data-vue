@@ -35,12 +35,13 @@ type Props = {
   workbook: { fileName: string; names: string[] } | null;
   style: React.CSSProperties;
   paneKey: string;
+  onAdded: (tableId: string) => void;
 };
 
 // The left pane: the connection, the open Excel file's sheets, and a way to add another file
-export default function ConnectionsPane({ source, workbook, style, paneKey }: Props) {
+export default function ConnectionsPane({ source, workbook, style, paneKey, onAdded }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
-  const { adding, addFile } = useAddTable();
+  const { adding, addFile } = useAddTable(onAdded);
   const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
   const onCanvas = new Set(source.tables.map((t) => t.name));
 
@@ -80,7 +81,12 @@ export default function ConnectionsPane({ source, workbook, style, paneKey }: Pr
       {workbook && (
         <div className="mt-4 border-t">
           <PaneHeading>Sheets</PaneHeading>
-          <ExcelSheetList fileName={workbook.fileName} names={workbook.names} onCanvas={onCanvas} />
+          <ExcelSheetList
+            fileName={workbook.fileName}
+            names={workbook.names}
+            onCanvas={onCanvas}
+            onAdded={onAdded}
+          />
         </div>
       )}
 

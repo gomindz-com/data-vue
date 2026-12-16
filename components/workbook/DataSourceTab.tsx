@@ -15,12 +15,15 @@ import DataGrid from "./data-source/DataGrid";
 import FieldsTable from "./data-source/FieldsTable";
 import GridToolbar from "./data-source/GridToolbar";
 import ModelCanvas from "./data-source/ModelCanvas";
+import RelationshipPanel from "./data-source/RelationshipPanel";
 import TablePreview from "./data-source/TablePreview";
 
 export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void }) {
   const dataset = useWorkspace((s) => s.dataset);
   const source = useWorkspace((s) => s.dataSource);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The table whose relationship is open in the lower half, as in Tableau
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [limit, setLimit] = useState("100");
   const [page, setPage] = useState(0);
   const [showMeta, setShowMeta] = useState(true);
@@ -41,6 +44,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
   // A removed table, or one from a data source that was replaced, falls back to the main table
   const selected = source.tables.find((t) => t.id === selectedId) ?? main;
   const tableName = main.name;
+  const editing = source.tables.find((t) => t.id === editingId && t.id !== main.id);
   // Not React state: read on each render, and every add or replace re-renders this tab
   const workbook = openWorkbookSheets();
 
@@ -49,6 +53,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
       <ConnectionsPane
         source={source}
         workbook={workbook}
+        onAdded={setEditingId}
         paneKey={connPane.key}
         style={{ width: connPane.size }}
       />
@@ -58,14 +63,28 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
         <ModelCanvas
           source={source}
           selectedId={selected.id}
-          onSelect={setSelectedId}
+          onSelect={(id) => {
+            setSelectedId(id);
+            setEditingId(null);
+          }}
+          onEditRelationship={setEditingId}
           paneKey={canvasPane.key}
           style={{ height: canvasPane.size }}
         />
 
         <ResizeHandle pane={canvasPane} label="Resize canvas" orientation="horizontal" />
 
-        {selected.id !== main.id && (
+        {editing && (
+          <RelationshipPanel
+            key={editing.id}
+            source={source}
+            tableId={editing.id}
+            version={dataset.version}
+            onClose={() => setEditingId(null)}
+          />
+        )}
+
+        {!editing && selected.id !== main.id && (
           <TablePreview
             key={selected.id}
             table={selected}
@@ -74,7 +93,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
           />
         )}
 
-        {selected.id === main.id && (
+        {!editing && selected.id === main.id && (
           <>
             <GridToolbar
               dataset={dataset}

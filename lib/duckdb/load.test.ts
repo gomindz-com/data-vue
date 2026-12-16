@@ -3,7 +3,16 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
 import { createTestDb } from "@/test/duckdb";
-import { addRows, changeField, openRows, removeTable, renameColumn } from "./load";
+import {
+  addRows,
+  changeField,
+  checkRelationship,
+  openRows,
+  relateTable,
+  removeTable,
+  renameColumn,
+  unrelateTable,
+} from "./load";
 
 const holder = vi.hoisted(() => ({ db: null as AsyncDuckDB | null }));
 vi.mock("./db", () => ({ getDb: async () => holder.db }));
@@ -104,5 +113,61 @@ describe("changing a field", () => {
     expect(pay?.role).toBe("dimension");
     const rows = await db.connection.query('SELECT sum("Monthly Pay") AS total FROM data');
     expect(Number(rows.toArray()[0].total)).toBe(400);
+  });
+});
+
+describe("relating", () => {
+  const facilitiesWithBeds = [
+    { Facility_ID: "F1", Region: "Banjul", Beds: 40 },
+    { Facility_ID: "F2", Region: "CRR", Beds: 10 },
+  ];
+  const onFacility = (tableId: string) => ({
+    tableId,
+    keys: [{ main: "Facility_ID", lookup: "Facility_ID" }],
+  });
+
+  it("adds the lookup's fields without its key, keeps the rows, and makes its numbers dimensions", async () => {
+    await openRows("moh.xlsx", "Staff", [
+      ...staff,
+      { Staff_ID: "S3", Facility_ID: "F9", Salary: 50 },
+    ]);
+    const added = await addRows("Facilities", facilitiesWithBeds);
+    const id = added.source.tables[1].id;
+
+    expect(await checkRelationship(onFacility(id))).toEqual({ problem: null, unmatched: 1 });
+    const related = await relateTable(onFacility(id));
+    expect(related.dataset.rowCount).toBe(3);
+    const names = related.dataset.fields.map((f) => f.name);
+    expect(names).toEqual(["Staff_ID", "Facility_ID", "Salary", "Region", "Beds"]);
+    expect(related.dataset.fields.find((f) => f.name === "Beds")).toMatchObject({
+      role: "dimension",
+      table: "Facilities",
+    });
+
+    const unrelated = await unrelateTable(id);
+    expect(unrelated.dataset.fields.map((f) => f.name)).toEqual([
+      "Staff_ID",
+      "Facility_ID",
+      "Salary",
+    ]);
+  });
+
+  it("refuses a lookup with repeated keys and names them, and the view stays as it was", async () => {
+    const opened = await openRows("moh.xlsx", "Staff", staff);
+    const added = await addRows("Facilities", [...facilitiesWithBeds, facilitiesWithBeds[0]]);
+    const id = added.source.tables[1].id;
+
+    const result = await checkRelationship(onFacility(id));
+    expect(result.problem).toMatch(/Facilities has more than one row for F1 \(2 rows\)/);
+    await expect(relateTable(onFacility(id))).rejects.toThrow(/more than one row/);
+    const count = await db.connection.query("SELECT count(*) AS n FROM data");
+    expect(Number(count.toArray()[0].n)).toBe(opened.dataset.rowCount);
+  });
+
+  it("refuses keys of different types", async () => {
+    await openRows("moh.xlsx", "Staff", staff);
+    const added = await addRows("Numbers", [{ Facility_ID: 1 }]);
+    const result = await checkRelationship(onFacility(added.source.tables[1].id));
+    expect(result.problem).toMatch(/Facility_ID is text in Staff but number in Numbers/);
   });
 });

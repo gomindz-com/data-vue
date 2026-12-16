@@ -88,3 +88,28 @@ export function columnOf(source: DataSource, fieldName: string): ViewColumn {
   if (!column) throw new Error(`No field called "${fieldName}" in this data source.`);
   return column;
 }
+
+// How field names moved between two versions of a source: a column is the same field while it
+// stays at its place in its table, whatever it's called. Fields that left the view are gone.
+export function viewChanges(
+  before: DataSource,
+  after: DataSource,
+): { renamed: Map<string, string>; gone: Set<string> } {
+  const identity = (source: DataSource, c: ViewColumn) => {
+    const table = source.tables.find((t) => t.id === c.tableId);
+    const place = table ? table.fields.findIndex((f) => f.name === c.column) : -1;
+    return `${c.tableId}#${place}`;
+  };
+
+  const nameAfter = new Map<string, string>();
+  for (const column of viewColumns(after)) nameAfter.set(identity(after, column), column.name);
+
+  const renamed = new Map<string, string>();
+  const gone = new Set<string>();
+  for (const column of viewColumns(before)) {
+    const next = nameAfter.get(identity(before, column));
+    if (next === undefined) gone.add(column.name);
+    else if (next !== column.name) renamed.set(column.name, next);
+  }
+  return { renamed, gone };
+}

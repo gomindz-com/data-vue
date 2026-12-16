@@ -11,14 +11,16 @@ type Props = {
   source: DataSource;
   selectedId: string;
   onSelect: (id: string) => void;
+  onEditRelationship: (tableId: string) => void;
   style: React.CSSProperties;
   paneKey: string;
 };
 
 // Tableau's canvas: the main table on the left, every other table joined to it by a line
 // (solid when related, dashed when not). Sheets and files dropped here become tables.
-export default function ModelCanvas({ source, selectedId, onSelect, style, paneKey }: Props) {
-  const { adding, addSheet, addFile } = useAddTable();
+export default function ModelCanvas(props: Props) {
+  const { source, selectedId, onSelect, onEditRelationship, style, paneKey } = props;
+  const { adding, addSheet, addFile } = useAddTable(onEditRelationship);
   const [dragOver, setDragOver] = useState(false);
   const [main, ...others] = source.tables;
   const relatedIds = new Set(source.relationships.map((r) => r.tableId));
@@ -89,18 +91,27 @@ export default function ModelCanvas({ source, selectedId, onSelect, style, paneK
                 const isRelated = relatedIds.has(table.id);
                 return (
                   <li key={table.id} className="flex items-center">
-                    <span
-                      className={cn(
-                        "w-6 border-t border-muted-foreground/50",
-                        !isRelated && "border-dashed",
-                      )}
-                    />
+                    <button
+                      type="button"
+                      aria-label={`Relationship: ${main.name} and ${table.name}`}
+                      title={isRelated ? "Edit relationship" : "Relate"}
+                      onClick={() => onEditRelationship(table.id)}
+                      className="group flex h-5 w-8 items-center"
+                    >
+                      <span
+                        className={cn(
+                          "w-full border-t-2 border-muted-foreground/50 group-hover:border-dimension",
+                          !isRelated && "border-dashed",
+                        )}
+                      />
+                    </button>
                     <TableCard
                       table={table}
                       isMain={false}
                       isRelated={isRelated}
                       selected={selectedId === table.id}
                       onSelect={() => onSelect(table.id)}
+                      onEditRelationship={() => onEditRelationship(table.id)}
                     />
                   </li>
                 );

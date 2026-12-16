@@ -9,13 +9,18 @@ import { loadExcelSheet } from "@/lib/loaders";
 import { useWorkspace } from "@/store/useWorkspace";
 import { SHEET_DRAG_TYPE, useAddTable } from "./useAddTable";
 
-type Props = { fileName: string; names: string[]; onCanvas: Set<string> };
+type Props = {
+  fileName: string;
+  names: string[];
+  onCanvas: Set<string>;
+  onAdded: (tableId: string) => void;
+};
 
 // Every sheet of the open Excel file. Drag one onto the canvas, or click it to add it as a table
 // or to start over from it (that clears the worksheets, so it says so first).
-export default function ExcelSheetList({ fileName, names, onCanvas }: Props) {
+export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: Props) {
   const openDataSource = useWorkspace((s) => s.openDataSource);
-  const { adding, addSheet } = useAddTable();
+  const { adding, addSheet } = useAddTable(onAdded);
   const [open, setOpen] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
 
