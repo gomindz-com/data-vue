@@ -7,14 +7,14 @@ export default function ValueGrid({
   format,
   scale,
   length,
-  horizontal,
+  horizontal = false,
   showValues,
 }: {
   ticks: number[];
   format: (v: number) => string;
   scale: (v: number) => number;
   length: number; // px the lines span: plot height for horizontal bars, width for vertical
-  horizontal: boolean;
+  horizontal?: boolean; // horizontal bars: the value axis runs along the bottom
   showValues: boolean;
 }) {
   return ticks.map((t) => {

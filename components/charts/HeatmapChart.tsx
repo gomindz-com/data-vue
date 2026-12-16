@@ -1,13 +1,13 @@
 "use client";
 
-// A heatmap (highlight table): the dimension along one side, the Color dimension along the
-// other, each cell shaded on one blue by the measure with its value printed when it fits.
+// Highlight table: dimension × Color dimension, each cell shaded by the measure, value printed if it fits.
 
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import type { Grouped } from "@/lib/query/types";
 import { formatCard, formatValue, textWidth, truncate } from "@/lib/charts/format";
-import { ChartTooltip, axisText, pointerIn } from "./parts";
+import { axisText, pointerIn } from "./parts";
+import { ChartTooltip } from "./ChartTooltip";
 import HeatmapRamp, { RAMP_HEIGHT } from "./HeatmapRamp";
 
 const MIN_CELL_WIDTH = 28; // px; narrower and the grid scrolls sideways instead
@@ -84,7 +84,7 @@ export default function HeatmapChart({
                 <title>{colLabelText(col)}</title>
                 {truncate(colLabelText(col), Math.max(Math.floor((cellW * every) / 7), 3))}
               </text>
-            )
+            ),
         )}
 
         {rows.map((row, r) => (

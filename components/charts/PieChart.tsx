@@ -12,7 +12,8 @@ import { colorScale } from "@/lib/charts/palette";
 import { pieRankingOptions } from "@/lib/query/queries";
 import { donutSlices, sharesOf } from "@/lib/charts/shares";
 import { formatCard, formatShare, formatValue } from "@/lib/charts/format";
-import { ChartTooltip, pointerIn } from "./parts";
+import { pointerIn } from "./parts";
+import { ChartTooltip } from "./ChartTooltip";
 
 const LEGEND_WIDTH = 200;
 

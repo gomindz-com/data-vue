@@ -6,7 +6,7 @@ import type { ScatterPlan } from "@/lib/charts/pickChart";
 import type { XY } from "@/lib/query/types";
 import type { AggFn } from "@/lib/spec";
 import type { Field } from "@/lib/types";
-import { ChartTooltip, type TooltipRow } from "./parts";
+import { ChartTooltip, type TooltipRow } from "./ChartTooltip";
 
 // Aggregated dots are SUM(Sales) and so on; with Aggregate Measures off, each row's own value
 export function measureName(plan: ScatterPlan, field: Field, agg: AggFn): string {
@@ -56,7 +56,7 @@ function titleOf(plan: ScatterPlan, point: XY): string {
 function tooltipRows(
   plan: ScatterPlan,
   point: XY,
-  colorOf: (group: string) => string
+  colorOf: (group: string) => string,
 ): TooltipRow[] {
   const rows: TooltipRow[] = [];
   const group = point.group;
@@ -67,7 +67,11 @@ function tooltipRows(
     if (point.detail) rows.push({ name: plan.color.name, value: group, color: colorOf(group) });
     else swatch = colorOf(group);
   }
-  rows.push({ name: measureName(plan, plan.x, plan.xAgg), value: formatValue(point.x), color: swatch });
+  rows.push({
+    name: measureName(plan, plan.x, plan.xAgg),
+    value: formatValue(point.x),
+    color: swatch,
+  });
   rows.push({ name: measureName(plan, plan.y, plan.yAgg), value: formatValue(point.y) });
   if (plan.size && point.size !== undefined) {
     const sizeName = measureName(plan, plan.size.field, plan.size.agg);

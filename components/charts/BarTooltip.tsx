@@ -1,7 +1,8 @@
-// The hovered bar's tooltip: each series' value, and the stack total when it adds up.
+// The hovered bar's or line point's tooltip: each series' value, and the stack total when it
+// adds up (lines pass showTotal false: they don't stack).
 
 import { formatValue } from "@/lib/charts/format";
-import { ChartTooltip, type TooltipRow } from "./parts";
+import { ChartTooltip, type TooltipRow } from "./ChartTooltip";
 import type { BarProps } from "./barProps";
 
 export default function BarTooltip({

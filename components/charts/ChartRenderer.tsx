@@ -1,21 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  IconAlertTriangle,
-  IconChartBar,
-  IconChartDots,
-  IconChartLine,
-  IconInfoCircle,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 import { pickChart } from "@/lib/charts/pickChart";
@@ -24,15 +11,10 @@ import { chartOptions } from "@/lib/query/queries";
 import { MAX_POINTS } from "@/lib/query/compile";
 import type { Sheet } from "@/lib/spec";
 import ChartBody from "./ChartBody";
+import EmptyChart from "./EmptyChart";
 import { Panel, subtitleFor, type Variant } from "./ChartPanel";
 import { chartLegend } from "./chartLegend";
 import { useChartStatus } from "./useChartStatus";
-
-const RULES = [
-  { icon: IconChartBar, text: "A dimension and a measure make a bar chart" },
-  { icon: IconChartLine, text: "A date and a measure make a line chart" },
-  { icon: IconChartDots, text: "Two measures make a scatter plot" },
-];
 
 export default function ChartRenderer({
   sheet,
@@ -74,29 +56,11 @@ export default function ChartRenderer({
 
   if (!dataset || !result || !plan) {
     const started = spec.columns.length + spec.rows.length > 0;
+    let hint: string | null = null;
+    if (result && !result.plan) hint = result.hint;
     return (
       <Panel title={sheet.name} variant={variant}>
-        <Empty className="py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconChartBar />
-            </EmptyMedia>
-            <EmptyTitle>{started ? "Almost there" : "Add data to visualize"}</EmptyTitle>
-            <EmptyDescription>
-              {result && !result.plan
-                ? result.hint
-                : "Drag fields from the Data pane onto Columns and Rows."}
-            </EmptyDescription>
-          </EmptyHeader>
-          <ul className="mx-auto grid gap-2 text-left text-sm text-muted-foreground">
-            {RULES.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-2">
-                <Icon className="size-4 text-brand" />
-                {text}
-              </li>
-            ))}
-          </ul>
-        </Empty>
+        <EmptyChart started={started} hint={hint} />
       </Panel>
     );
   }

@@ -6,9 +6,10 @@ import { useState } from "react";
 import { scaleBand, scaleLinear } from "@/lib/charts/scales";
 import { barTicks, verticalBarLayout } from "@/lib/charts/bars";
 import { categoryText, tickFormatter } from "@/lib/charts/format";
-import { CHART_HEIGHT, axisTitle, pointerIn } from "./parts";
+import { CHART_HEIGHT, pointerIn } from "./parts";
 import type { BarProps } from "./barProps";
 import AxisSortButton from "./AxisSortButton";
+import AxisTitles from "./AxisTitles";
 import BarMarks from "./BarMarks";
 import BarTooltip from "./BarTooltip";
 import CategoryLabel from "./CategoryLabel";
@@ -75,14 +76,7 @@ export default function BarChart(props: BarProps) {
         onMouseLeave={() => setHover(null)}
       >
         <g transform={`translate(${left},${top})`}>
-          <ValueGrid
-            ticks={ticks}
-            format={fmt}
-            scale={y}
-            length={innerW}
-            horizontal={false}
-            showValues={valueAxis}
-          />
+          <ValueGrid ticks={ticks} format={fmt} scale={y} length={innerW} showValues={valueAxis} />
 
           {hover && <rect {...slot(hover.label)} rx={4} fill="var(--chart-grid)" opacity={0.5} />}
 
@@ -117,20 +111,14 @@ export default function BarChart(props: BarProps) {
 
           <line x1={0} x2={innerW} y1={y(0)} y2={y(0)} stroke="var(--chart-axis)" />
 
-          {categoryAxis && (
-            <text x={innerW / 2} y={innerH + bottom - 8} textAnchor="middle" {...axisTitle}>
-              {xLabel}
-            </text>
-          )}
-          {valueAxis && (
-            <text
-              transform={`translate(${-left + 12},${innerH / 2}) rotate(-90)`}
-              textAnchor="middle"
-              {...axisTitle}
-            >
-              {yLabel}
-            </text>
-          )}
+          <AxisTitles
+            xLabel={categoryAxis ? xLabel : null}
+            yLabel={valueAxis ? yLabel : null}
+            innerW={innerW}
+            innerH={innerH}
+            left={left}
+            xTitleY={innerH + bottom - 8}
+          />
           {valueAxis && sortControl && (
             <AxisSortButton
               x={-left + 3}

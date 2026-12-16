@@ -9,7 +9,8 @@ import { sharesOf } from "@/lib/charts/shares";
 import { squarify } from "@/lib/charts/treemap";
 import { formatCard, formatShare, formatValue, truncate } from "@/lib/charts/format";
 import type { Grouped } from "@/lib/query/types";
-import { ChartTooltip, pointerIn } from "./parts";
+import { pointerIn } from "./parts";
+import { ChartTooltip } from "./ChartTooltip";
 
 const MAX_RECTS = 100; // past this many, the smallest fold into "Other"
 const GAP = 2; // px of surface between rectangles
@@ -37,7 +38,7 @@ export default function TreemapChart({
 
   const values = data.series[0]?.values ?? {};
   const largest = new Set(
-    [...data.labels].sort((a, b) => (values[b] ?? 0) - (values[a] ?? 0)).slice(0, MAX_RECTS)
+    [...data.labels].sort((a, b) => (values[b] ?? 0) - (values[a] ?? 0)).slice(0, MAX_RECTS),
   );
   const { shares, total, dropped } = sharesOf(data, (name) => (largest.has(name) ? name : OTHER));
   const noteHeight = dropped > 0 ? 20 : 0;

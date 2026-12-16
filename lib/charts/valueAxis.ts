@@ -1,8 +1,8 @@
-// A line chart's value-axis ticks, and the room any value axis's labels need. Shared so charts
+// Line chart axes: value ticks, x positions, and the room any value axis's labels need. Shared so charts
 // stacked one per measure can give every chart the same left margin and line their plots up.
 
 import type { Grouped } from "@/lib/query/types";
-import { niceTicks } from "./scales";
+import { niceTicks, scaleBand, scaleLinear } from "./scales";
 import { textWidth, tickFormatter } from "./format";
 
 // Lines don't stack: the range covers every value, and 0
@@ -16,4 +16,19 @@ export function lineTicks(data: Grouped, domain?: [number, number]): number[] {
 export function valueAxisWidth(ticks: number[]): number {
   const fmt = tickFormatter(ticks);
   return Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
+}
+
+// Where each label sits along a line chart's x axis: by time for date values (a gap in the data
+// stays a gap), one even slot each otherwise
+export function linePositions(labels: string[], innerW: number, isTime: boolean): number[] {
+  if (!isTime) {
+    const band = scaleBand(labels, [0, innerW], 0.2);
+    return labels.map((l) => band.position(l) + band.bandwidth / 2);
+  }
+  const times = labels.map((l) => Date.parse(l));
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  if (min === max) return times.map(() => innerW / 2);
+  const x = scaleLinear([min, max], [0, innerW]);
+  return times.map(x);
 }

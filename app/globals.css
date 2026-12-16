@@ -239,6 +239,16 @@ body[data-resizing] [data-chart-frame] {
   contain: layout paint;
 }
 
+/* Start page file-open progress: the live segment eases in, a highlight sweeps across it */
+@keyframes progress-creep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.92); }
+}
+@keyframes progress-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
 /* Marks card opacity (set on ChartFrame) */
 [data-mark] {
   opacity: var(--mark-opacity, 1);

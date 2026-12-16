@@ -9,7 +9,8 @@ import { textWidth, tickFormatter } from "@/lib/charts/format";
 import type { SizeScale } from "@/lib/charts/sizes";
 import type { ScatterPlan } from "@/lib/charts/pickChart";
 import type { XY } from "@/lib/query/types";
-import { CHART_HEIGHT, axisTitle, pointerIn } from "./parts";
+import { CHART_HEIGHT, pointerIn } from "./parts";
+import AxisTitles from "./AxisTitles";
 import ScatterDots from "./ScatterDots";
 import ScatterTooltip, { measureName } from "./ScatterTooltip";
 import ValueGrid from "./ValueGrid";
@@ -122,16 +123,14 @@ export default function ScatterChart({
 
           <rect width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} />
 
-          <text x={innerW / 2} y={innerH + 44} textAnchor="middle" {...axisTitle}>
-            {xLabel}
-          </text>
-          <text
-            transform={`translate(${-left + 12},${innerH / 2}) rotate(-90)`}
-            textAnchor="middle"
-            {...axisTitle}
-          >
-            {yLabel}
-          </text>
+          <AxisTitles
+            xLabel={xLabel}
+            yLabel={yLabel}
+            innerW={innerW}
+            innerH={innerH}
+            left={left}
+            xTitleY={innerH + 44}
+          />
         </g>
       </svg>
 
