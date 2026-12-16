@@ -139,6 +139,29 @@ test("sorted and labelled: quick sort puts Kanifing first, every bar shows its v
   await expect(labels.first()).toHaveText("748.6K");
 });
 
+// Acceptance view 9: Top 5 ranks inside the Region filter, so it's the top 5 in West Coast.
+// From the CSV: Phones, Machines, Accessories, Tables and Chairs, with these Sales.
+test("top 5 sub-categories in West Coast: Top N ranks after the other filters", async () => {
+  await newSheet(page);
+  await drag(page, "Sub-Category", "Rows");
+  await drag(page, "Sales", "Columns");
+  await drag(page, "Region", "Filters");
+  await expect(page.getByText("Filter Region")).toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.locator("label", { hasText: /^West Coast$/ }).locator("input").click();
+  await page.keyboard.press("Escape");
+
+  await drag(page, "Sub-Category", "Filters");
+  await expect(page.getByText("Filter Sub-Category")).toBeVisible();
+  await page.getByLabel("Top", { exact: true }).check();
+  await page.getByLabel("How many").fill("5");
+  await page.keyboard.press("Escape");
+
+  await expect(statusBar(page)).toContainText("5 marks");
+  await expect(statusBar(page)).toContainText("SUM(Sales): 2,366,812.3");
+  await expect(page.getByText(/Sub-Category: top 5 by SUM\(Sales\)/)).toBeVisible();
+});
+
 test("card: a measure on Label", async () => {
   await newSheet(page);
   await drag(page, "Sales", "Label");

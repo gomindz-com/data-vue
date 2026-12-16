@@ -31,6 +31,12 @@ function badgeFor(filter: Filter, values: string[]): { text: string; title: stri
     if (min !== null) return { text: `≥${formatCard(min)}`, title: `${name} at least ${min}` };
     return null;
   }
+  // Top N is what a reader most needs to know; the full wording is on hover
+  if (filter.top) {
+    const { direction, n, by, agg } = filter.top;
+    const word = direction === "top" ? "Top" : "Bottom";
+    return { text: `${word} ${n}`, title: `${word} ${n} by ${agg.toUpperCase()}(${by})` };
+  }
   const ticked = new Set(filter.values);
   const kept = values.filter((v) => ticked.has(v)).length;
   if (filter.mode === "include" && kept < values.length) {

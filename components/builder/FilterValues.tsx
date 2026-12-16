@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PopoverTitle } from "@/components/ui/popover";
 import { DATE_PARTS, DATE_VALUES } from "./PillMenu";
+import TopNSection from "./TopNSection";
 
 // A new level lists new values, so every one starts ticked again
 function DateLevelSelect({ filter }: { filter: ValuesFilter }) {
@@ -112,7 +113,6 @@ export default function FilterValues({ filter, values }: { filter: ValuesFilter;
               checked={ticked.has(v)}
               onChange={(e) => toggle(v, e.target.checked)}
             />
-            {/* Excluded values are struck through, as on Tableau's filter card */}
             <span
               className={cn(
                 "truncate",
@@ -124,6 +124,7 @@ export default function FilterValues({ filter, values }: { filter: ValuesFilter;
           </label>
         ))}
       </div>
+      <TopNSection filter={filter} />
       <label className="flex cursor-pointer items-center gap-2 border-t px-2 pt-3 text-sm">
         <input
           type="checkbox"

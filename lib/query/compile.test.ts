@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, fieldOf } from "@/test/duckdb";
 import type { Field } from "@/lib/types";
-import type { DateGrain } from "@/lib/spec";
+import type { DateGrain, Filter } from "@/lib/spec";
 import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
 import { shapePanes, shapeSeries, sortLabels } from "./shape";
@@ -136,6 +136,27 @@ describe("Superstore", () => {
     expect(asc.labels[0]).toBe("North Bank");
     // No sort keeps the natural order
     expect(shapeSeries(rows, opts).labels[0]).toBe("Banjul");
+  });
+
+  it("Top N ranks after the other filters: top 6 in West Coast, not top 6 overall (view 9)", () => {
+    const series = (filters: Filter[]) =>
+      byLabel(db.run<CellRow>(
+        compile.compileSeries({ dimension: f("Sub-Category"), measure: f("Sales"), agg: "sum", grain: "month", keep: null, filters, fields })
+      ));
+    const westCoast: Filter = { kind: "values", field: "Region", mode: "include", values: ["West Coast"] };
+    const top = (n: number, direction: "top" | "bottom"): Filter => ({
+      kind: "values", field: "Sub-Category", mode: "exclude", values: [],
+      top: { direction, n, by: "Sales", agg: "sum" },
+    });
+    // From the CSV: within West Coast the 6th is Storage; overall it would be Bookcases
+    const sixth = series([westCoast, top(6, "top")]);
+    expect(Object.keys(sixth).sort()).toEqual(["Accessories", "Chairs", "Machines", "Phones", "Storage", "Tables"]);
+    expect(round(sixth["Phones"])).toBe(1089881.87);
+    const five = series([westCoast, top(5, "top")]);
+    let total = 0;
+    for (const value of Object.values(five)) total += value ?? 0;
+    expect(round(total)).toBe(2366812.3);
+    expect(Object.keys(series([top(2, "bottom")]))).toHaveLength(2);
   });
 
   it("exclude drops the listed values; excluding nothing keeps every row", () => {

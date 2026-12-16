@@ -20,6 +20,15 @@ const GRAIN_WORD: Record<DateGrain, string> = {
 
 // One filter in words, or null when it keeps everything. total: how many values the field has.
 function describeFilter(f: Filter, total: number): string | null {
+  const values = describeValues(f, total);
+  if (f.kind !== "values" || !f.top) return values;
+  const { direction, n, by, agg } = f.top;
+  const top = `${direction} ${n} by ${agg.toUpperCase()}(${by})`;
+  if (values === null) return `${f.field}: ${top}`;
+  return `${values}, ${top}`;
+}
+
+function describeValues(f: Filter, total: number): string | null {
   if (f.kind === "measure") {
     const name = `${f.agg.toUpperCase()}(${f.field})`;
     if (f.min !== null && f.max !== null) return `${name} ${formatValue(f.min)} to ${formatValue(f.max)}`;

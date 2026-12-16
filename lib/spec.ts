@@ -34,7 +34,12 @@ export type ValuesFilter = {
   mode: FilterMode;
   values: string[];
   grain?: DateGrain; // date fields only
+  top?: TopN;
 };
+
+// Tableau's Top tab: keep the n values with the highest (or lowest) aggregate of a measure.
+// Ours ranks after every other filter, so "top 5 in West Coast" needs no context filter.
+export type TopN = { direction: "top" | "bottom"; n: number; by: string; agg: AggFn };
 
 // A measure filter: each mark's aggregate must be at least min and at most max (null: open end).
 // It tests the view's marks, not rows: SUM(Profit) per sub-category, run as SQL HAVING.

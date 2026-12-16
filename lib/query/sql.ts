@@ -95,6 +95,22 @@ export function filterWhere(filters: Filter[], fields: Field[]): Query {
     conditions.push(`${filterExpr(field, filter.grain)} ${operator} (${marks})`);
     params.push(...filter.values);
   }
+
+  // Top N ranks inside every values filter above (never inside another Top N)
+  const base = { sql: conditions.join(" AND "), params: [...params] };
+  for (const filter of filters) {
+    if (filter.kind !== "values" || !filter.top) continue;
+    const field = fields.find((f) => f.name === filter.field);
+    const by = fields.find((f) => f.name === filter.top!.by);
+    if (!field || !by) continue;
+    const label = filterExpr(field, filter.grain);
+    const order = filter.top.direction === "top" ? "DESC" : "ASC";
+    const n = Math.max(1, Math.trunc(filter.top.n));
+    // Ties at the cut-off are broken by label, so the same n values come back every time
+    conditions.push(`${label} IN (SELECT ${label} FROM ${TABLE} ${where([base.sql])}
+      GROUP BY 1 ORDER BY ${aggExpr(filter.top.agg, by)} ${order} NULLS LAST, 1 LIMIT ${n})`);
+    params.push(...base.params);
+  }
   return { sql: conditions.join(" AND "), params };
 }
 
