@@ -1,9 +1,9 @@
 "use client";
 
 // The Data pane: data source name, field search, dimensions above the line, measures below.
+// With several tables the fields are grouped by table, and tables that aren't related are greyed.
 
 import { useState } from "react";
-import { useDraggable } from "@dnd-kit/core";
 import { IconDatabase, IconSearch } from "@tabler/icons-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -13,42 +13,23 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useWorkspace } from "@/store/useWorkspace";
-import type { Field } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import FieldTypeIcon from "./FieldTypeIcon";
-
-function FieldItem({ field }: { field: Field }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `field-${field.name}`,
-    data: { field },
-  });
-
-  return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      className={cn(
-        "flex cursor-grab items-center gap-2 rounded-sm px-2 py-[3px] text-[13px] outline-none select-none",
-        "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing",
-        isDragging && "opacity-40"
-      )}
-    >
-      <FieldTypeIcon field={field} className="size-3.5" />
-      <span className="min-w-0 flex-1 truncate">{field.name}</span>
-    </div>
-  );
-}
+import FieldItem from "./FieldItem";
+import TableGroup from "./TableGroup";
 
 export default function FieldList() {
   const dataset = useWorkspace((s) => s.dataset);
+  const source = useWorkspace((s) => s.dataSource);
   const [query, setQuery] = useState("");
-  if (!dataset) return null;
+  if (!dataset || !source) return null;
 
   const q = query.trim().toLowerCase();
   const matches = dataset.fields.filter((f) => f.name.toLowerCase().includes(q));
   const dimensions = matches.filter((f) => f.role === "dimension");
   const measures = matches.filter((f) => f.role === "measure");
+  const main = source.tables[0];
+  const relatedIds = new Set(source.relationships.map((r) => r.tableId));
+  const unrelated = source.tables.filter((t) => t !== main && !relatedIds.has(t.id));
+  const fieldsOf = (tableName: string) => matches.filter((f) => f.table === tableName);
 
   return (
     <div className="flex h-full flex-col">
@@ -84,14 +65,43 @@ export default function FieldList() {
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-1.5">
-          <p className="px-2 pt-1 pb-1 text-[13px] font-semibold">Tables</p>
-          {dimensions.map((f) => (
-            <FieldItem key={f.name} field={f} />
-          ))}
-          {dimensions.length > 0 && measures.length > 0 && <div className="mx-2 my-1.5 border-t" />}
-          {measures.map((f) => (
-            <FieldItem key={f.name} field={f} />
-          ))}
+          {source.tables.length === 1 && (
+            <>
+              <p className="px-2 pt-1 pb-1 text-[13px] font-semibold">Tables</p>
+              {dimensions.map((f) => (
+                <FieldItem key={f.name} field={f} />
+              ))}
+              {dimensions.length > 0 && measures.length > 0 && (
+                <div className="mx-2 my-1.5 border-t" />
+              )}
+              {measures.map((f) => (
+                <FieldItem key={f.name} field={f} />
+              ))}
+            </>
+          )}
+
+          {source.tables.length > 1 &&
+            source.tables
+              .filter((t) => t === main || relatedIds.has(t.id))
+              .map((t) => (
+                <TableGroup
+                  key={t.id}
+                  name={t.name}
+                  fields={fieldsOf(t.name)}
+                  kind={t === main ? "main" : "lookup"}
+                  mainName={main.name}
+                />
+              ))}
+          {source.tables.length > 1 &&
+            unrelated.map((t) => (
+              <TableGroup
+                key={t.id}
+                name={t.name}
+                fields={t.fields.filter((f) => f.name.toLowerCase().includes(q))}
+                kind="unrelated"
+                mainName={main.name}
+              />
+            ))}
           {matches.length === 0 && (
             <p className="px-2 py-2 text-xs text-muted-foreground">No fields match “{query}”</p>
           )}

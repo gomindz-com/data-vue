@@ -69,6 +69,18 @@ test("a table with several rows per key is refused, and names the repeats", asyn
   await panel().getByRole("button", { name: "Close" }).click();
 });
 
+test("the Data pane groups fields by table and greys a table that isn't related", async () => {
+  await page.getByRole("tab", { name: "Sheet 1" }).click();
+  const facilities = page.getByRole("region", { name: "Facilities fields" });
+  await expect(facilities.getByText("Region (Facilities)", { exact: true })).toBeVisible();
+  // Lookup numbers start as dimensions: a SUM of Beds over staff rows would repeat them
+  await expect(facilities.getByText("Beds", { exact: true })).toBeVisible();
+  const movements = page.getByRole("region", { name: "Movements fields" });
+  await expect(movements).toContainText("Relate this table");
+  await expect(movements.locator('[aria-disabled="true"]')).toHaveCount(3);
+  await page.getByRole("tab", { name: "Data Source" }).click();
+});
+
 test("renaming Staff's Region frees the name: the Facilities pill follows to Region", async () => {
   await page
     .getByTitle("Double-click to rename")
