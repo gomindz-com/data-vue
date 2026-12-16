@@ -22,4 +22,6 @@ export type BarProps = {
   categoryAxis?: boolean;
   // Panes pass one label layout for all, so every pane's baseline sits at the same height
   labelLayout?: CategoryAxis;
+  // Charts stacked one per measure share one value-axis width, so their plots line up
+  axisWidth?: number;
 };

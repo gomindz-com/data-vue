@@ -4,8 +4,9 @@
 // 2px lines, a crosshair and tooltip at the nearest point.
 
 import { useState } from "react";
-import { niceTicks, scaleBand, scaleLinear } from "@/lib/charts/scales";
-import { formatValue, textWidth, tickFormatter, truncate } from "@/lib/charts/format";
+import { scaleBand, scaleLinear } from "@/lib/charts/scales";
+import { lineTicks, valueAxisWidth } from "@/lib/charts/valueAxis";
+import { formatValue, tickFormatter, truncate } from "@/lib/charts/format";
 import {
   CHART_HEIGHT,
   ChartTooltip,
@@ -55,20 +56,14 @@ export default function LineChart({
   domain,
   valueAxis = true,
   categoryAxis = true,
+  axisWidth,
 }: Props) {
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
 
-  const all = data.series.flatMap((s) => Object.values(s.values));
-  let low = Math.min(0, ...all);
-  let high = Math.max(0, ...all);
-  if (domain) {
-    low = domain[0];
-    high = domain[1];
-  }
-  const ticks = niceTicks(low, high);
+  const ticks = lineTicks(data, domain);
   const fmt = tickFormatter(ticks);
 
-  let left = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
+  let left = axisWidth ?? valueAxisWidth(ticks);
   if (!valueAxis) left = 8;
   const right = 24;
   const top = 12;

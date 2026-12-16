@@ -16,9 +16,15 @@ function statusOf(view: ChartView): ViewStatus | null {
   }
   if (plan.type === "card") {
     const label = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
-    return { marks: 1, detail: "1 row by 1 column", total: `${label}: ${formatValue(view.card ?? 0)}` };
+    return {
+      marks: 1,
+      detail: "1 row by 1 column",
+      total: `${label}: ${formatValue(view.card ?? 0)}`,
+    };
   }
   if (!grouped) return null;
+  if (view.measureCharts)
+    return measureChartsStatus(view.measureCharts, plan.horizontal, plan.dimension.type === "date");
 
   const n = grouped.labels.length;
   let detail = `1 row by ${n} columns`;
@@ -52,6 +58,31 @@ function statusOf(view: ChartView): ViewStatus | null {
     total = `${plan.agg.toUpperCase()}(${plan.measure.name}): ${formatValue(sum)}`;
   }
   return { marks, detail, total };
+}
+
+// One chart per measure: marks from all of them, a total for each (not for averages)
+function measureChartsStatus(
+  charts: NonNullable<ChartView["measureCharts"]>,
+  horizontal: boolean,
+  isDate: boolean,
+): ViewStatus {
+  let marks = 0;
+  const totals: string[] = [];
+  for (const chart of charts) {
+    let sum = 0;
+    for (const s of chart.data.series) {
+      marks += Object.keys(s.values).length;
+      for (const value of Object.values(s.values)) sum += value;
+    }
+    if (chart.agg !== "avg")
+      totals.push(`${chart.agg.toUpperCase()}(${chart.field.name}): ${formatValue(sum)}`);
+  }
+  // Tableau counts panes: one row per measure (one column each when they sit on Columns)
+  let categories = charts[0].data.labels.length;
+  if (isDate) categories = 1;
+  let detail = `${charts.length} rows by ${categories} ${categories === 1 ? "column" : "columns"}`;
+  if (horizontal) detail = `${categories} rows by ${charts.length} columns`;
+  return { marks, detail, total: totals.join(" · ") };
 }
 
 export function useChartStatus(view: ChartView | undefined, isTile: boolean) {

@@ -11,7 +11,7 @@ import type { ChartPlan, SeriesPlan } from "../charts/pickChart";
 import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
 import * as compile from "./compile";
-import { shapePanes, shapeSeries, sortLabels } from "./shape";
+import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow, ChartView, Distinct, PaneCellRow, ScatterRow, XY } from "./types";
 
 // field undefined (e.g. a filter whose field was renamed away): nothing runs.
@@ -82,6 +82,7 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     colorValues: [],
     grouped: null,
     panes: null,
+    measureCharts: null,
     points: null,
     pointTotal: 0,
     card: null,
@@ -132,6 +133,18 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     sort: plan.sort,
   };
   view.grouped = shapeSeries(await runQuery<CellRow>(compile.compileSeries(series)), shape);
+
+  // Several measures: the first chart is the one above. Every chart gets every category, in
+  // the first chart's order (its sort), so the stacked charts share one category axis.
+  if (plan.measures) {
+    const charts = [{ ...plan.measures[0], data: view.grouped }];
+    for (const m of plan.measures.slice(1)) {
+      const rows = await runQuery<CellRow>(compile.compileSeries({ ...series, measure: m.field, agg: m.agg }));
+      charts.push({ ...m, data: shapeSeries(rows, { ...shape, measureName: m.field.name }) });
+    }
+    const order = alignedOrder(charts.map((c) => c.data.labels), shape.isDate, !!plan.sort);
+    view.measureCharts = charts.map((c) => ({ ...c, data: { ...c.data, labels: order } }));
+  }
 
   if (plan.pane) {
     const pane = { pane: plan.pane.field, paneGrain: plan.pane.grain };

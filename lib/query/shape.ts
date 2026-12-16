@@ -98,3 +98,13 @@ export function shapePanes(
   for (const pane of panes) pane.data.labels = labels;
   return panes;
 }
+
+// One category order for charts stacked per measure: the first chart's sorted order with any
+// other categories after it, or the natural order of them all when nothing is sorted.
+export function alignedOrder(labelLists: string[][], isDate: boolean, sorted: boolean): string[] {
+  const all = new Set(labelLists.flat());
+  if (!sorted) return sortLabels([...all], isDate);
+  const first = labelLists[0];
+  const known = new Set(first);
+  return [...first, ...[...all].filter((label) => !known.has(label))];
+}

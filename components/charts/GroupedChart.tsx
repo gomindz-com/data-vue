@@ -4,31 +4,21 @@
 // to draw; the data is already aggregated.
 
 import type { SeriesPlan } from "@/lib/charts/pickChart";
-import type { Grouped, PaneData } from "@/lib/query/types";
+import type { ChartView, Grouped, PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
-import { DATE_LEVEL, isDatePart, type SortDirection } from "@/lib/spec";
-import { useWorkspace } from "@/store/useWorkspace";
-import BarChart from "./BarChart";
-import HBarChart from "./HBarChart";
-import HeatmapChart from "./HeatmapChart";
-import LineChart from "./LineChart";
+import { DATE_LEVEL, isDatePart } from "@/lib/spec";
+import MeasureStack from "./MeasureStack";
 import PanedChart from "./PanedChart";
-import PieChart from "./PieChart";
+import SingleChart from "./SingleChart";
 import TextTable from "./TextTable";
-import TreemapChart from "./TreemapChart";
-import { ChartFrame, type SortControl } from "./parts";
-
-// Quick sort cycles: original order, largest first, smallest first, back to original
-const NEXT_SORT: Record<"none" | SortDirection, SortDirection | undefined> = {
-  none: "desc",
-  desc: "asc",
-  asc: undefined,
-};
+import { ChartFrame } from "./parts";
+import { useSortControl } from "./useSortControl";
 
 export default function GroupedChart({
   plan,
   data,
   panes,
+  measureCharts,
   colorOf,
   shadeOf,
   opacity,
@@ -37,6 +27,7 @@ export default function GroupedChart({
   plan: SeriesPlan;
   data: Grouped;
   panes: PaneData[] | null; // set when the plan has a pane dimension
+  measureCharts: ChartView["measureCharts"]; // set when the plan has several measures
   colorOf: (series: string) => string;
   shadeOf?: (value: number) => string; // a measure on Color
   opacity: number; // Marks card opacity, 0 to 100
@@ -57,19 +48,7 @@ export default function GroupedChart({
     shadeOf,
   };
 
-  const updatePill = useWorkspace((s) => s.updatePill);
-  // Quick sort on single bar charts in the editor; dates keep time order, tiles stay read-only
-  let sortControl: SortControl | undefined;
-  if (plan.mark === "bar" && !plan.pane && !isDate && !fill) {
-    const target = plan.sortTarget;
-    sortControl = {
-      direction: plan.sort,
-      onToggle: () => {
-        const next = NEXT_SORT[plan.sort ?? "none"];
-        updatePill(target.shelf, target.index, { sort: next });
-      },
-    };
-  }
+  const sortControl = useSortControl(plan, fill);
 
   if (plan.mark === "text") {
     return (
@@ -87,6 +66,29 @@ export default function GroupedChart({
 
   const mark = plan.mark;
   const pane = plan.pane;
+  if (
+    measureCharts &&
+    (mark === "bar" || mark === "line" || mark === "area" || mark === "circle")
+  ) {
+    return (
+      <ChartFrame opacity={opacity} fill={fill}>
+        {(width, height) => (
+          <MeasureStack
+            charts={measureCharts}
+            mark={mark}
+            horizontal={plan.horizontal}
+            width={width}
+            height={height}
+            fill={fill}
+            dimLabel={dimLabel}
+            isTime={isTime}
+            common={common}
+            sortControl={sortControl}
+          />
+        )}
+      </ChartFrame>
+    );
+  }
   if (pane && panes) {
     return (
       <ChartFrame opacity={opacity} fill={fill}>
@@ -109,79 +111,18 @@ export default function GroupedChart({
   }
   return (
     <ChartFrame opacity={opacity} fill={fill}>
-      {(width, height) => {
-        if (mark === "pie") {
-          return (
-            <PieChart
-              plan={plan}
-              data={data}
-              width={width}
-              height={height}
-              measureLabel={measureLabel}
-            />
-          );
-        }
-        if (mark === "heatmap") {
-          return (
-            <HeatmapChart
-              data={data}
-              horizontal={plan.horizontal}
-              formatLabel={common.formatLabel}
-              width={width}
-              height={height}
-              measureLabel={measureLabel}
-            />
-          );
-        }
-        if (mark === "treemap") {
-          return (
-            <TreemapChart
-              data={data}
-              colorOf={colorOf}
-              width={width}
-              height={height}
-              measureLabel={measureLabel}
-              dimLabel={dimLabel}
-            />
-          );
-        }
-        if (plan.horizontal) {
-          return (
-            <HBarChart
-              {...common}
-              sortControl={sortControl}
-              width={width}
-              xLabel={measureLabel}
-              yLabel={dimLabel}
-            />
-          );
-        }
-        if (mark === "bar") {
-          return (
-            <BarChart
-              {...common}
-              sortControl={sortControl}
-              width={width}
-              height={height}
-              xLabel={dimLabel}
-              yLabel={measureLabel}
-            />
-          );
-        }
-        let shape: "line" | "area" | "circle" = "circle";
-        if (mark === "line" || mark === "area") shape = mark;
-        return (
-          <LineChart
-            {...common}
-            width={width}
-            height={height}
-            xLabel={dimLabel}
-            yLabel={measureLabel}
-            isTime={isTime}
-            shape={shape}
-          />
-        );
-      }}
+      {(width, height) => (
+        <SingleChart
+          plan={plan}
+          width={width}
+          height={height}
+          dimLabel={dimLabel}
+          measureLabel={measureLabel}
+          isTime={isTime}
+          common={common}
+          sortControl={sortControl}
+        />
+      )}
     </ChartFrame>
   );
 }

@@ -95,6 +95,7 @@ export default function ChartBody({
       plan={plan}
       data={view.grouped}
       panes={view.panes?.panes ?? null}
+      measureCharts={view.measureCharts}
       colorOf={scale.colorOf}
       shadeOf={shade?.colorOf}
       opacity={spec.opacity}

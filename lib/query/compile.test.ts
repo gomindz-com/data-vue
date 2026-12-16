@@ -8,7 +8,7 @@ import type { Field } from "@/lib/types";
 import type { DateGrain, Filter } from "@/lib/spec";
 import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
-import { shapePanes, shapeSeries, sortLabels } from "./shape";
+import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow, ScatterRow } from "./types";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -157,6 +157,11 @@ describe("Superstore", () => {
     for (const value of Object.values(five)) total += value ?? 0;
     expect(round(total)).toBe(2366812.3);
     expect(Object.keys(series([top(2, "bottom")]))).toHaveLength(2);
+  });
+
+  it("charts stacked per measure share every category, in the first chart's sorted order", () => {
+    expect(alignedOrder([["2025-02", "2025-01"], ["2025-03"]], true, false)).toEqual(["2025-01", "2025-02", "2025-03"]);
+    expect(alignedOrder([["B", "A"], ["C", "A"]], false, true)).toEqual(["B", "A", "C"]);
   });
 
   it("exclude drops the listed values; excluding nothing keeps every row", () => {

@@ -65,7 +65,9 @@ function fieldWords(field: Field, grain: DateGrain) {
 function titleFor(plan: ChartPlan) {
   if (plan.type === "scatter") return `${plan.y.name} vs ${plan.x.name}`;
   if (plan.type === "card") return plan.measure.name;
-  let title = `${plan.measure.name} by ${fieldWords(plan.dimension, plan.grain)}`;
+  let measures = plan.measure.name;
+  if (plan.measures) measures = plan.measures.map((m) => m.field.name).join(" and ");
+  let title = `${measures} by ${fieldWords(plan.dimension, plan.grain)}`;
   if (plan.pane) {
     title = `${plan.measure.name} by ${fieldWords(plan.pane.field, plan.pane.grain)} and ${fieldWords(plan.dimension, plan.grain)}`;
   }

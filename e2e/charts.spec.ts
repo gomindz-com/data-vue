@@ -162,6 +162,20 @@ test("top 5 sub-categories in West Coast: Top N ranks after the other filters", 
   await expect(page.getByText(/Sub-Category: top 5 by SUM\(Sales\)/)).toBeVisible();
 });
 
+// Acceptance view 10: two measures on Rows make two charts, one axis each, over shared months
+test("Sales and Profit by month: two stacked line charts, one axis each", async () => {
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Profit", "Rows");
+  await expect(page.getByLabel("One chart per measure").locator("svg[role=img]")).toHaveCount(2);
+  await expect(statusBar(page)).toContainText("48 marks");
+  await expect(statusBar(page)).toContainText("2 rows by 1 column");
+  await expect(statusBar(page)).toContainText(`${TOTAL_SALES} · SUM(Profit): 773,718.18`);
+  await expect(page.getByText(/Not shown yet/)).toHaveCount(0);
+  await expect(page.getByText(/Sales and Profit by month of Order Date/)).toBeVisible();
+});
+
 test("card: a measure on Label", async () => {
   await newSheet(page);
   await drag(page, "Sales", "Label");

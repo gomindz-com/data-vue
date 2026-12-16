@@ -32,6 +32,7 @@ export default function BarChart(props: BarProps) {
     valueAxis = true,
     categoryAxis = true,
     labelLayout,
+    axisWidth,
   } = props;
   const [pointer, setHover] = useState<{ label: string; x: number; y: number } | null>(null);
   // A hover left over from before the data changed points at nothing
@@ -51,6 +52,7 @@ export default function BarChart(props: BarProps) {
     // Room above the tallest bar for its value label, or for the sort button
     roomAbove: !!data.markLabels || (valueAxis && !!sortControl),
     labelLayout,
+    axisWidth,
   });
 
   const x = scaleBand(data.labels, [0, innerW], 0.35);

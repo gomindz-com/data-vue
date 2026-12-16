@@ -53,8 +53,9 @@ export function verticalBarLayout(opts: {
   categoryAxis: boolean;
   roomAbove: boolean;
   labelLayout?: CategoryAxis; // panes share one
+  axisWidth?: number; // charts stacked per measure share one
 }) {
-  let left = Math.max(...opts.tickTexts.map((t) => textWidth(t))) + 34;
+  let left = opts.axisWidth ?? Math.max(...opts.tickTexts.map((t) => textWidth(t))) + 34;
   if (!opts.valueAxis) left = 8;
   const innerW = Math.max(opts.width - left - 8, 50);
   const step = innerW / Math.max(opts.texts.length, 1);

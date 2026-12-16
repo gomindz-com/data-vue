@@ -1,4 +1,6 @@
 import type { ChartPlan } from "../charts/pickChart";
+import type { AggFn } from "../spec";
+import type { Field } from "../types";
 
 // What the charts draw: categories along an axis, one value per category per series
 export type Series = { name: string; values: Record<string, number> };
@@ -47,6 +49,8 @@ export type ChartView = {
   colorValues: string[]; // every Color value in the full data, sorted (empty without Color)
   grouped: Grouped | null;
   panes: { panes: PaneData[]; count: number } | null;
+  // Several measures: one chart each, in shelf order, all with the first chart's categories
+  measureCharts: { field: Field; agg: AggFn; data: Grouped }[] | null;
   points: XY[] | null;
   pointTotal: number; // points before the MAX_POINTS cap
   card: number | null;

@@ -46,6 +46,9 @@ export type SeriesPlan = {
   // Where the dimension's pill sits, so the axis sort button can set its sort
   sortTarget: { shelf: "columns" | "rows"; index: number };
   pane?: Pane; // a second dimension: one copy of the chart per value
+  // Two or more measures on the measure shelf: one chart per measure, each with its own axis.
+  // The first is `measure`/`agg`; it also drives the sort.
+  measures?: { field: Field; agg: AggFn }[];
 };
 
 // Tableau's panes. Nested: both dimensions share a shelf, the first is the outer header and each
@@ -72,6 +75,8 @@ export function marksFor(plan: ChartPlan | null): DrawnMark[] {
   if (!plan || plan.type === "scatter") return ["circle"];
   let marks: DrawnMark[] = ["bar", "line", "area", "circle", "text"];
   if (plan.horizontal) marks = ["bar", "text"];
+  // One chart per measure: bars or lines, each on its own axis
+  if (plan.measures) return marks.filter((m) => m !== "text");
   // Parts of a whole: one value per category, adding up (so no dates, Color or averages)
   if (!plan.color && plan.dimension.type !== "date" && plan.agg !== "avg") {
     marks.push("pie", "treemap");
@@ -124,8 +129,20 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
     }
     return { plan, notes };
   }
-  // A chosen mark that doesn't fit this view falls back to Automatic, and says so
   const notes: string[] = [];
+  // Several measures on the measure shelf: one chart each (Tableau's one axis per measure).
+  // Not in panes, nor as a text table (Tableau's Measure Names columns), for now.
+  if (plan.type !== "scatter") {
+    const measureShelf = plan.horizontal ? columns : rows;
+    const measures = measureShelf.filter((p) => p.field.role === "measure");
+    if (measures.length >= 2 && !plan.pane && plan.type !== "text") {
+      plan.measures = measures.map((m) => ({ field: m.field, agg: aggOf(m.pill) }));
+    } else if (measures.length >= 2) {
+      notes.push(`Several measures draw as separate charts without panes for now, so only ${plan.measure.name} is shown.`);
+    }
+  }
+
+  // A chosen mark that doesn't fit this view falls back to Automatic, and says so
   if (plan.type !== "scatter" && spec.mark !== "auto") {
     if (marksFor(plan).includes(spec.mark)) {
       plan.mark = spec.mark;
@@ -171,6 +188,9 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
       : [plan.dimension.name, plan.measure.name]
   );
   if (plan.type !== "scatter" && plan.pane) used.add(plan.pane.field.name);
+  if (plan.type !== "scatter" && plan.measures) {
+    for (const m of plan.measures) used.add(m.field.name);
+  }
   const ignored = [...columns, ...rows]
     .map((p) => p.field.name)
     .filter((name) => !used.has(name));
