@@ -5,18 +5,22 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { IconChevronRight, IconDatabase, IconTable } from "@tabler/icons-react";
+import { IconChevronRight } from "@tabler/icons-react";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
-import { openExcelSheets } from "@/lib/loaders/excel";
+import { openWorkbookSheets } from "@/lib/loaders/excel";
 import { previewOptions } from "@/lib/query/queries";
 import { useWorkspace } from "@/store/useWorkspace";
 import ConnectionsPane from "./data-source/ConnectionsPane";
 import DataGrid from "./data-source/DataGrid";
 import FieldsTable from "./data-source/FieldsTable";
 import GridToolbar from "./data-source/GridToolbar";
+import ModelCanvas from "./data-source/ModelCanvas";
+import TablePreview from "./data-source/TablePreview";
 
 export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void }) {
   const dataset = useWorkspace((s) => s.dataset);
+  const source = useWorkspace((s) => s.dataSource);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [limit, setLimit] = useState("100");
   const [page, setPage] = useState(0);
   const [showMeta, setShowMeta] = useState(true);
@@ -31,95 +35,89 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
     ...previewOptions(dataset?.version ?? 0, dataset?.fields ?? [], size, current * size),
     enabled: !!dataset,
   });
-  if (!dataset) return null;
+  if (!dataset || !source) return null;
 
-  const ext = dataset.name.split(".").pop()?.toLowerCase() ?? "";
-  const baseName = dataset.name.replace(/\.[^.]+$/, "");
-  // An Excel source names its table after the loaded sheet. Read on each render: switching a
-  // sheet goes through setDataset, which re-renders this tab.
-  const sheets = openExcelSheets(dataset.name);
-  const tableName = sheets?.active ?? dataset.name;
+  const main = source.tables[0];
+  // A removed table, or one from a data source that was replaced, falls back to the main table
+  const selected = source.tables.find((t) => t.id === selectedId) ?? main;
+  const tableName = main.name;
+  // Not React state: read on each render, and every add or replace re-renders this tab
+  const workbook = openWorkbookSheets();
 
   return (
     <div className="flex h-full">
       <ConnectionsPane
-        dataset={dataset}
-        ext={ext}
-        baseName={baseName}
-        sheets={sheets}
+        source={source}
+        workbook={workbook}
         paneKey={connPane.key}
         style={{ width: connPane.size }}
       />
       <ResizeHandle pane={connPane} label="Resize Connections" className="hidden md:block" />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* canvas */}
-        <section
-          data-pane={canvasPane.key}
-          className="shrink-0 overflow-hidden border-b px-6 py-4"
+        <ModelCanvas
+          source={source}
+          selectedId={selected.id}
+          onSelect={setSelectedId}
+          paneKey={canvasPane.key}
           style={{ height: canvasPane.size }}
-        >
-          <div className="flex items-center gap-2">
-            <IconDatabase className="size-5 text-muted-foreground" />
-            <h1 className="truncate text-2xl font-light">{baseName}</h1>
-            <div className="ml-auto hidden items-center gap-5 text-sm sm:flex">
-              <span className="text-muted-foreground">Connection</span>
-              <span className="flex items-center gap-1.5">
-                <span className="grid size-3.5 place-items-center rounded-full border border-foreground/60">
-                  <span className="size-1.5 rounded-full bg-foreground" />
-                </span>
-                In browser
-              </span>
-            </div>
-          </div>
-          <div className="mt-7 inline-flex items-center gap-2 rounded-sm border border-dimension/50 bg-dimension-muted px-3 py-1.5 text-sm font-medium shadow-xs">
-            <IconTable className="size-4 text-dimension" />
-            {tableName}
-          </div>
-        </section>
+        />
 
         <ResizeHandle pane={canvasPane} label="Resize canvas" orientation="horizontal" />
 
-        <GridToolbar
-          dataset={dataset}
-          tableName={tableName}
-          page={current}
-          pageCount={pageCount}
-          limit={limit}
-          onPage={setPage}
-          onLimit={(next) => {
-            setLimit(next);
-            setPage(0);
-          }}
-          onOpenSheet={onOpenSheet}
-        />
+        {selected.id !== main.id && (
+          <TablePreview
+            key={selected.id}
+            table={selected}
+            version={dataset.version}
+            isRelated={source.relationships.some((r) => r.tableId === selected.id)}
+          />
+        )}
 
-        <div className="flex min-h-0 flex-1">
-          {showMeta && (
-            <FieldsTable
+        {selected.id === main.id && (
+          <>
+            <GridToolbar
               dataset={dataset}
               tableName={tableName}
-              paneKey={metaPane.key}
-              style={{ width: metaPane.size }}
-              onHide={() => setShowMeta(false)}
+              page={current}
+              pageCount={pageCount}
+              limit={limit}
+              onPage={setPage}
+              onLimit={(next) => {
+                setLimit(next);
+                setPage(0);
+              }}
+              onOpenSheet={onOpenSheet}
             />
-          )}
-          {showMeta && (
-            <ResizeHandle pane={metaPane} label="Resize Fields" className="hidden lg:block" />
-          )}
-          {!showMeta && (
-            <button
-              type="button"
-              onClick={() => setShowMeta(true)}
-              aria-label="Show fields"
-              className="hidden w-6 shrink-0 place-items-center border-r text-muted-foreground hover:bg-muted lg:grid"
-            >
-              <IconChevronRight className="size-4" />
-            </button>
-          )}
 
-          <DataGrid dataset={dataset} tableName={tableName} rows={preview.data ?? []} />
-        </div>
+            <div className="flex min-h-0 flex-1">
+              {showMeta && (
+                <FieldsTable
+                  dataset={dataset}
+                  tableName={tableName}
+                  paneKey={metaPane.key}
+                  style={{ width: metaPane.size }}
+                  onHide={() => setShowMeta(false)}
+                />
+              )}
+              {showMeta && (
+                <ResizeHandle pane={metaPane} label="Resize Fields" className="hidden lg:block" />
+              )}
+              {!showMeta && (
+                <button
+                  type="button"
+                  onClick={() => setShowMeta(true)}
+                  aria-label="Show fields"
+                  className="hidden w-6 shrink-0 place-items-center border-r text-muted-foreground hover:bg-muted lg:grid"
+                >
+                  <IconChevronRight className="size-4" />
+                </button>
+              )}
+
+              <DataGrid dataset={dataset} tableName={tableName} rows={preview.data ?? []} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

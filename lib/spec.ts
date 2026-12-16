@@ -119,7 +119,8 @@ export const emptySpec = (): ViewSpec => ({
 });
 
 // A worksheet: one view on the workbook's data source
-export type Sheet = { id: string; name: string; spec: ViewSpec };
+// hidden: Tableau's Hide Sheet; only takes effect while the sheet is on a dashboard
+export type Sheet = { id: string; name: string; spec: ViewSpec; hidden?: boolean };
 
 // A counter, not crypto.randomUUID: that is missing on plain-http LAN addresses
 let sheetCount = 0;

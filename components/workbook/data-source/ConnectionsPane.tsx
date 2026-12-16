@@ -1,10 +1,12 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
-import { IconPlus, IconTable } from "@tabler/icons-react";
+import { IconFilePlus, IconPlus } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Dataset } from "@/lib/types";
+import type { DataSource } from "@/lib/dataSource";
 import ExcelSheetList from "./ExcelSheetList";
+import { useAddTable } from "./useAddTable";
 
 const SOURCE_LABEL: Record<string, string> = {
   csv: "Text file",
@@ -29,16 +31,19 @@ function PaneHeading({
 }
 
 type Props = {
-  dataset: Dataset;
-  ext: string;
-  baseName: string;
-  sheets: { names: string[]; active: string } | null;
+  source: DataSource;
+  workbook: { fileName: string; names: string[] } | null;
   style: React.CSSProperties;
   paneKey: string;
 };
 
-// The left pane: the connection, then the tables it offers
-export default function ConnectionsPane({ dataset, ext, baseName, sheets, style, paneKey }: Props) {
+// The left pane: the connection, the open Excel file's sheets, and a way to add another file
+export default function ConnectionsPane({ source, workbook, style, paneKey }: Props) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const { adding, addFile } = useAddTable();
+  const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
+  const onCanvas = new Set(source.tables.map((t) => t.name));
+
   return (
     <aside
       data-pane={paneKey}
@@ -67,28 +72,43 @@ export default function ConnectionsPane({ dataset, ext, baseName, sheets, style,
       </PaneHeading>
       <div className="px-3">
         <div className="rounded-md border bg-background px-3 py-2">
-          <p className="truncate text-sm font-medium">{baseName}</p>
+          <p className="truncate text-sm font-medium">{source.name.replace(/\.[^.]+$/, "")}</p>
           <p className="text-xs text-muted-foreground">{SOURCE_LABEL[ext] ?? "File"}</p>
         </div>
       </div>
 
-      <div className="mt-4 border-t">
-        <PaneHeading>{ext.startsWith("xls") ? "Sheets" : "Files"}</PaneHeading>
-        {sheets ? (
-          <ExcelSheetList fileName={dataset.name} sheets={sheets} />
-        ) : (
-          <div className="px-2">
-            <div className="flex items-center gap-2 rounded-md bg-muted px-2 py-1.5 text-sm">
-              <IconTable className="size-4 text-muted-foreground" />
-              <span className="truncate">{dataset.name}</span>
-            </div>
-            {ext.startsWith("xls") && (
-              <p className="px-2 pt-2 text-xs text-muted-foreground">
-                Open the file again to see its other sheets.
-              </p>
-            )}
-          </div>
-        )}
+      {workbook && (
+        <div className="mt-4 border-t">
+          <PaneHeading>Sheets</PaneHeading>
+          <ExcelSheetList fileName={workbook.fileName} names={workbook.names} onCanvas={onCanvas} />
+        </div>
+      )}
+
+      <div className="mt-4 border-t px-3 pt-3">
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".csv,.json,.xlsx,.xls"
+          className="hidden"
+          aria-label="Add a file to this data source"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) addFile(file);
+          }}
+        />
+        <button
+          type="button"
+          disabled={adding !== null}
+          onClick={() => fileInput.current?.click()}
+          className="flex w-full items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <IconFilePlus className="size-4" />
+          {adding ? `Adding ${adding}…` : "Add a file"}
+        </button>
+        <p className="pt-2 text-xs text-muted-foreground">
+          CSV, JSON or Excel. Drag a sheet or file onto the canvas to add it too.
+        </p>
       </div>
     </aside>
   );

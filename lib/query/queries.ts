@@ -11,6 +11,7 @@ import type { ChartPlan, SeriesPlan } from "../charts/pickChart";
 import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
 import * as compile from "./compile";
+import { TABLE } from "./sql";
 import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow, ChartView, Distinct, PaneCellRow, ScatterRow, XY } from "./types";
 
@@ -48,10 +49,17 @@ export function pieRankingOptions(version: number, plan: SeriesPlan, fields: Fie
   });
 }
 
-export function previewOptions(version: number, fields: Field[], limit: number, offset: number) {
+export function previewOptions(
+  version: number,
+  fields: Field[],
+  limit: number,
+  offset: number,
+  from: string = TABLE,
+) {
   return queryOptions({
-    queryKey: ["duckdb", version, "preview", limit, offset],
-    queryFn: () => runQuery<Record<string, unknown>>(compile.compileRows(fields, { limit, offset })),
+    queryKey: ["duckdb", version, "preview", from, limit, offset],
+    queryFn: () =>
+      runQuery<Record<string, unknown>>(compile.compileRows(fields, { limit, offset }, from)),
     staleTime: Infinity,
     placeholderData: (previous) => previous,
   });

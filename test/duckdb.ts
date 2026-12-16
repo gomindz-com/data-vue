@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
+import type { AsyncDuckDB, AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
 import { convertGroupedNumbers, readFields } from "@/lib/duckdb/schema";
 import type { Query } from "@/lib/query/types";
 import type { Field } from "@/lib/types";
@@ -18,6 +18,7 @@ type NodeDuckDB = {
   instantiate(): Promise<void>;
   connect(): Connection;
   registerFileText(name: string, text: string): void;
+  dropFile(name: string): void;
 };
 
 const DIST = path.join(process.cwd(), "node_modules/@duckdb/duckdb-wasm/dist");
@@ -41,8 +42,8 @@ export async function createTestDb() {
     conn.query("DROP TABLE IF EXISTS data");
     db.registerFileText("upload.csv", readFileSync(file, "utf8"));
     conn.query("CREATE TABLE data AS SELECT * FROM read_csv('upload.csv', header = true, null_padding = true)");
-    await convertGroupedNumbers(asAsync, await readFields(asAsync));
-    return readFields(asAsync);
+    await convertGroupedNumbers(asAsync, "data", await readFields(asAsync, "data"));
+    return readFields(asAsync, "data");
   }
 
   function run<T>(query: Query): T[] {
@@ -54,7 +55,14 @@ export async function createTestDb() {
     }
   }
 
-  return { loadCsv, run, connection: asAsync };
+  // Stands in for the app's getDb() (lib/duckdb/db.ts), for code that loads files itself
+  const appDb = {
+    connect: async () => ({ query: async (sql: string) => conn.query(sql), close: async () => {} }),
+    registerFileText: async (name: string, text: string) => db.registerFileText(name, text),
+    dropFile: async (name: string) => db.dropFile(name),
+  } as unknown as AsyncDuckDB;
+
+  return { loadCsv, run, connection: asAsync, appDb };
 }
 
 // A field by name, failing loudly when a test names one that isn't there

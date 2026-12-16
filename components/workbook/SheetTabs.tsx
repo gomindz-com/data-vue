@@ -1,10 +1,9 @@
 "use client"
 
-// The worksheet tabs in the bottom bar: one per sheet, right-click for Rename,
-// Duplicate and Delete, double-click to rename in place.
+// The worksheet tabs in the bottom bar: one per sheet, right-click for Rename, Duplicate,
+// Hide and Delete, double-click to rename in place, drag to reorder.
 
-import { useEffect, useRef, useState } from "react"
-import { toast } from "sonner"
+import { useEffect, useState } from "react"
 import { IconChartBar } from "@tabler/icons-react"
 import { TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -14,50 +13,11 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
+import { sheetIdsOf } from "@/lib/spec"
+import { cn } from "@/lib/utils"
 import { useWorkspace } from "@/store/useWorkspace"
-
-// In-place rename for sheet and dashboard tabs. `rename` returns false for a blank or taken name.
-export function RenameInput({
-  name,
-  rename,
-  onDone,
-}: {
-  name: string
-  rename: (value: string) => boolean
-  onDone: () => void
-}) {
-  const cancelled = useRef(false)
-
-  function save(value: string) {
-    if (cancelled.current) return
-    if (!rename(value)) {
-      toast.error(
-        value.trim() === ""
-          ? "A name can't be empty."
-          : `A sheet or dashboard named "${value.trim()}" already exists.`
-      )
-    }
-    onDone()
-  }
-
-  return (
-    <input
-      autoFocus
-      defaultValue={name}
-      aria-label={`Rename ${name}`}
-      onFocus={(e) => e.currentTarget.select()}
-      onBlur={(e) => save(e.currentTarget.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur()
-        if (e.key === "Escape") {
-          cancelled.current = true
-          onDone()
-        }
-      }}
-      className="h-full w-32 border-r bg-background px-3 text-[13px] ring-2 ring-brand outline-none ring-inset"
-    />
-  )
-}
+import RenameInput from "./RenameInput"
+import { useTabDrag } from "./useTabDrag"
 
 export default function SheetTabs({
   tabClass,
@@ -67,39 +27,59 @@ export default function SheetTabs({
   onOpenSheet: () => void // leave the Data Source page
 }) {
   const sheets = useWorkspace((s) => s.sheets)
+  const dashboards = useWorkspace((s) => s.dashboards)
   const activeSheetId = useWorkspace((s) => s.activeSheetId)
   const activeDashboardId = useWorkspace((s) => s.activeDashboardId)
-  const dashboardCount = useWorkspace((s) => s.dashboards.length)
   const duplicateSheet = useWorkspace((s) => s.duplicateSheet)
   const deleteSheet = useWorkspace((s) => s.deleteSheet)
   const renameSheet = useWorkspace((s) => s.renameSheet)
+  const moveSheet = useWorkspace((s) => s.moveSheet)
+  const setSheetsHidden = useWorkspace((s) => s.setSheetsHidden)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const { overId, dragProps } = useTabDrag("sheet", moveSheet)
 
   // A new or reopened tab (sheet or dashboard) may sit past the edge of a long strip: bring it into view
   useEffect(() => {
     document
       .querySelector("[role=tab][aria-selected=true]")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [activeSheetId, activeDashboardId, sheets.length, dashboardCount])
+  }, [activeSheetId, activeDashboardId, sheets.length, dashboards.length])
+
+  const onDashboards = new Set(dashboards.flatMap((d) => sheetIdsOf(d)))
 
   return (
     <>
-      {sheets.map((sheet) =>
-        editingId === sheet.id ? (
-          <RenameInput
-            key={sheet.id}
-            name={sheet.name}
-            rename={(value) => renameSheet(sheet.id, value)}
-            onDone={() => setEditingId(null)}
-          />
-        ) : (
+      {sheets.map((sheet, index) => {
+        // A hidden sheet opened from a dashboard still shows its tab while it is on screen
+        const isOnScreen = sheet.id === activeSheetId && activeDashboardId === null
+        const isHidden = sheet.hidden && onDashboards.has(sheet.id) && !isOnScreen
+        if (isHidden) return null
+
+        if (editingId === sheet.id) {
+          return (
+            <RenameInput
+              key={sheet.id}
+              name={sheet.name}
+              rename={(value) => renameSheet(sheet.id, value)}
+              onDone={() => setEditingId(null)}
+            />
+          )
+        }
+
+        return (
           <ContextMenu key={sheet.id}>
-            <ContextMenuTrigger className="flex h-full shrink-0">
+            <ContextMenuTrigger
+              {...dragProps(sheet.id, index)}
+              className={cn(
+                "flex h-full shrink-0",
+                overId === sheet.id && "shadow-[inset_2px_0_0_var(--brand)]"
+              )}
+            >
               <TabsTrigger
                 value={sheet.id}
                 className={tabClass}
                 onDoubleClick={() => setEditingId(sheet.id)}
-                title="Double-click to rename. Right-click for more."
+                title="Double-click to rename. Drag to move. Right-click for more."
               >
                 <IconChartBar />
                 <span className="max-w-40 truncate">{sheet.name}</span>
@@ -107,10 +87,8 @@ export default function SheetTabs({
             </ContextMenuTrigger>
             {/* finalFocus off: returning focus to the last-focused tab would steal it from the
                 rename box (closing it) and could switch sheets */}
-            <ContextMenuContent className="w-44" finalFocus={false}>
-              <ContextMenuItem onClick={() => setEditingId(sheet.id)}>
-                Rename
-              </ContextMenuItem>
+            <ContextMenuContent className="w-52" finalFocus={false}>
+              <ContextMenuItem onClick={() => setEditingId(sheet.id)}>Rename</ContextMenuItem>
               <ContextMenuItem
                 onClick={() => {
                   duplicateSheet(sheet.id)
@@ -118,6 +96,12 @@ export default function SheetTabs({
                 }}
               >
                 Duplicate
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={!onDashboards.has(sheet.id)}
+                onClick={() => setSheetsHidden([sheet.id], true)}
+              >
+                {onDashboards.has(sheet.id) ? "Hide sheet" : "Hide sheet (add it to a dashboard first)"}
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem
@@ -130,7 +114,7 @@ export default function SheetTabs({
             </ContextMenuContent>
           </ContextMenu>
         )
-      )}
+      })}
     </>
   )
 }

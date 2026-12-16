@@ -27,7 +27,7 @@ type FileInfo = Pick<ImportProgress, "fileName" | "fileSize" | "source">;
 
 export function useImportFile() {
   const router = useRouter();
-  const setDataset = useWorkspace((s) => s.setDataset);
+  const openDataSource = useWorkspace((s) => s.openDataSource);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
 
   function enterStage(stage: ImportStage, info: FileInfo) {
@@ -46,13 +46,17 @@ export function useImportFile() {
       enterStage("starting", info);
       await getDb();
       enterStage("reading", info);
-      const dataset = await loadFile(file);
-      setDataset(dataset);
+      const opened = await loadFile(file);
+      openDataSource(opened);
       // Left set on success: the page stays on "opening" until the workbook replaces it
       enterStage("opening", info);
       setProgress(
         (prev) =>
-          prev && { ...prev, rowCount: dataset.rowCount, fieldCount: dataset.fields.length },
+          prev && {
+            ...prev,
+            rowCount: opened.dataset.rowCount,
+            fieldCount: opened.dataset.fields.length,
+          },
       );
       router.push("/workbook");
     } catch (err) {

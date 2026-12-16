@@ -1,83 +1,95 @@
 "use client";
 
 import { useState } from "react";
-import { IconLoader2, IconTable } from "@tabler/icons-react";
+import { IconCheck, IconLoader2, IconTable } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { loadExcelSheet } from "@/lib/loaders";
-import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/store/useWorkspace";
+import { SHEET_DRAG_TYPE, useAddTable } from "./useAddTable";
 
-type Props = { fileName: string; sheets: { names: string[]; active: string } };
+type Props = { fileName: string; names: string[]; onCanvas: Set<string> };
 
-// Every sheet of the workbook. Only one loads at a time, as the "data" table the charts read,
-// and setDataset starts a fresh workbook, so switching asks first.
-export default function ExcelSheetList({ fileName, sheets }: Props) {
-  const setDataset = useWorkspace((s) => s.setDataset);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const [loading, setLoading] = useState<string | null>(null);
+// Every sheet of the open Excel file. Drag one onto the canvas, or click it to add it as a table
+// or to start over from it (that clears the worksheets, so it says so first).
+export default function ExcelSheetList({ fileName, names, onCanvas }: Props) {
+  const openDataSource = useWorkspace((s) => s.openDataSource);
+  const { adding, addSheet } = useAddTable();
+  const [open, setOpen] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
 
-  async function switchTo(sheetName: string) {
-    setConfirming(null);
-    setLoading(sheetName);
+  async function replaceWith(sheetName: string) {
+    setOpen(null);
+    setReplacing(sheetName);
     try {
-      setDataset(await loadExcelSheet(fileName, sheetName));
+      openDataSource(await loadExcelSheet(fileName, sheetName));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not load that sheet");
     } finally {
-      setLoading(null);
+      setReplacing(null);
     }
   }
 
+  const busy = adding !== null || replacing !== null;
+
   return (
     <ul className="space-y-0.5 px-2">
-      {sheets.names.map((name) => {
-        const isActive = name === sheets.active;
-        const rowClass = cn(
-          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
-          isActive ? "bg-muted font-medium" : "hover:bg-muted/60",
-        );
-        const icon =
-          loading === name ? (
-            <IconLoader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-          ) : (
-            <IconTable className="size-4 shrink-0 text-muted-foreground" />
-          );
-
-        if (isActive) {
-          return (
-            <li key={name} className={rowClass} aria-current="true">
-              {icon}
-              <span className="truncate">{name}</span>
-            </li>
-          );
+      {names.map((name) => {
+        const isOnCanvas = onCanvas.has(name);
+        let icon = <IconTable className="size-4 shrink-0 text-muted-foreground" />;
+        if (adding === name || replacing === name) {
+          icon = <IconLoader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />;
         }
 
         return (
           <li key={name}>
-            <Popover
-              open={confirming === name}
-              onOpenChange={(open) => setConfirming(open ? name : null)}
-            >
+            <Popover open={open === name} onOpenChange={(next) => setOpen(next ? name : null)}>
               <PopoverTrigger
-                render={<button type="button" className={rowClass} disabled={loading !== null} />}
+                render={
+                  <button
+                    type="button"
+                    draggable={!isOnCanvas}
+                    onDragStart={(e) => e.dataTransfer.setData(SHEET_DRAG_TYPE, name)}
+                    disabled={busy}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60"
+                  />
+                }
               >
                 {icon}
                 <span className="truncate">{name}</span>
+                {isOnCanvas && (
+                  <IconCheck aria-label="on the canvas" className="ml-auto size-4 text-dimension" />
+                )}
               </PopoverTrigger>
               <PopoverContent side="right" className="w-72 space-y-3">
-                <PopoverTitle>Load the sheet “{name}”?</PopoverTitle>
-                <p className="text-sm text-muted-foreground">
-                  This starts a new workbook from that sheet. Your worksheets and dashboards are
-                  cleared.
-                </p>
-                <div className="flex justify-end gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>
-                    Cancel
+                <PopoverTitle>{name}</PopoverTitle>
+                {isOnCanvas ? (
+                  <p className="text-sm text-muted-foreground">This sheet is on the canvas.</p>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={() => {
+                      setOpen(null);
+                      addSheet(name);
+                    }}
+                  >
+                    Add to data source
                   </Button>
-                  <Button size="sm" onClick={() => switchTo(name)}>
-                    Load sheet
+                )}
+                <div className="space-y-1.5 border-t pt-3">
+                  <p className="text-xs text-muted-foreground">
+                    Or start a new workbook from this sheet alone. Your worksheets and dashboards
+                    are cleared.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => replaceWith(name)}
+                  >
+                    Replace data source
                   </Button>
                 </div>
               </PopoverContent>

@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
-import { renameColumn, retypeField } from "@/lib/duckdb/load";
+import type { DataSource } from "@/lib/dataSource";
+import { changeField, type Opened, removeTable, renameColumn } from "@/lib/duckdb/load";
 import {
   emptySpec,
   grainOf,
@@ -46,6 +47,8 @@ type Snapshot = {
 type HistoryEntry = { before: Snapshot; after: Snapshot };
 
 type State = {
+  // What lib/duckdb/load.ts last returned: the tables, and the view the charts read
+  dataSource: DataSource | null;
   dataset: Dataset | null;
   // Display formats set on the Data Source page, by field name; a field without one shows as before
   fieldFormats: Record<string, FieldFormat>;
@@ -60,7 +63,12 @@ type State = {
   status: ViewStatus | null;
   lastEdit: string | null; // key of the last coalescing edit
 
-  setDataset: (dataset: Dataset) => void;
+  // A file opened from the start page (or another Excel sheet) starts a fresh workbook
+  openDataSource: (opened: Opened) => void;
+  // A table added to the data source; no field changes, so sheets and undo stay as they are
+  addTable: (opened: Opened) => void;
+  // Its fields leave every sheet. Throws for the main table while other tables remain.
+  removeTable: (id: string) => Promise<void>;
   setFieldFormat: (name: string, format: FieldFormat | null) => void;
   updateField: (name: string, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;
   // Renames the column and every use of it on every sheet; throws on an empty or taken name
@@ -95,12 +103,16 @@ type State = {
   duplicateSheet: (id: string) => void;
   renameSheet: (id: string, name: string) => boolean; // false: blank or taken
   deleteSheet: (id: string) => void;
+  moveSheet: (id: string, toIndex: number) => void;
+  // Only sheets on a dashboard can be hidden: they stay reachable through it
+  setSheetsHidden: (ids: string[], hidden: boolean) => void;
   setActiveSheet: (id: string) => void;
 
   // Dashboards. All but setActiveDashboard are undoable.
   addDashboard: () => void;
   renameDashboard: (id: string, name: string) => boolean; // false: blank or taken
   deleteDashboard: (id: string) => void;
+  moveDashboard: (id: string, toIndex: number) => void;
   setActiveDashboard: (id: string) => void;
   // newRowHeight: used when the target makes a new row (short for a card, tall for a chart)
   addToDashboard: (
@@ -158,6 +170,15 @@ function nameTaken(state: State, name: string, exceptId: string) {
 }
 
 const MIN_ROW_HEIGHT = 100; // a card's number and caption still fit
+
+// A hidden sheet that is on no dashboard any more would be unreachable: unhide it, as Tableau does
+function unhideStranded(sheets: Sheet[], dashboards: Dashboard[]): Sheet[] {
+  const onDashboards = new Set(dashboards.flatMap((d) => sheetIdsOf(d)));
+  return sheets.map((sheet) => {
+    if (!sheet.hidden || onDashboards.has(sheet.id)) return sheet;
+    return { ...sheet, hidden: false };
+  });
+}
 
 // Takes a sheet's tile out of the rows. Its row-mates widen in proportion; an emptied row goes.
 function withoutTile(rows: DashboardRow[], sheetId: string): DashboardRow[] {
@@ -241,6 +262,33 @@ function mapPills(spec: ViewSpec, fn: (p: Pill) => Pill): ViewSpec {
   };
 }
 
+// Takes fields that no longer exist off every shelf, and drops their filters and Top N rankings
+function withoutFields(spec: ViewSpec, gone: Set<string>): ViewSpec {
+  const keep = (pill: Pill | null) => (pill && !gone.has(pill.field) ? pill : null);
+  const filters: Filter[] = [];
+  for (const filter of spec.filters) {
+    if (gone.has(filter.field)) continue;
+    if (filter.kind === "values" && filter.top && gone.has(filter.top.by)) {
+      const withoutTop = { ...filter };
+      delete withoutTop.top;
+      filters.push(withoutTop);
+    } else {
+      filters.push(filter);
+    }
+  }
+  return {
+    ...spec,
+    columns: spec.columns.filter((p) => !gone.has(p.field)),
+    rows: spec.rows.filter((p) => !gone.has(p.field)),
+    color: keep(spec.color),
+    label: keep(spec.label),
+    size: keep(spec.size),
+    detail: spec.detail.filter((p) => !gone.has(p.field)),
+    tooltip: spec.tooltip.filter((p) => !gone.has(p.field)),
+    filters,
+  };
+}
+
 function withoutPill(spec: ViewSpec, shelf: ShelfId, index: number): ViewSpec {
   if (shelf === "color") return { ...spec, color: null };
   if (shelf === "label") return { ...spec, label: null };
@@ -281,6 +329,7 @@ export function newPill(field: Field): Pill {
 const firstSheet = newSheet("Sheet 1");
 
 export const useWorkspace = create<State>((set, get) => ({
+  dataSource: null,
   dataset: null,
   fieldFormats: {},
   sheets: [firstSheet],
@@ -295,10 +344,11 @@ export const useWorkspace = create<State>((set, get) => ({
   lastEdit: null,
 
   // A new data source starts a fresh workbook with one empty sheet
-  setDataset: (dataset) => {
+  openDataSource: (opened) => {
     const sheet = newSheet("Sheet 1");
     set({
-      dataset,
+      dataSource: opened.source,
+      dataset: opened.dataset,
       fieldFormats: {},
       sheets: [sheet],
       dashboards: [],
@@ -309,6 +359,40 @@ export const useWorkspace = create<State>((set, get) => ({
       openFilter: null,
       status: null,
       lastEdit: null,
+    });
+  },
+
+  addTable: (opened) => set({ dataSource: opened.source, dataset: opened.dataset }),
+
+  // Undo can't bring a dropped table back, so history resets when fields go with it
+  removeTable: async (id) => {
+    const opened = await removeTable(id);
+    set((state) => {
+      const remaining = new Set(opened.dataset.fields.map((f) => f.name));
+      const gone = new Set<string>();
+      for (const field of state.dataset?.fields ?? []) {
+        if (!remaining.has(field.name)) gone.add(field.name);
+      }
+      if (gone.size === 0) return { dataSource: opened.source, dataset: opened.dataset };
+
+      const sheets = state.sheets.map((sheet) => ({
+        ...sheet,
+        spec: withoutFields(sheet.spec, gone),
+      }));
+      const fieldFormats = { ...state.fieldFormats };
+      for (const name of gone) delete fieldFormats[name];
+      let openFilter = state.openFilter;
+      if (openFilter && gone.has(openFilter)) openFilter = null;
+
+      return {
+        dataSource: opened.source,
+        dataset: opened.dataset,
+        sheets,
+        fieldFormats,
+        openFilter,
+        past: [],
+        future: [],
+      };
     });
   },
 
@@ -323,14 +407,10 @@ export const useWorkspace = create<State>((set, get) => ({
     const role = patch.role ?? (patch.type ? defaultRole(patch.type) : current.role);
     const updated: Field = { ...current, type, role };
 
-    let version = dataset.version;
-    if (type !== current.type) version = await retypeField(current, type);
+    // Changes in load.ts run one at a time, so what it returns already includes earlier ones
+    const opened = await changeField(name, { type, role });
 
     set((state) => {
-      // Build on the latest state: another type change may have finished while this one ran
-      const latest = state.dataset;
-      if (!latest) return state;
-
       // A number format means nothing on text, nor a date format on a number: a new type drops it
       const fieldFormats = { ...state.fieldFormats };
       if (type !== current.type) delete fieldFormats[name];
@@ -345,11 +425,8 @@ export const useWorkspace = create<State>((set, get) => ({
       });
 
       return {
-        dataset: {
-          ...latest,
-          version: Math.max(version, latest.version),
-          fields: latest.fields.map((f) => (f.name === name ? updated : f)),
-        },
+        dataSource: opened.source,
+        dataset: opened.dataset,
         sheets,
         fieldFormats,
         past: [],
@@ -370,12 +447,9 @@ export const useWorkspace = create<State>((set, get) => ({
     );
     if (clash) throw new Error(`There is already a field called "${to}".`);
 
-    const version = await renameColumn(name, to);
+    const opened = await renameColumn(name, to);
 
     set((state) => {
-      const latest = state.dataset;
-      if (!latest) return state;
-
       const sheets = state.sheets.map((sheet) => {
         const spec = mapPills(sheet.spec, (p) => (p.field === name ? { ...p, field: to } : p));
         spec.filters = spec.filters.map((filter) => {
@@ -401,11 +475,8 @@ export const useWorkspace = create<State>((set, get) => ({
       }
 
       return {
-        dataset: {
-          ...latest,
-          version: Math.max(version, latest.version),
-          fields: latest.fields.map((f) => (f.name === name ? { ...f, name: to } : f)),
-        },
+        dataSource: opened.source,
+        dataset: opened.dataset,
         sheets,
         openFilter,
         fieldFormats,
@@ -630,6 +701,33 @@ export const useWorkspace = create<State>((set, get) => ({
       };
     }),
 
+  moveSheet: (id, toIndex) =>
+    set((state) => {
+      const from = state.sheets.findIndex((sheet) => sheet.id === id);
+      if (from === -1 || from === toIndex) return state;
+      const sheets = [...state.sheets];
+      const [moved] = sheets.splice(from, 1);
+      sheets.splice(toIndex, 0, moved);
+      return commitWorkbook(state, { sheets });
+    }),
+
+  setSheetsHidden: (ids, hidden) =>
+    set((state) => {
+      const onDashboards = new Set(state.dashboards.flatMap((d) => sheetIdsOf(d)));
+      const targets = ids.filter((id) => !hidden || onDashboards.has(id));
+      if (targets.length === 0) return state;
+      const sheets = state.sheets.map((s) => (targets.includes(s.id) ? { ...s, hidden } : s));
+
+      // Hiding the sheet on screen opens a dashboard that shows it, so a tab stays selected
+      let activeDashboardId = state.activeDashboardId;
+      const hidesOpenSheet = hidden && activeDashboardId === null && targets.includes(state.activeSheetId);
+      if (hidesOpenSheet) {
+        const showing = state.dashboards.find((d) => sheetIdsOf(d).includes(state.activeSheetId));
+        if (showing) activeDashboardId = showing.id;
+      }
+      return commitWorkbook(state, { sheets, activeDashboardId });
+    }),
+
   // Moving between sheets isn't an undo step, as in Tableau. Opening a sheet leaves any dashboard.
   setActiveSheet: (id) =>
     set((state) => {
@@ -675,9 +773,20 @@ export const useWorkspace = create<State>((set, get) => ({
     set((state) => {
       if (!state.dashboards.some((d) => d.id === id)) return state;
       const dashboards = state.dashboards.filter((d) => d.id !== id);
+      const sheets = unhideStranded(state.sheets, dashboards);
       let activeDashboardId = state.activeDashboardId;
       if (id === activeDashboardId) activeDashboardId = null;
-      return commitWorkbook(state, { dashboards, activeDashboardId });
+      return commitWorkbook(state, { sheets, dashboards, activeDashboardId });
+    }),
+
+  moveDashboard: (id, toIndex) =>
+    set((state) => {
+      const from = state.dashboards.findIndex((d) => d.id === id);
+      if (from === -1 || from === toIndex) return state;
+      const dashboards = [...state.dashboards];
+      const [moved] = dashboards.splice(from, 1);
+      dashboards.splice(toIndex, 0, moved);
+      return commitWorkbook(state, { dashboards });
     }),
 
   setActiveDashboard: (id) =>
@@ -739,7 +848,8 @@ export const useWorkspace = create<State>((set, get) => ({
 
       const rows = withoutTile(dashboard.rows, sheetId);
       const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
-      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+      const sheets = unhideStranded(state.sheets, dashboards);
+      return commitWorkbook(state, { sheets, dashboards, activeDashboardId: dashboardId });
     }),
 
   // Height and widths together, one call per finished drag, so any resize is one undo step

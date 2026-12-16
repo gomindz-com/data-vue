@@ -30,25 +30,25 @@ describe("loading", () => {
 describe("changing a column's type", () => {
   it("number to text prints whole numbers without .0", async () => {
     const fields = await db.loadCsv("test/fixtures/grouped.csv");
-    await changeColumnType(db.connection, fieldOf(fields, "amount"), "text");
-    const after = await readFields(db.connection);
+    await changeColumnType(db.connection, "data", fieldOf(fields, "amount"), "text");
+    const after = await readFields(db.connection, "data");
     const rows = db.run<Record<string, unknown>>(compileRows(after));
     expect(rows.map((r) => r.amount)).toEqual(["1200.5", "3000", "7"]);
   });
 
   it("text to number reads grouped numbers; anything else becomes empty", async () => {
     const fields = await db.loadCsv("test/fixtures/probe.csv");
-    await changeColumnType(db.connection, fieldOf(fields, "Item"), "number");
-    const rows = db.run<Record<string, unknown>>(compileRows(await readFields(db.connection)));
+    await changeColumnType(db.connection, "data", fieldOf(fields, "Item"), "number");
+    const rows = db.run<Record<string, unknown>>(compileRows(await readFields(db.connection, "data")));
     expect(rows.every((r) => r.Item === null)).toBe(true);
   });
 
   it("text to date reads ISO and month/day/year", async () => {
     const fields = await db.loadCsv("test/fixtures/probe.csv");
-    await changeColumnType(db.connection, fieldOf(fields, "When"), "text");
-    let current = await readFields(db.connection);
-    await changeColumnType(db.connection, fieldOf(current, "When"), "date");
-    current = await readFields(db.connection);
+    await changeColumnType(db.connection, "data", fieldOf(fields, "When"), "text");
+    let current = await readFields(db.connection, "data");
+    await changeColumnType(db.connection, "data", fieldOf(current, "When"), "date");
+    current = await readFields(db.connection, "data");
     expect(fieldOf(current, "When").type).toBe("date");
     const rows = db.run<Record<string, unknown>>(compileRows(current));
     expect(rows[0].When).toBe("2025-01-03");
@@ -56,10 +56,10 @@ describe("changing a column's type", () => {
 
   it("text to boolean reads true/false, 1/0 and yes/no", async () => {
     const fields = await db.loadCsv("test/fixtures/probe.csv");
-    await changeColumnType(db.connection, fieldOf(fields, "Flag"), "text");
-    let current = await readFields(db.connection);
-    await changeColumnType(db.connection, fieldOf(current, "Flag"), "boolean");
-    current = await readFields(db.connection);
+    await changeColumnType(db.connection, "data", fieldOf(fields, "Flag"), "text");
+    let current = await readFields(db.connection, "data");
+    await changeColumnType(db.connection, "data", fieldOf(current, "Flag"), "boolean");
+    current = await readFields(db.connection, "data");
     const rows = db.run<Record<string, unknown>>(compileRows(current));
     expect(rows.map((r) => r.Flag)).toEqual([true, false, true, null, false, true, true]);
   });

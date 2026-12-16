@@ -1,0 +1,108 @@
+// The data source's tables and the "data" view, against real DuckDB
+
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
+import { createTestDb } from "@/test/duckdb";
+import { addRows, changeField, openRows, removeTable, renameColumn } from "./load";
+
+const holder = vi.hoisted(() => ({ db: null as AsyncDuckDB | null }));
+vi.mock("./db", () => ({ getDb: async () => holder.db }));
+
+let db: Awaited<ReturnType<typeof createTestDb>>;
+beforeAll(async () => {
+  db = await createTestDb();
+  holder.db = db.appDb;
+});
+
+const staff = [
+  { Staff_ID: "S1", Facility_ID: "F1", Salary: 100 },
+  { Staff_ID: "S2", Facility_ID: "F2", Salary: 300 },
+];
+const facilities = [
+  { Facility_ID: "F1", Region: "Banjul" },
+  { Facility_ID: "F2", Region: "CRR" },
+];
+const cadres = [{ Cadre_Name: "Nurse" }];
+
+async function tablesInDb() {
+  const result = await db.connection.query(
+    "SELECT table_name, table_type FROM information_schema.tables ORDER BY table_name",
+  );
+  return result.toArray().map((row) => `${row.table_name}:${row.table_type}`);
+}
+
+describe("opening and adding", () => {
+  it("opens a file as one table with the view data over it", async () => {
+    const opened = await openRows("moh.xlsx", "Staff", staff);
+    expect(opened.source.tables.map((t) => t.name)).toEqual(["Staff"]);
+    expect(opened.dataset).toMatchObject({ name: "moh.xlsx", rowCount: 2 });
+    expect(opened.dataset.fields.map((f) => f.name)).toEqual(["Staff_ID", "Facility_ID", "Salary"]);
+    const views = (await tablesInDb()).filter((t) => t.startsWith("data:"));
+    expect(views).toEqual(["data:VIEW"]);
+  });
+
+  it("keeps both tables when two are added at once, and the view's fields stay the main table's", async () => {
+    await openRows("moh.xlsx", "Staff", staff);
+    const [first, second] = await Promise.all([
+      addRows("Facilities", facilities),
+      addRows("Cadres", cadres),
+    ]);
+    expect(first.source.tables.map((t) => t.name)).toEqual(["Staff", "Facilities"]);
+    expect(second.source.tables.map((t) => t.name)).toEqual(["Staff", "Facilities", "Cadres"]);
+    expect(second.dataset.fields.map((f) => f.name)).toEqual(["Staff_ID", "Facility_ID", "Salary"]);
+    expect(second.dataset.version).toBeGreaterThan(first.dataset.version);
+  });
+
+  it("drops the old data source's tables when another file opens", async () => {
+    await openRows("moh.xlsx", "Staff", staff);
+    await addRows("Facilities", facilities);
+    const opened = await openRows("other.json", "other.json", cadres);
+    const ids = opened.source.tables.map((t) => `${t.id}:BASE TABLE`);
+    expect(await tablesInDb()).toEqual(["data:VIEW", ...ids]);
+  });
+
+  it("refuses an empty file and leaves the open data source as it was", async () => {
+    const before = await openRows("moh.xlsx", "Staff", staff);
+    await expect(addRows("Empty", [])).rejects.toThrow(/no rows/);
+    const after = await changeField("Salary", { type: "number", role: "measure" });
+    expect(after.source.tables).toHaveLength(before.source.tables.length);
+  });
+});
+
+describe("removing", () => {
+  it("removes a lookup table, but not the main table while others remain", async () => {
+    const opened = await openRows("moh.xlsx", "Staff", staff);
+    const added = await addRows("Facilities", facilities);
+    await expect(removeTable(opened.source.tables[0].id)).rejects.toThrow(/main table/);
+
+    const lookupId = added.source.tables[1].id;
+    const removed = await removeTable(lookupId);
+    expect(removed.source.tables.map((t) => t.name)).toEqual(["Staff"]);
+    expect(await tablesInDb()).not.toContain(`${lookupId}:BASE TABLE`);
+  });
+});
+
+describe("changing a field", () => {
+  it("a new role keeps the version; a new type rewrites the column and bumps it", async () => {
+    const opened = await openRows("moh.xlsx", "Staff", staff);
+    const asDimension = await changeField("Salary", { type: "number", role: "dimension" });
+    expect(asDimension.dataset.version).toBe(opened.dataset.version);
+    expect(asDimension.dataset.fields[2].role).toBe("dimension");
+
+    const asText = await changeField("Salary", { type: "text", role: "dimension" });
+    expect(asText.dataset.version).toBeGreaterThan(opened.dataset.version);
+    const described = await db.connection.query("DESCRIBE data");
+    const salary = described.toArray().find((row) => row.column_name === "Salary");
+    expect(salary?.column_type).toBe("VARCHAR");
+  });
+
+  it("a rename reaches the view, and the role set before it survives", async () => {
+    await openRows("moh.xlsx", "Staff", staff);
+    await changeField("Salary", { type: "number", role: "dimension" });
+    const renamed = await renameColumn("Salary", "Monthly Pay");
+    const pay = renamed.dataset.fields.find((f) => f.name === "Monthly Pay");
+    expect(pay?.role).toBe("dimension");
+    const rows = await db.connection.query('SELECT sum("Monthly Pay") AS total FROM data');
+    expect(Number(rows.toArray()[0].total)).toBe(400);
+  });
+});

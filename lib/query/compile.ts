@@ -206,14 +206,19 @@ export function compileDistinct(field: Field, grain?: DateGrain): Query {
 }
 
 // Raw rows for the Data Source preview: plain numbers (not BigInt), dates and text as strings
-export function compileRows(fields: Field[], page?: { limit: number; offset: number }): Query {
+// from: the view by default; the Data Source page passes a table id (t_<n>) to preview one table
+export function compileRows(
+  fields: Field[],
+  page?: { limit: number; offset: number },
+  from: string = TABLE,
+): Query {
   const columns = fields.map((f) => {
     const column = quoteIdent(f.name);
     if (f.type === "number") return `CAST(${column} AS DOUBLE) AS ${column}`;
     if (f.type === "boolean") return column;
     return `CAST(${column} AS VARCHAR) AS ${column}`;
   });
-  let sql = `SELECT ${columns.join(", ")} FROM ${TABLE}`;
+  let sql = `SELECT ${columns.join(", ")} FROM ${quoteIdent(from)}`;
   if (page) sql += ` LIMIT ${Math.trunc(page.limit)} OFFSET ${Math.trunc(page.offset)}`;
   return { sql, params: [] };
 }

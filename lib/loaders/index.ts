@@ -1,29 +1,61 @@
-import type { Dataset } from "../types";
-import { loadCsvTable, loadRowsTable } from "../duckdb/load";
+import type { Opened } from "../duckdb/load";
+import { addCsv, addRows, openCsv, openRows } from "../duckdb/load";
 import { readJsonRows } from "./json";
-import { forgetExcelWorkbook, readExcelRows, readOpenSheet, setActiveSheet } from "./excel";
+import { forgetExcelWorkbook, openWorkbookSheets, readExcelRows, readOpenSheet } from "./excel";
 
-export async function loadFile(file: File): Promise<Dataset> {
+// Opens a file as a new data source; an Excel file opens its first sheet
+export async function loadFile(file: File): Promise<Opened> {
   const ext = file.name.split(".").pop()?.toLowerCase();
 
   switch (ext) {
     case "csv":
       forgetExcelWorkbook();
-      return loadCsvTable(file);
+      return openCsv(file);
     case "json":
       forgetExcelWorkbook();
-      return loadRowsTable(file.name, await readJsonRows(file));
+      return openRows(file.name, file.name, await readJsonRows(file));
     case "xlsx":
-    case "xls":
-      return loadRowsTable(file.name, await readExcelRows(file));
+    case "xls": {
+      const rows = await readExcelRows(file);
+      return openRows(file.name, firstSheetName(file.name), rows);
+    }
     default:
       throw new Error(`Unsupported file type: .${ext}`);
   }
 }
 
-// Replaces the "data" table with another sheet of the open Excel workbook
-export async function loadExcelSheet(fileName: string, sheetName: string): Promise<Dataset> {
-  const dataset = await loadRowsTable(fileName, readOpenSheet(sheetName));
-  setActiveSheet(sheetName);
-  return dataset;
+// Adds a file to the open data source as another table; an Excel file adds its first sheet
+export async function addFile(file: File): Promise<Opened> {
+  const ext = file.name.split(".").pop()?.toLowerCase();
+
+  switch (ext) {
+    case "csv":
+      return addCsv(file);
+    case "json":
+      return addRows(file.name, await readJsonRows(file));
+    case "xlsx":
+    case "xls": {
+      const rows = await readExcelRows(file);
+      return addRows(firstSheetName(file.name), rows);
+    }
+    default:
+      throw new Error(`Unsupported file type: .${ext}`);
+  }
+}
+
+// Replaces the data source with another sheet of the open Excel workbook
+export function loadExcelSheet(fileName: string, sheetName: string): Promise<Opened> {
+  return openRows(fileName, sheetName, readOpenSheet(sheetName));
+}
+
+// Adds another sheet of the open Excel workbook as a table
+export function addExcelSheet(sheetName: string): Promise<Opened> {
+  return addRows(sheetName, readOpenSheet(sheetName));
+}
+
+// readExcelRows has just read this file's first sheet
+function firstSheetName(fileName: string): string {
+  const sheets = openWorkbookSheets();
+  if (!sheets || sheets.names.length === 0) throw new Error(`${fileName} has no sheets.`);
+  return sheets.names[0];
 }

@@ -1,94 +1,269 @@
-// Puts an uploaded file into DuckDB as the table "data" and describes it as a Dataset.
-// Only one data source is open at a time, so each load replaces the table.
+// Puts uploaded files into DuckDB as tables t_<n> and the view "data" over them, and describes
+// the view as a Dataset. This module owns the data source; the store keeps a copy for the UI.
 
+import type { AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
 import type { Dataset, Field, Row } from "../types";
+import {
+  buildViewSql,
+  columnOf,
+  type DataSource,
+  type SourceTable,
+  viewFields,
+} from "../dataSource";
 import { quoteIdent, TABLE } from "../query/sql";
 import { getDb } from "./db";
 import { changeColumnType, convertGroupedNumbers, readFields } from "./schema";
+
+// What every change to the data source returns
+export type Opened = { source: DataSource; dataset: Dataset };
+
+// A file DuckDB can read, under one of our own registered names
+type Input = { select: string; release: () => Promise<unknown> };
 
 // Our own names for registered files, never the user's file name, so nothing user-typed reaches SQL
 const CSV_FILE = "upload.csv";
 const ROWS_FILE = "upload.json";
 
-// Counts every change to the table; see Dataset.version
+// The data source DuckDB holds now; its tables are DuckDB tables named by their ids
+let source: DataSource | null = null;
+// Numbers t_1, t_2, ... so a new table never reuses a dropped one's name
+let tableCount = 0;
+// Counts every change to the view; see Dataset.version
 let tableVersion = 0;
+// Changes run one at a time: each builds on the source the one before it left
+let queue: Promise<unknown> = Promise.resolve();
+
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = queue.then(work);
+  // A failed change must not block the next one
+  queue = run.catch(() => undefined);
+  return run;
+}
 
 // CSV goes straight from disk into DuckDB, without loading the whole file into JS
-export async function loadCsvTable(file: File): Promise<Dataset> {
+async function csvInput(file: File): Promise<Input> {
   const duckdb = await import("@duckdb/duckdb-wasm");
   const db = await getDb();
   await db.dropFile(CSV_FILE);
   await db.registerFileHandle(CSV_FILE, file, duckdb.DuckDBDataProtocol.BROWSER_FILEREADER, true);
   // header=true: the first line is always the header, even when every column is text.
   // null_padding: a row with too many or too few cells would otherwise derail type detection.
-  return createTable(
-    file.name,
-    `SELECT * FROM read_csv('${CSV_FILE}', header = true, null_padding = true)`,
-    () => db.dropFile(CSV_FILE),
-  );
+  return {
+    select: `SELECT * FROM read_csv('${CSV_FILE}', header = true, null_padding = true)`,
+    release: () => db.dropFile(CSV_FILE),
+  };
 }
 
 // JSON and Excel are parsed in JS (nesting and sheets need our rules), then handed over as JSON text
-export async function loadRowsTable(name: string, rows: Row[]): Promise<Dataset> {
+async function rowsInput(name: string, rows: Row[]): Promise<Input> {
   if (rows.length === 0) throw new Error(`${name} has no rows of data to chart.`);
   const db = await getDb();
   await db.dropFile(ROWS_FILE);
   await db.registerFileText(ROWS_FILE, JSON.stringify(rows));
   // sample_size = -1: look at every row, so a key that first appears late still becomes a column
-  return createTable(
-    name,
-    `SELECT * FROM read_json('${ROWS_FILE}', format = 'array', sample_size = -1)`,
-    () => db.dropFile(ROWS_FILE),
+  return {
+    select: `SELECT * FROM read_json('${ROWS_FILE}', format = 'array', sample_size = -1)`,
+    release: () => db.dropFile(ROWS_FILE),
+  };
+}
+
+// Opening a file starts a new data source with it as the only table
+export function openCsv(file: File): Promise<Opened> {
+  return oneAtATime(async () => openSource(file.name, file.name, await csvInput(file)));
+}
+
+// An Excel sheet's table is named after the sheet; the data source keeps the file's name
+export function openRows(sourceName: string, tableName: string, rows: Row[]): Promise<Opened> {
+  return oneAtATime(async () =>
+    openSource(sourceName, tableName, await rowsInput(tableName, rows)),
   );
 }
 
+// Adding a file puts it in the data source as a table that isn't related to anything yet
+export function addCsv(file: File): Promise<Opened> {
+  return oneAtATime(async () => addTable(file.name, await csvInput(file)));
+}
+
+export function addRows(name: string, rows: Row[]): Promise<Opened> {
+  return oneAtATime(async () => addTable(name, await rowsInput(name, rows)));
+}
+
 async function createTable(
+  conn: AsyncDuckDBConnection,
   name: string,
-  select: string,
-  releaseFile: () => Promise<unknown>,
-): Promise<Dataset> {
-  const db = await getDb();
-  const conn = await db.connect();
+  input: Input,
+): Promise<SourceTable> {
+  tableCount += 1;
+  const id = `t_${tableCount}`;
   try {
-    await conn.query(`CREATE OR REPLACE TABLE ${TABLE} AS ${select}`);
-    // The table holds its own copy now; the file registration is no longer needed
-    await releaseFile();
+    await conn.query(`CREATE TABLE ${quoteIdent(id)} AS ${input.select}`);
+  } finally {
+    // The table holds its own copy now (or failed); the file registration is no longer needed
+    await input.release();
+  }
 
-    const count = await conn.query(`SELECT count(*) AS n FROM ${TABLE}`);
-    const rowCount = Number(count.toArray()[0].n);
-    if (rowCount === 0) throw new Error(`${name} has no rows of data to chart.`);
+  const count = await conn.query(`SELECT count(*) AS n FROM ${quoteIdent(id)}`);
+  const rowCount = Number(count.toArray()[0].n);
+  if (rowCount === 0) {
+    await conn.query(`DROP TABLE ${quoteIdent(id)}`);
+    throw new Error(`${name} has no rows of data to chart.`);
+  }
 
-    await convertGroupedNumbers(conn, await readFields(conn));
-    const fields = await readFields(conn);
-    tableVersion += 1;
-    return { name, fields, rowCount, version: tableVersion };
+  // Rewrites columns in place with ALTER, so it runs on the table, never on the view
+  await convertGroupedNumbers(conn, id, await readFields(conn, id));
+  const fields = await readFields(conn, id);
+  return { id, name, fields, rowCount };
+}
+
+// Only once the new table loaded and its view is built are the old data source's tables dropped
+async function openSource(sourceName: string, tableName: string, input: Input): Promise<Opened> {
+  const conn = await (await getDb()).connect();
+  try {
+    const table = await createTable(conn, tableName, input);
+    const previous = source;
+    const next: DataSource = { name: sourceName, tables: [table], relationships: [] };
+    const opened = await replaceSource(conn, next);
+    if (previous) {
+      for (const old of previous.tables) await conn.query(`DROP TABLE ${quoteIdent(old.id)}`);
+    }
+    return opened;
   } finally {
     await conn.close();
   }
 }
 
-// Renames a column of the "data" table; returns the table's new version
-export async function renameColumn(from: string, to: string): Promise<number> {
-  const db = await getDb();
-  const conn = await db.connect();
+async function addTable(name: string, input: Input): Promise<Opened> {
+  if (!source) throw new Error("Open a file before adding another table.");
+  const conn = await (await getDb()).connect();
   try {
-    await conn.query(`ALTER TABLE ${TABLE} RENAME COLUMN ${quoteIdent(from)} TO ${quoteIdent(to)}`);
-    tableVersion += 1;
-    return tableVersion;
+    const table = await createTable(conn, name, input);
+    return await replaceSource(conn, { ...source, tables: [...source.tables, table] });
   } finally {
     await conn.close();
   }
 }
 
-// Changing a field's type rewrites the column in DuckDB; returns the table's new version
-export async function retypeField(field: Field, to: Field["type"]): Promise<number> {
-  const db = await getDb();
-  const conn = await db.connect();
+// The main table goes last: its rows are the view's rows, so it can't go while others depend on it
+export function removeTable(id: string): Promise<Opened> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const current = source;
+    if (current.tables[0].id === id) {
+      throw new Error(
+        `${current.tables[0].name} is the main table: remove the other tables first.`,
+      );
+    }
+    const conn = await (await getDb()).connect();
+    try {
+      const opened = await replaceSource(conn, {
+        ...current,
+        tables: current.tables.filter((t) => t.id !== id),
+        relationships: current.relationships.filter((r) => r.tableId !== id),
+      });
+      await conn.query(`DROP TABLE ${quoteIdent(id)}`);
+      return opened;
+    } finally {
+      await conn.close();
+    }
+  });
+}
+
+// Renames a field in the table it comes from
+export function renameColumn(from: string, to: string): Promise<Opened> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const current = source;
+    const { tableId, column } = columnOf(current, from);
+    const conn = await (await getDb()).connect();
+    try {
+      await conn.query(
+        `ALTER TABLE ${quoteIdent(tableId)} RENAME COLUMN ${quoteIdent(column)} TO ${quoteIdent(to)}`,
+      );
+      const tables = current.tables.map((table) => {
+        if (table.id !== tableId) return table;
+        const fields = table.fields.map((f) => (f.name === column ? { ...f, name: to } : f));
+        return { ...table, fields };
+      });
+      // Only main-table columns can be keys in the view (a lookup's keys aren't in it)
+      const isMain = tableId === current.tables[0].id;
+      const relationships = current.relationships.map((relationship) => {
+        if (!isMain) return relationship;
+        const keys = relationship.keys.map((k) => (k.main === column ? { ...k, main: to } : k));
+        return { ...relationship, keys };
+      });
+      return await replaceSource(conn, { ...current, tables, relationships });
+    } finally {
+      await conn.close();
+    }
+  });
+}
+
+// A new type rewrites the column in its table and rebuilds the view; a new role only changes
+// how the field is used, so the view and its version stay as they are
+export function changeField(
+  name: string,
+  patch: { type: Field["type"]; role: Field["role"] },
+): Promise<Opened> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const current = source;
+    const { tableId, column, field } = columnOf(current, name);
+    const tables = current.tables.map((table) => {
+      if (table.id !== tableId) return table;
+      const fields = table.fields.map((f) => (f.name === column ? { ...f, ...patch } : f));
+      return { ...table, fields };
+    });
+    const next = { ...current, tables };
+
+    if (patch.type === field.type) {
+      source = next;
+      return { source: next, dataset: datasetOf(next) };
+    }
+
+    const conn = await (await getDb()).connect();
+    try {
+      await changeColumnType(conn, tableId, { ...field, name: column }, patch.type);
+      return await replaceSource(conn, next);
+    } finally {
+      await conn.close();
+    }
+  });
+}
+
+// Makes next the current source by rebuilding "data" from it. If the rebuild fails, the view is
+// rebuilt from the old source (CREATE OR REPLACE has already swapped it) and the error goes on.
+async function replaceSource(conn: AsyncDuckDBConnection, next: DataSource): Promise<Opened> {
   try {
-    await changeColumnType(conn, field, to);
-    tableVersion += 1;
-    return tableVersion;
-  } finally {
-    await conn.close();
+    await rebuildView(conn, next);
+  } catch (err) {
+    if (source) await rebuildView(conn, source);
+    throw err;
   }
+  source = next;
+  tableVersion += 1;
+  return { source: next, dataset: datasetOf(next) };
+}
+
+// Every change ends here, before anything reads the view: DuckDB fixes a view's columns when
+// it's created
+async function rebuildView(conn: AsyncDuckDBConnection, next: DataSource) {
+  await conn.query(`CREATE OR REPLACE VIEW ${TABLE} AS ${buildViewSql(next)}`);
+
+  // LEFT JOINs on unique lookup keys can't add rows; if they did, every total would be inflated
+  const count = await conn.query(`SELECT count(*) AS n FROM ${TABLE}`);
+  const rowCount = Number(count.toArray()[0].n);
+  const main = next.tables[0];
+  if (rowCount !== main.rowCount) {
+    throw new Error(`The joined data has ${rowCount} rows, but ${main.name} has ${main.rowCount}.`);
+  }
+}
+
+// The view has exactly the main table's rows (rebuildView checks it)
+function datasetOf(current: DataSource): Dataset {
+  return {
+    name: current.name,
+    fields: viewFields(current),
+    rowCount: current.tables[0].rowCount,
+    version: tableVersion,
+  };
 }

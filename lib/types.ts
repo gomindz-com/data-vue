@@ -4,11 +4,13 @@ export type Field = {
   name: string;
   type: FieldType;
   role: "dimension" | "measure";
+  // The table it comes from, set only when the data source has several (lib/dataSource.ts)
+  table?: string;
 };
 
 export type Row = Record<string, unknown>;
 
-// The data itself lives in DuckDB's "data" table
+// The data itself is DuckDB's view "data" over the data source's tables (lib/dataSource.ts)
 export type Dataset = {
   name: string;
   fields: Field[];

@@ -1,9 +1,9 @@
-// What the table's columns are (DESCRIBE -> our field types) and changing a column's type.
+// What a table's columns are (DESCRIBE -> our field types) and changing a column's type.
 
 import type { AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
 import type { Field, FieldType } from "../types";
 import { defaultRole } from "../data/convert";
-import { quoteIdent, TABLE, textExpr } from "../query/sql";
+import { quoteIdent, textExpr } from "../query/sql";
 
 const NUMBER_TYPES = ["TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "FLOAT", "DOUBLE", "DECIMAL"];
 
@@ -16,8 +16,8 @@ function fieldTypeOf(columnType: string): FieldType {
   return "text";
 }
 
-export async function readFields(conn: AsyncDuckDBConnection): Promise<Field[]> {
-  const result = await conn.query(`DESCRIBE ${TABLE}`);
+export async function readFields(conn: AsyncDuckDBConnection, table: string): Promise<Field[]> {
+  const result = await conn.query(`DESCRIBE ${quoteIdent(table)}`);
   return result.toArray().map((row) => {
     const type = fieldTypeOf(String(row.column_type));
     return { name: String(row.column_name), type, role: defaultRole(type) };
@@ -28,27 +28,32 @@ export async function readFields(conn: AsyncDuckDBConnection): Promise<Field[]> 
 // every value is a plain or comma-grouped number becomes a number column.
 const NUMBER_TEXT = String.raw`-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?`;
 
-export async function convertGroupedNumbers(conn: AsyncDuckDBConnection, fields: Field[]) {
+export async function convertGroupedNumbers(
+  conn: AsyncDuckDBConnection,
+  table: string,
+  fields: Field[]
+) {
   for (const field of fields) {
     if (field.type !== "text") continue;
     const column = quoteIdent(field.name);
     const check = await conn.query(
       `SELECT bool_and(regexp_full_match(trim(${column}), '${NUMBER_TEXT}')) AS ok,
               count(${column}) AS filled
-       FROM ${TABLE}`
+       FROM ${quoteIdent(table)}`
     );
     const { ok, filled } = check.toArray()[0];
     if (!ok || Number(filled) === 0) continue;
     await conn.query(
-      `ALTER TABLE ${TABLE} ALTER ${column} TYPE DOUBLE
+      `ALTER TABLE ${quoteIdent(table)} ALTER ${column} TYPE DOUBLE
        USING TRY_CAST(replace(trim(${column}), ',', '') AS DOUBLE)`
     );
   }
 }
 
-// Rewrites a column as another type. Values that don't convert become empty (NULL), as before.
+// Rewrites a table's column as another type (never the view: DuckDB can't ALTER one). Values that don't convert become empty (NULL), as before.
 export async function changeColumnType(
   conn: AsyncDuckDBConnection,
+  table: string,
   field: Field,
   to: FieldType
 ) {
@@ -69,5 +74,5 @@ export async function changeColumnType(
     },
   };
   const { type, using } = conversions[to];
-  await conn.query(`ALTER TABLE ${TABLE} ALTER ${column} TYPE ${type} USING ${using}`);
+  await conn.query(`ALTER TABLE ${quoteIdent(table)} ALTER ${column} TYPE ${type} USING ${using}`);
 }

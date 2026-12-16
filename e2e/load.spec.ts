@@ -130,7 +130,7 @@ test("every Excel sheet is listed and another one loads after confirming", async
   const sheetList = page.locator("aside").getByRole("list");
   await expect(sheetList.getByText("Sales", { exact: true })).toBeVisible();
   await sheetList.getByRole("button", { name: "Region Summary" }).click();
-  await page.getByRole("button", { name: "Load sheet" }).click();
+  await page.getByRole("button", { name: "Replace data source" }).click();
   await expect(page.getByText("6 rows").first()).toBeVisible();
   expect(await fieldsGrid()).toEqual([
     "Region:text:dimension",
