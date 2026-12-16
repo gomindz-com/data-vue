@@ -5,6 +5,7 @@ import type { ChartPlan } from "@/lib/charts/pickChart";
 import { isDatePart, type AggFn, type DateGrain, type Filter } from "@/lib/spec";
 import type { Field } from "@/lib/types";
 import { describeFilters } from "@/lib/charts/filterWords";
+import type { ChartFormats } from "@/lib/charts/fieldFormats";
 
 const AGG_WORD: Record<AggFn, string> = {
   sum: "Sum",
@@ -78,7 +79,7 @@ export function Panel({
       <header
         className={cn(
           "flex flex-wrap items-start gap-x-8",
-          isTile ? "gap-y-1 px-3 pt-2 pb-1" : "gap-y-3 px-5 pt-4 pb-2"
+          isTile ? "gap-y-1 px-3 pt-2 pb-1" : "gap-y-3 px-5 pt-4 pb-2",
         )}
       >
         <div className="min-w-0">
@@ -98,8 +99,13 @@ export function Panel({
 }
 
 // e.g. "Sales by Region · sum · colored by Segment · filtered to Region: 3 of 7"
-export function subtitleFor(plan: ChartPlan, filters: Filter[], totals: Record<string, number>) {
-  const filterText = describeFilters(filters, totals);
+export function subtitleFor(
+  plan: ChartPlan,
+  filters: Filter[],
+  totals: Record<string, number>,
+  formats: ChartFormats,
+) {
+  const filterText = describeFilters(filters, totals, formats);
   let how = "";
   let split = "";
   if (plan.type === "scatter") {

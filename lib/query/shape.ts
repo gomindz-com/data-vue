@@ -3,9 +3,7 @@
 
 import { DATE_LEVEL, type PillSort } from "../spec";
 import type { TooltipField } from "../charts/pickChart";
-import { formatValue } from "../charts/format";
-import { formatBucket } from "../data/dates";
-import { tooltipKey, type Grouped, type PaneData, type Series } from "./types";
+import { tooltipKey, type Grouped, type PaneData, type Series, type TooltipValue } from "./types";
 import type { CellRow, PaneCellRow } from "./types";
 
 // "Item 2" before "Item 10"
@@ -29,24 +27,27 @@ type ShapeOptions = {
   tooltip?: TooltipField[]; // the Tooltip shelf, to name and format columns t0, t1, ...
 };
 
-// Each mark's Tooltip fields as the hover card shows them: SUM(Profit) 1.2K, Segment *
+// Each mark's Tooltip fields: SUM(Profit) -68425.76, Segment *
 function tooltipsOf(rows: CellRow[], opts: ShapeOptions) {
   const fields = opts.tooltip ?? [];
   if (fields.length === 0) return undefined;
-  const tooltips: Record<string, { name: string; value: string }[]> = {};
+  const tooltips: Record<string, TooltipValue[]> = {};
   for (const row of rows) {
     tooltips[tooltipKey(row.label, row.series ?? opts.measureName)] = fields.map((t, i) => {
       const raw = row[`t${i}`];
+      const field = t.field.name;
       if (t.field.role === "measure") {
-        return { name: `${t.agg.toUpperCase()}(${t.field.name})`, value: formatValue(Number(raw)) };
+        const name = `${t.agg.toUpperCase()}(${field})`;
+        return { kind: "measure", name, field, agg: t.agg, value: Number(raw) };
       }
-      let value = String(raw ?? "");
-      let name = t.field.name;
-      if (t.field.type === "date") {
-        name = `${DATE_LEVEL[t.grain]}(${t.field.name})`;
-        if (raw !== null && raw !== "*") value = formatBucket(String(raw), t.grain);
+      const text = String(raw ?? "");
+      if (t.field.type === "date" && raw !== null && raw !== "*") {
+        const name = `${DATE_LEVEL[t.grain]}(${field})`;
+        return { kind: "date", name, field, grain: t.grain, label: text };
       }
-      return { name, value };
+      let name = field;
+      if (t.field.type === "date") name = `${DATE_LEVEL[t.grain]}(${field})`;
+      return { kind: "text", name, text };
     });
   }
   return tooltips;
@@ -117,11 +118,14 @@ export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
 export function shapePanes(
   rows: PaneCellRow[],
   names: string[],
-  opts: ShapeOptions & { nested: boolean }
+  opts: ShapeOptions & { nested: boolean },
 ): PaneData[] {
   const panes = names.map((name) => ({
     name,
-    data: shapeSeries(rows.filter((r) => r.pane === name), opts),
+    data: shapeSeries(
+      rows.filter((r) => r.pane === name),
+      opts,
+    ),
   }));
   if (opts.nested) return panes;
 

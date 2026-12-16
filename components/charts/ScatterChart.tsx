@@ -5,7 +5,8 @@
 
 import { useState } from "react";
 import { niceTicks, scaleLinear } from "@/lib/charts/scales";
-import { textWidth, tickFormatter } from "@/lib/charts/format";
+import { textWidth } from "@/lib/charts/format";
+import { useFormats } from "./formats";
 import type { SizeScale } from "@/lib/charts/sizes";
 import type { ScatterPlan } from "@/lib/charts/pickChart";
 import type { XY } from "@/lib/query/types";
@@ -42,8 +43,9 @@ export default function ScatterChart({
   const ys = points.map((p) => p.y);
   const xTicks = niceTicks(Math.min(0, ...xs), Math.max(0, ...xs));
   const yTicks = niceTicks(Math.min(0, ...ys), Math.max(0, ...ys));
-  const fx = tickFormatter(xTicks);
-  const fy = tickFormatter(yTicks);
+  const { formats } = useFormats();
+  const fx = formats.measure(plan.x.name, plan.aggregate ? plan.xAgg : null).ticks(xTicks);
+  const fy = formats.measure(plan.y.name, plan.aggregate ? plan.yAgg : null).ticks(yTicks);
 
   const left = Math.max(...yTicks.map((t) => textWidth(fy(t)))) + 34;
   const top = 16; // room for the biggest dot at the top edge

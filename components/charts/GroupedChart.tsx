@@ -5,7 +5,6 @@
 
 import type { SeriesPlan } from "@/lib/charts/pickChart";
 import type { ChartView, Grouped, PaneData } from "@/lib/query/types";
-import { formatBucket } from "@/lib/data/dates";
 import { DATE_LEVEL, addsUp, isDatePart } from "@/lib/spec";
 import MeasureStack from "./MeasureStack";
 import PanedChart from "./PanedChart";
@@ -13,6 +12,7 @@ import SingleChart from "./SingleChart";
 import TextTable from "./TextTable";
 import { ChartFrame } from "./parts";
 import { useSortControl } from "./useSortControl";
+import { useFormats } from "./formats";
 
 export default function GroupedChart({
   plan,
@@ -36,12 +36,13 @@ export default function GroupedChart({
   const measureLabel = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
   const isDate = plan.dimension.type === "date";
   const grain = plan.grain;
+  const { formats } = useFormats();
   const dimLabel = isDate ? `${DATE_LEVEL[grain]}(${plan.dimension.name})` : plan.dimension.name;
   // A continuous date value sits on a time axis; discrete dates and parts are evenly spaced
   const isTime = isDate && !isDatePart(grain) && plan.continuous;
   const common = {
     data,
-    formatLabel: isDate ? (l: string) => formatBucket(l, grain) : undefined,
+    formatLabel: isDate ? (l: string) => formats.bucket(plan.dimension.name, l, grain) : undefined,
     colorOf,
     hasColor: !!plan.color,
     showTotal: addsUp(plan.agg),

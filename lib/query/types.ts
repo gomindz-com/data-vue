@@ -1,5 +1,5 @@
 import type { ChartPlan } from "../charts/pickChart";
-import type { AggFn } from "../spec";
+import type { AggFn, DateGrain } from "../spec";
 import type { Field } from "../types";
 
 // What the charts draw: categories along an axis, one value per category per series
@@ -10,9 +10,16 @@ export type Grouped = {
   series: Series[];
   shades?: Record<string, number>;
   markLabels?: Record<string, number>;
-  // Tooltip shelf fields per mark, keyed by tooltipKey(label, series), ready to show
-  tooltips?: Record<string, { name: string; value: string }[]>;
+  // Tooltip shelf fields per mark, keyed by tooltipKey(label, series)
+  tooltips?: Record<string, TooltipValue[]>;
 };
+
+// One Tooltip shelf value. Measures and dates stay raw so the chart prints them in the field's
+// format; text is a dimension's one value, or * when the mark covers several.
+export type TooltipValue =
+  | { kind: "measure"; name: string; field: string; agg: AggFn; value: number }
+  | { kind: "date"; name: string; field: string; grain: DateGrain; label: string }
+  | { kind: "text"; name: string; text: string };
 
 export const tooltipKey = (label: string, series: string) => `${label}\u001f${series}`;
 export type PaneData = { name: string; data: Grouped };

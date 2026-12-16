@@ -5,10 +5,11 @@
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import type { Grouped } from "@/lib/query/types";
-import { formatCard, formatValue, textWidth, truncate } from "@/lib/charts/format";
+import { textWidth, truncate } from "@/lib/charts/format";
 import { axisText, pointerIn } from "./parts";
 import { ChartTooltip } from "./ChartTooltip";
 import HeatmapRamp, { RAMP_HEIGHT } from "./HeatmapRamp";
+import { useFormats } from "./formats";
 
 const MIN_CELL_WIDTH = 28; // px; narrower and the grid scrolls sideways instead
 const MAX_CELL_HEIGHT = 56;
@@ -17,7 +18,6 @@ const GAP = 2;
 // Mix between the light and dark ends of the ramp; both ends are theme tokens
 const cellFill = (t: number) =>
   `color-mix(in oklab, var(--seq-high) ${Math.round(t * 100)}%, var(--seq-low))`;
-
 type Hover = { col: string; row: string; x: number; y: number };
 
 export default function HeatmapChart({
@@ -35,6 +35,7 @@ export default function HeatmapChart({
   height: number;
   measureLabel: string; // e.g. SUM(Sales)
 }) {
+  const format = useFormats().value;
   const [hover, setHover] = useState<Hover | null>(null);
   // Where the text flips to the dark end's ink: the ramp runs dark-to-light in dark mode
   const { resolvedTheme } = useTheme();
@@ -108,7 +109,6 @@ export default function HeatmapChart({
                 <g key={col} onMouseMove={(e) => setHover({ col, row, ...pointerIn(e) })}>
                   <rect
                     x={x}
-                    y={0}
                     width={cellW - GAP}
                     height={cellH - GAP}
                     rx={2}
@@ -126,7 +126,7 @@ export default function HeatmapChart({
                       pointerEvents="none"
                       style={{ fontVariantNumeric: "tabular-nums" }}
                     >
-                      {formatCard(value)}
+                      {format.compact(value)}
                     </text>
                   )}
                 </g>
@@ -142,7 +142,7 @@ export default function HeatmapChart({
           y={hover.y}
           width={width}
           title={`${colLabelText(hover.col)} · ${rowLabelText(hover.row)}`}
-          rows={[{ name: measureLabel, value: formatValue(hoverValue) }]}
+          rows={[{ name: measureLabel, value: format.full(hoverValue) }]}
         />
       )}
     </div>

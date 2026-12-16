@@ -1,12 +1,12 @@
 "use client";
 
-// Horizontal bars: used when the dimension is on Rows and the measure on Columns.
-// xLabel is the measure along the bottom; yLabel the dimension down the side.
+// Horizontal bars (dimension on Rows): xLabel names the measure along the bottom, yLabel the side.
 
 import { useState } from "react";
 import { scaleBand, scaleLinear } from "@/lib/charts/scales";
 import { barTicks, valueLabelRoom } from "@/lib/charts/bars";
-import { textWidth, tickFormatter, truncate } from "@/lib/charts/format";
+import { textWidth, truncate } from "@/lib/charts/format";
+import { useFormats } from "./formats";
 import { axisText, axisTitle, pointerIn } from "./parts";
 import type { BarProps } from "./barProps";
 import AxisSortButton from "./AxisSortButton";
@@ -42,11 +42,13 @@ export default function HBarChart(props: HBarProps) {
   const hover = pointer && data.labels.includes(pointer.label) ? pointer : null;
 
   const ticks = barTicks(data, domain);
-  const fmt = tickFormatter(ticks);
+  const formats = useFormats();
+  const fmt = formats.value.ticks(ticks);
   const texts = data.labels.map((l) => truncate(formatLabel(l), 22));
   let left = labelWidth ?? Math.min(Math.max(...texts.map((t) => textWidth(t))) + 16, 180);
   if (!categoryAxis) left = 8;
-  const right = 16 + (valueRoom ?? valueLabelRoom(Object.values(data.markLabels ?? {})));
+  const right =
+    16 + (valueRoom ?? valueLabelRoom(Object.values(data.markLabels ?? {}), formats.label));
   let bottom = 48;
   if (!valueAxis) bottom = 8;
   const innerW = Math.max(width - left - right, 50);

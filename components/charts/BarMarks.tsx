@@ -3,8 +3,8 @@
 
 import type { Grouped } from "@/lib/query/types";
 import { stackBar } from "@/lib/charts/bars";
-import { formatCard } from "@/lib/charts/format";
 import { axisText, barPath } from "./parts";
+import { useFormats } from "./formats";
 
 const GAP = 2;
 
@@ -27,6 +27,7 @@ export default function BarMarks({
   colorOf: (series: string) => string;
   shadeOf?: (value: number) => string;
 }) {
+  const format = useFormats().label;
   const { segments, pos, neg } = stackBar(data, label);
   // A measure on Color shades the whole bar by its own value; otherwise each series' color
   const shade = data.shades?.[label];
@@ -58,7 +59,7 @@ export default function BarMarks({
   if (markValue === undefined) return <>{paths}</>;
   const negative = markValue < 0;
   const middle = start + thickness / 2;
-  const text = formatCard(markValue);
+  const text = format.compact(markValue);
   if (horizontal) {
     return (
       <>

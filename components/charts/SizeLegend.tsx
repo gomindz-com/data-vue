@@ -1,9 +1,17 @@
 // The Size legend: the smallest and largest dot, with their values.
 
-import { formatCard } from "@/lib/charts/format";
+import type { ValueFormat } from "@/lib/charts/fieldFormats";
 import type { SizeScale } from "@/lib/charts/sizes";
 
-export default function SizeLegend({ title, scale }: { title: string; scale: SizeScale }) {
+export default function SizeLegend({
+  title,
+  scale,
+  format,
+}: {
+  title: string;
+  scale: SizeScale;
+  format: ValueFormat;
+}) {
   const ends = [scale.min, scale.max];
   const box = scale.radiusOf(scale.max) * 2 + 2;
   return (
@@ -24,7 +32,7 @@ export default function SizeLegend({ title, scale }: { title: string; scale: Siz
                 stroke="var(--chart-ink-2)"
               />
             </svg>
-            {formatCard(v)}
+            {format.compact(v)}
           </li>
         ))}
       </ul>

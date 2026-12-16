@@ -12,6 +12,7 @@ import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";
 import LineChart from "./LineChart";
 import type { PaneChartProps, SortControl } from "./parts";
+import { FormatsProvider, useFormats } from "./formats";
 
 type Charts = NonNullable<ChartView["measureCharts"]>;
 
@@ -43,6 +44,12 @@ export default function MeasureStack({
   sortControl?: SortControl; // sorts by the first measure, so it sits on the first chart
 }) {
   const nameOf = (c: Charts[number]) => `${c.agg.toUpperCase()}(${c.field.name})`;
+  // Each chart prints its own measure's format
+  const outer = useFormats();
+  const formatsOf = (c: Charts[number]) => ({
+    ...outer,
+    value: outer.formats.measure(c.field.name, c.agg),
+  });
 
   if (horizontal) {
     const labels = charts[0].data.labels;
@@ -59,18 +66,20 @@ export default function MeasureStack({
           let chartWidth = GAP + plotWidth;
           if (first) chartWidth = labelWidth + plotWidth;
           return (
-            <div key={c.field.name} style={{ width: chartWidth, paddingLeft: first ? 0 : GAP }}>
-              <HBarChart
-                {...common}
-                data={c.data}
-                width={Math.floor(first ? chartWidth : plotWidth)}
-                xLabel={nameOf(c)}
-                yLabel={first ? dimLabel : ""}
-                categoryAxis={first}
-                labelWidth={labelWidth}
-                sortControl={first ? sortControl : undefined}
-              />
-            </div>
+            <FormatsProvider key={c.field.name} value={formatsOf(c)}>
+              <div style={{ width: chartWidth, paddingLeft: first ? 0 : GAP }}>
+                <HBarChart
+                  {...common}
+                  data={c.data}
+                  width={Math.floor(first ? chartWidth : plotWidth)}
+                  xLabel={nameOf(c)}
+                  yLabel={first ? dimLabel : ""}
+                  categoryAxis={first}
+                  labelWidth={labelWidth}
+                  sortControl={first ? sortControl : undefined}
+                />
+              </div>
+            </FormatsProvider>
           );
         })}
       </div>
@@ -79,7 +88,10 @@ export default function MeasureStack({
 
   // One value-axis width for all, so every plot starts at the same x
   const axisWidth = Math.max(
-    ...charts.map((c) => valueAxisWidth(mark === "bar" ? barTicks(c.data) : lineTicks(c.data))),
+    ...charts.map((c) => {
+      const ticks = mark === "bar" ? barTicks(c.data) : lineTicks(c.data);
+      return valueAxisWidth(ticks, formatsOf(c).value);
+    }),
   );
   // Bars: one label layout for all, measured on the last chart, whose labels are the ones drawn
   const texts = charts[0].data.labels.map((l) => categoryText(l, common.formatLabel ?? ((s) => s)));
@@ -107,17 +119,23 @@ export default function MeasureStack({
           categoryAxis: last,
           axisWidth,
         };
+        let chart: React.ReactNode;
         if (mark === "bar") {
-          return (
+          chart = (
             <BarChart
-              key={c.field.name}
               {...props}
               labelLayout={labelLayout}
               sortControl={i === 0 ? sortControl : undefined}
             />
           );
+        } else {
+          chart = <LineChart {...props} isTime={isTime} shape={mark} />;
         }
-        return <LineChart key={c.field.name} {...props} isTime={isTime} shape={mark} />;
+        return (
+          <FormatsProvider key={c.field.name} value={formatsOf(c)}>
+            {chart}
+          </FormatsProvider>
+        );
       })}
     </div>
   );

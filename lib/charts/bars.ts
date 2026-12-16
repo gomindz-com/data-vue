@@ -2,7 +2,8 @@
 
 import type { Grouped } from "@/lib/query/types";
 import { niceTicks } from "./scales";
-import { categoryAxisFor, formatCard, textWidth, type CategoryAxis } from "./format";
+import { categoryAxisFor, textWidth, type CategoryAxis } from "./format";
+import type { ValueFormat } from "./fieldFormats";
 
 // Axis ticks covering every stack: positives add up from 0, negatives down. Panes pass one shared domain.
 export function barTicks(data: Grouped, domain?: [number, number]): number[] {
@@ -73,7 +74,7 @@ export function verticalBarLayout(opts: {
 
 // Room past the bar ends for the values a measure on Label writes there; 0 without labels.
 // Panes pass every pane's values so their plots line up.
-export function valueLabelRoom(values: number[]): number {
+export function valueLabelRoom(values: number[], format: ValueFormat): number {
   if (values.length === 0) return 0;
-  return Math.max(...values.map((v) => textWidth(formatCard(v)))) + 8;
+  return Math.max(...values.map((v) => textWidth(format.compact(v)))) + 8;
 }

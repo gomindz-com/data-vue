@@ -1,7 +1,7 @@
 // The heatmap's legend: the measure's name over a light-to-dark ramp from its lowest to highest value.
 
-import { formatCard } from "@/lib/charts/format";
 import { axisText } from "./parts";
+import { useFormats } from "./formats";
 
 export const RAMP_HEIGHT = 28; // px the ramp takes above the grid
 const RAMP_WIDTH = 140;
@@ -17,6 +17,7 @@ export default function HeatmapRamp({
   min: number;
   max: number;
 }) {
+  const format = useFormats().value;
   return (
     <g>
       <defs>
@@ -30,10 +31,10 @@ export default function HeatmapRamp({
       </text>
       <rect x={x} y={14} width={RAMP_WIDTH} height={8} rx={2} fill="url(#heat-ramp)" />
       <text x={x} y={RAMP_HEIGHT + 8} {...axisText}>
-        {formatCard(min)}
+        {format.compact(min)}
       </text>
       <text x={x + RAMP_WIDTH} y={RAMP_HEIGHT + 8} textAnchor="end" {...axisText}>
-        {formatCard(max)}
+        {format.compact(max)}
       </text>
     </g>
   );

@@ -176,11 +176,11 @@ describe("Superstore", () => {
     expect(rows).toHaveLength(11);
     const { tooltips } = shapeSeries(rows, { isDate: false, measureName: "Sales", seriesOrder: [], tooltip });
     // From the CSV: Tables' profit; every sub-category sits in one category and sells to all segments
-    expect(tooltips!["Tables\u001fSales"]).toEqual([
-      { name: "SUM(Profit)", value: "-68,425.76" },
-      { name: "Category", value: "Furniture" },
-      { name: "Segment", value: "*" },
-    ]);
+    const [profit, category, segment] = tooltips!["Tables\u001fSales"];
+    expect(profit).toMatchObject({ kind: "measure", name: "SUM(Profit)", field: "Profit", agg: "sum" });
+    expect(round(profit.kind === "measure" ? profit.value : 0)).toBe(-68425.76);
+    expect(category).toEqual({ kind: "text", name: "Category", text: "Furniture" });
+    expect(segment).toEqual({ kind: "text", name: "Segment", text: "*" });
   });
 
   it("a measure on Color comes back per cell as its shade", () => {

@@ -1,6 +1,7 @@
 // The legends above a chart, and the scales they share with the marks: Color's swatches or
 // gradient, and Size's smallest and largest dot.
 
+import type { ChartFormats } from "@/lib/charts/fieldFormats";
 import type { ColorScale } from "@/lib/charts/palette";
 import { shadeScale, shadeValues, type ShadeScale } from "@/lib/charts/shade";
 import { sizeScale, type SizeScale } from "@/lib/charts/sizes";
@@ -10,7 +11,12 @@ import Legend from "./Legend";
 import SizeLegend from "./SizeLegend";
 import type { LegendHighlight } from "./useLegendHighlight";
 
-export function chartLegend(view: ChartView, scale: ColorScale, highlight?: LegendHighlight) {
+export function chartLegend(
+  view: ChartView,
+  scale: ColorScale,
+  formats: ChartFormats,
+  highlight?: LegendHighlight,
+) {
   const { plan } = view;
   const legends: React.ReactNode[] = [];
 
@@ -34,7 +40,9 @@ export function chartLegend(view: ChartView, scale: ColorScale, highlight?: Lege
     shade = shadeScale(shadeValues(view));
     const { field, agg } = plan.shade;
     const title = `${agg.toUpperCase()}(${field.name})`;
-    if (shade) legends.push(<GradientLegend key="shade" title={title} scale={shade} />);
+    const format = formats.measure(field.name, agg);
+    if (shade)
+      legends.push(<GradientLegend key="shade" title={title} scale={shade} format={format} />);
   }
 
   // A measure on Size: dot areas from the smallest value drawn to the largest
@@ -45,7 +53,8 @@ export function chartLegend(view: ChartView, scale: ColorScale, highlight?: Lege
     const { field, agg } = plan.size;
     let title = field.name;
     if (plan.aggregate) title = `${agg.toUpperCase()}(${field.name})`;
-    if (size) legends.push(<SizeLegend key="size" title={title} scale={size} />);
+    const format = formats.measure(field.name, plan.aggregate ? agg : null);
+    if (size) legends.push(<SizeLegend key="size" title={title} scale={size} format={format} />);
   }
 
   let legend: React.ReactNode = null;

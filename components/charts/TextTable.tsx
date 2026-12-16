@@ -4,8 +4,8 @@
 // (or the measure alone). Numbers are the marks; a total row closes SUM and COUNT tables.
 
 import type { Grouped, PaneData } from "@/lib/query/types";
-import { formatValue } from "@/lib/charts/format";
 import { cn } from "@/lib/utils";
+import { useFormats } from "./formats";
 
 export default function TextTable({
   data,
@@ -32,6 +32,7 @@ export default function TextTable({
   panes?: PaneData[] | null; // a second dimension: its values head groups of rows
   paneLabel?: string;
 }) {
+  const format = useFormats().value;
   const labelText = (label: string) => (formatLabel ? formatLabel(label) : label);
   let groups: { name: string | null; data: Grouped }[] = [{ name: null, data }];
   if (panes) groups = panes;
@@ -84,7 +85,7 @@ export default function TextTable({
         {groups.map((g) => {
           // Panes share one label list; a group shows only the labels it has values for
           const labels = g.data.labels.filter((l) =>
-            g.data.series.some((s) => s.values[l] !== undefined)
+            g.data.series.some((s) => s.values[l] !== undefined),
           );
           return (
             <tbody key={g.name ?? "all"}>
@@ -106,7 +107,7 @@ export default function TextTable({
                     const value = g.data.series.find((s) => s.name === name)?.values[label];
                     return (
                       <td key={name} className="px-3 py-1.5 text-right">
-                        {value !== undefined && <span data-mark>{formatValue(value)}</span>}
+                        {value !== undefined && <span data-mark>{format.full(value)}</span>}
                       </td>
                     );
                   })}
@@ -123,7 +124,7 @@ export default function TextTable({
               </th>
               {columns.map((name) => (
                 <td key={name} className="px-3 py-2 text-right font-medium">
-                  {formatValue(totals.get(name) ?? 0)}
+                  {format.full(totals.get(name) ?? 0)}
                 </td>
               ))}
             </tr>

@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { scaleBand, scaleLinear } from "@/lib/charts/scales";
 import { barTicks, verticalBarLayout } from "@/lib/charts/bars";
-import { categoryText, tickFormatter } from "@/lib/charts/format";
+import { categoryText } from "@/lib/charts/format";
+import { useValueFormat } from "./formats";
 import { CHART_HEIGHT, pointerIn } from "./parts";
 import type { BarProps } from "./barProps";
 import AxisSortButton from "./AxisSortButton";
@@ -40,7 +41,7 @@ export default function BarChart(props: BarProps) {
   const hover = pointer && data.labels.includes(pointer.label) ? pointer : null;
 
   const ticks = barTicks(data, domain);
-  const fmt = tickFormatter(ticks);
+  const fmt = useValueFormat().ticks(ticks);
 
   const texts = data.labels.map((l) => categoryText(l, formatLabel));
   const { left, top, bottom, innerW, innerH, labelMode, every } = verticalBarLayout({

@@ -19,16 +19,14 @@ test.afterAll(async () => {
   await page.close();
 });
 
-// "name:type:role" for every row of the Data Source fields grid (its 4th cell is the format)
+// "name:type:role" for every row of the Data Source fields table (its 4th cell is the format)
 async function fieldsGrid() {
-  return page.locator("table tbody tr").evaluateAll((trs) =>
-    trs
-      .filter((tr) => tr.querySelectorAll("td").length === 4)
-      .map((tr) => {
-        const tds = tr.querySelectorAll("td");
-        const type = tds[0].querySelector("[aria-label]:not(button)")?.getAttribute("aria-label");
-        return `${tds[1].textContent}:${type}:${tds[2].textContent}`;
-      }),
+  return page.locator("[data-fields-table] tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => {
+      const tds = tr.querySelectorAll("td");
+      const type = tds[0].querySelector("[aria-label]:not(button)")?.getAttribute("aria-label");
+      return `${tds[1].textContent}:${type}:${tds[2].textContent}`;
+    }),
   );
 }
 

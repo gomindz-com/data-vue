@@ -5,9 +5,9 @@
 
 import type { Pane, SeriesPlan } from "@/lib/charts/pickChart";
 import type { PaneData } from "@/lib/query/types";
-import { formatBucket } from "@/lib/data/dates";
 import PieChart from "./PieChart";
 import TreemapChart from "./TreemapChart";
+import { useFormats } from "./formats";
 
 const MIN_CARD_WIDTH = 300;
 const CARD_GAP = 12;
@@ -41,8 +41,9 @@ export default function PaneCards({
   let chartHeight = SHEET_CARD_HEIGHT;
   if (fill) chartHeight = Math.max((height - CARD_GAP * (rows - 1)) / rows - HEADER_HEIGHT, 120);
 
+  const { formats } = useFormats();
   const paneName = (name: string) => {
-    if (pane.field.type === "date") return formatBucket(name, pane.grain);
+    if (pane.field.type === "date") return formats.bucket(pane.field.name, name, pane.grain);
     return name;
   };
 

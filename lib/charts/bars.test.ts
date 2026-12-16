@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Grouped } from "@/lib/query/types";
+import { AUTO_VALUE } from "./fieldFormats";
 import { barTicks, stackBar, valueLabelRoom } from "./bars";
 
 const data: Grouped = {
@@ -43,8 +44,10 @@ describe("barTicks", () => {
 
 describe("valueLabelRoom", () => {
   it("is 0 without labels and fits the widest printed value otherwise", () => {
-    expect(valueLabelRoom([])).toBe(0);
+    expect(valueLabelRoom([], AUTO_VALUE)).toBe(0);
     // 5,742.86 prints in full and is wider than 76.2K
-    expect(valueLabelRoom([76200, 5742.86])).toBeGreaterThan(valueLabelRoom([76200]));
+    expect(valueLabelRoom([76200, 5742.86], AUTO_VALUE)).toBeGreaterThan(
+      valueLabelRoom([76200], AUTO_VALUE),
+    );
   });
 });

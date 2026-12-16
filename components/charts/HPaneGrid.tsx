@@ -6,12 +6,12 @@
 
 import type { Pane } from "@/lib/charts/pickChart";
 import type { PaneData } from "@/lib/query/types";
-import { formatBucket } from "@/lib/data/dates";
 import { sharedDomain } from "@/lib/charts/panes";
 import { valueLabelRoom } from "@/lib/charts/bars";
 import { textWidth, truncate } from "@/lib/charts/format";
 import HBarChart from "./HBarChart";
 import type { PaneChartProps } from "./parts";
+import { useFormats } from "./formats";
 
 const HEADER_HEIGHT = 24;
 const HEADER_WIDTH = 110;
@@ -37,10 +37,12 @@ export default function HPaneGrid({
   const labels = panes.flatMap((p) => p.data.labels);
   const labelText = (l: string) => truncate(common.formatLabel ? common.formatLabel(l) : l, 22);
   const labelWidth = Math.min(Math.max(...labels.map((l) => textWidth(labelText(l)))) + 16, 180);
-  const valueRoom = valueLabelRoom(panes.flatMap((p) => Object.values(p.data.markLabels ?? {})));
+  const { label, formats } = useFormats();
+  const markValues = panes.flatMap((p) => Object.values(p.data.markLabels ?? {}));
+  const valueRoom = valueLabelRoom(markValues, label);
 
   const paneName = (name: string) => {
-    if (pane.field.type === "date") return formatBucket(name, pane.grain);
+    if (pane.field.type === "date") return formats.bucket(pane.field.name, name, pane.grain);
     return name;
   };
 

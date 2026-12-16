@@ -8,14 +8,15 @@ import { cn } from "@/lib/utils";
 import { pickChart } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
 import { chartOptions } from "@/lib/query/queries";
-import { MAX_POINTS } from "@/lib/query/compile";
 import type { Sheet } from "@/lib/spec";
 import ChartBody from "./ChartBody";
 import EmptyChart from "./EmptyChart";
 import { Panel, subtitleFor, type Variant } from "./ChartPanel";
 import { chartLegend } from "./chartLegend";
+import { chartNotes } from "./chartNotes";
 import { useLegendHighlight } from "./useLegendHighlight";
 import { useChartStatus } from "./useChartStatus";
+import { FormatsProvider, useChartFormats } from "./formats";
 
 export default function ChartRenderer({
   sheet,
@@ -43,7 +44,8 @@ export default function ChartRenderer({
     }),
   );
   const view = plan ? query.data : undefined;
-  useChartStatus(view, isTile);
+  const formats = useChartFormats(view?.plan);
+  useChartStatus(view, isTile, formats.formats);
   const legendHighlight = useLegendHighlight(plan?.color?.name);
 
   if ((!dataset || !result || !plan) && isTile) {
@@ -87,31 +89,27 @@ export default function ChartRenderer({
   else if (markColor) scale = { ...singleSeries, colorOf: () => markColor };
   scale = legendHighlight.apply(scale);
 
-  const notes = result.plan ? [...result.notes] : [];
-  if (plan.type !== "scatter" && plan.type !== "card" && plan.pane && view.panes) {
-    const { panes, count } = view.panes;
-    if (count > panes.length) {
-      notes.push(
-        `Showing the first ${panes.length} of ${count} ${plan.pane.field.name} values. Filter ${plan.pane.field.name} to choose which.`,
-      );
-    }
-  }
-  if (view.points && view.pointTotal > view.points.length) {
-    notes.push(
-      `Showing the first ${MAX_POINTS.toLocaleString()} of ${view.pointTotal.toLocaleString()} points. Filter the data to see the rest.`,
-    );
-  }
-  if (plan.type === "scatter" && plan.color && scale.names.length > 3) {
-    notes.push(
-      `${plan.color.name} has ${scale.names.length} values. More than 3 colors are hard to tell apart in a scatter plot; try filtering it.`,
-    );
-  }
+  const notes = chartNotes(plan, result.plan ? result.notes : [], view, scale);
 
-  const { legend, shade, size } = chartLegend(view, scale, legendHighlight.highlight);
+  const { legend, shade, size } = chartLegend(
+    view,
+    scale,
+    formats.formats,
+    legendHighlight.highlight,
+  );
 
   const body = (
     <div className={cn("h-full transition-opacity", query.isPlaceholderData && "opacity-50")}>
-      <ChartBody view={view} scale={scale} shade={shade} size={size} spec={spec} isTile={isTile} />
+      <FormatsProvider value={formats}>
+        <ChartBody
+          view={view}
+          scale={scale}
+          shade={shade}
+          size={size}
+          spec={spec}
+          isTile={isTile}
+        />
+      </FormatsProvider>
     </div>
   );
 
@@ -123,7 +121,7 @@ export default function ChartRenderer({
     );
   }
 
-  const subtitle = subtitleFor(plan, spec.filters, view.filterTotals);
+  const subtitle = subtitleFor(plan, spec.filters, view.filterTotals, formats.formats);
   return (
     <Panel title={sheet.name} variant={variant} subtitle={subtitle} legend={legend}>
       {query.error && (

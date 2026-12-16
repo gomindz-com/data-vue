@@ -1,7 +1,7 @@
 // The hovered dot's tooltip: its Detail values as the title, then Color, the two measures and Size.
 
-import { formatValue } from "@/lib/charts/format";
-import { formatBucket } from "@/lib/data/dates";
+import type { ChartFormats } from "@/lib/charts/fieldFormats";
+import { useFormats } from "./formats";
 import type { ScatterPlan } from "@/lib/charts/pickChart";
 import type { XY } from "@/lib/query/types";
 import type { AggFn } from "@/lib/spec";
@@ -27,23 +27,24 @@ export default function ScatterTooltip({
   width: number;
   colorOf: (group: string) => string;
 }) {
+  const { formats } = useFormats();
   return (
     <ChartTooltip
       x={at.x}
       y={at.y}
       width={width}
-      title={titleOf(plan, point)}
-      rows={tooltipRows(plan, point, colorOf)}
+      title={titleOf(plan, point, formats)}
+      rows={tooltipRows(plan, point, colorOf, formats)}
     />
   );
 }
 
 // The dot's Detail values (dates as their bucket), else its Color value
-function titleOf(plan: ScatterPlan, point: XY): string {
+function titleOf(plan: ScatterPlan, point: XY, formats: ChartFormats): string {
   if (point.detail) {
     const values = point.detail.map((value, i) => {
       const { field, grain } = plan.detail[i];
-      if (field.type === "date") return formatBucket(value, grain);
+      if (field.type === "date") return formats.bucket(field.name, value, grain);
       return value;
     });
     return values.join(" · ");
@@ -57,8 +58,11 @@ function tooltipRows(
   plan: ScatterPlan,
   point: XY,
   colorOf: (group: string) => string,
+  formats: ChartFormats,
 ): TooltipRow[] {
   const rows: TooltipRow[] = [];
+  const print = (field: string, agg: AggFn, v: number) =>
+    formats.measure(field, plan.aggregate ? agg : null).full(v);
   const group = point.group;
   // With Detail as the title, Color gets its own row; otherwise the title is the Color value
   // and its swatch goes on the first measure
@@ -69,13 +73,16 @@ function tooltipRows(
   }
   rows.push({
     name: measureName(plan, plan.x, plan.xAgg),
-    value: formatValue(point.x),
+    value: print(plan.x.name, plan.xAgg, point.x),
     color: swatch,
   });
-  rows.push({ name: measureName(plan, plan.y, plan.yAgg), value: formatValue(point.y) });
+  rows.push({
+    name: measureName(plan, plan.y, plan.yAgg),
+    value: print(plan.y.name, plan.yAgg, point.y),
+  });
   if (plan.size && point.size !== undefined) {
     const sizeName = measureName(plan, plan.size.field, plan.size.agg);
-    rows.push({ name: sizeName, value: formatValue(point.size) });
+    rows.push({ name: sizeName, value: print(plan.size.field.name, plan.size.agg, point.size) });
   }
   return rows;
 }

@@ -5,11 +5,11 @@
 
 import { useEffect } from "react";
 import { useWorkspace, type ViewStatus } from "@/store/useWorkspace";
-import { formatValue } from "@/lib/charts/format";
+import type { ChartFormats } from "@/lib/charts/fieldFormats";
 import type { ChartView } from "@/lib/query/types";
 import { addsUp } from "@/lib/spec";
 
-function statusOf(view: ChartView): ViewStatus | null {
+function statusOf(view: ChartView, formats: ChartFormats): ViewStatus | null {
   const { plan, grouped, panes } = view;
   if (view.rowCount === 0) return null;
   if (plan.type === "scatter") {
@@ -20,12 +20,17 @@ function statusOf(view: ChartView): ViewStatus | null {
     return {
       marks: 1,
       detail: "1 row by 1 column",
-      total: `${label}: ${formatValue(view.card ?? 0)}`,
+      total: `${label}: ${formats.measure(plan.measure.name, plan.agg).full(view.card ?? 0)}`,
     };
   }
   if (!grouped) return null;
   if (view.measureCharts)
-    return measureChartsStatus(view.measureCharts, plan.horizontal, plan.dimension.type === "date");
+    return measureChartsStatus(
+      view.measureCharts,
+      plan.horizontal,
+      plan.dimension.type === "date",
+      formats,
+    );
 
   const n = grouped.labels.length;
   let detail = `1 row by ${n} columns`;
@@ -56,7 +61,8 @@ function statusOf(view: ChartView): ViewStatus | null {
         for (const value of Object.values(s.values)) sum += value;
       }
     }
-    total = `${plan.agg.toUpperCase()}(${plan.measure.name}): ${formatValue(sum)}`;
+    const format = formats.measure(plan.measure.name, plan.agg);
+    total = `${plan.agg.toUpperCase()}(${plan.measure.name}): ${format.full(sum)}`;
   }
   return { marks, detail, total };
 }
@@ -66,6 +72,7 @@ function measureChartsStatus(
   charts: NonNullable<ChartView["measureCharts"]>,
   horizontal: boolean,
   isDate: boolean,
+  formats: ChartFormats,
 ): ViewStatus {
   let marks = 0;
   const totals: string[] = [];
@@ -75,8 +82,10 @@ function measureChartsStatus(
       marks += Object.keys(s.values).length;
       for (const value of Object.values(s.values)) sum += value;
     }
-    if (addsUp(chart.agg))
-      totals.push(`${chart.agg.toUpperCase()}(${chart.field.name}): ${formatValue(sum)}`);
+    if (addsUp(chart.agg)) {
+      const format = formats.measure(chart.field.name, chart.agg);
+      totals.push(`${chart.agg.toUpperCase()}(${chart.field.name}): ${format.full(sum)}`);
+    }
   }
   // Tableau counts panes: one row per measure (one column each when they sit on Columns)
   let categories = charts[0].data.labels.length;
@@ -86,13 +95,17 @@ function measureChartsStatus(
   return { marks, detail, total: totals.join(" · ") };
 }
 
-export function useChartStatus(view: ChartView | undefined, isTile: boolean) {
+export function useChartStatus(
+  view: ChartView | undefined,
+  isTile: boolean,
+  formats: ChartFormats,
+) {
   const setStatus = useWorkspace((s) => s.setStatus);
   useEffect(() => {
     if (isTile) return;
     if (!view) return setStatus(null);
-    setStatus(statusOf(view));
-  }, [isTile, view, setStatus]);
+    setStatus(statusOf(view, formats));
+  }, [isTile, view, formats, setStatus]);
   useEffect(() => {
     if (isTile) return;
     return () => setStatus(null);

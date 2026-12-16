@@ -11,9 +11,10 @@ import type { Grouped } from "@/lib/query/types";
 import { colorScale } from "@/lib/charts/palette";
 import { pieRankingOptions } from "@/lib/query/queries";
 import { donutSlices, sharesOf } from "@/lib/charts/shares";
-import { formatCard, formatShare, formatValue } from "@/lib/charts/format";
+import { formatShare } from "@/lib/charts/format";
 import { pointerIn } from "./parts";
 import { ChartTooltip } from "./ChartTooltip";
+import { useFormats } from "./formats";
 
 const LEGEND_WIDTH = 200;
 
@@ -30,6 +31,7 @@ export default function PieChart({
   height: number;
   measureLabel: string; // e.g. SUM(Sales)
 }) {
+  const format = useFormats().value;
   const dataset = useWorkspace((s) => s.dataset);
   const [hover, setHover] = useState<{
     name: string;
@@ -84,7 +86,7 @@ export default function PieChart({
           fontWeight={300}
           fill="var(--chart-ink)"
         >
-          {formatCard(total)}
+          {format.compact(total)}
         </text>
         <text
           x={size / 2}
@@ -128,7 +130,7 @@ export default function PieChart({
           rows={[
             {
               name: measureLabel,
-              value: formatValue(hovered.value),
+              value: format.full(hovered.value),
               color: scale.colorOf(hovered.name),
             },
             { name: "Share", value: formatShare(hovered.value / total) },

@@ -3,7 +3,8 @@
 
 import type { Grouped } from "@/lib/query/types";
 import { niceTicks, scaleBand, scaleLinear } from "./scales";
-import { textWidth, tickFormatter } from "./format";
+import { textWidth } from "./format";
+import type { ValueFormat } from "./fieldFormats";
 
 // Lines don't stack: the range covers every value, and 0
 export function lineTicks(data: Grouped, domain?: [number, number]): number[] {
@@ -13,8 +14,8 @@ export function lineTicks(data: Grouped, domain?: [number, number]): number[] {
 }
 
 // Widest tick label plus room for the rotated axis title
-export function valueAxisWidth(ticks: number[]): number {
-  const fmt = tickFormatter(ticks);
+export function valueAxisWidth(ticks: number[], format: ValueFormat): number {
+  const fmt = format.ticks(ticks);
   return Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
 }
 

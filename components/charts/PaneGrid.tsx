@@ -6,7 +6,6 @@
 
 import type { Pane } from "@/lib/charts/pickChart";
 import type { PaneData } from "@/lib/query/types";
-import { formatBucket } from "@/lib/data/dates";
 import { niceTicks } from "@/lib/charts/scales";
 import { sharedDomain } from "@/lib/charts/panes";
 import {
@@ -14,13 +13,13 @@ import {
   categoryText,
   roomiestCategoryAxis,
   textWidth,
-  tickFormatter,
   truncate,
   type CategoryAxis,
 } from "@/lib/charts/format";
 import BarChart from "./BarChart";
 import LineChart from "./LineChart";
 import type { PaneChartProps } from "./parts";
+import { useFormats } from "./formats";
 
 const HEADER_HEIGHT = 24; // header row above panes laid across
 const HEADER_WIDTH = 110; // header column beside panes laid down
@@ -53,11 +52,12 @@ export default function PaneGrid({
 }) {
   const domain = sharedDomain(panes, mark === "bar");
   const ticks = niceTicks(domain[0], domain[1]);
-  const fmt = tickFormatter(ticks);
+  const { value, formats } = useFormats();
+  const fmt = value.ticks(ticks);
   const axisWidth = Math.max(...ticks.map((t) => textWidth(fmt(t)))) + 34;
 
   const paneName = (name: string) => {
-    if (pane.field.type === "date") return formatBucket(name, pane.grain);
+    if (pane.field.type === "date") return formats.bucket(pane.field.name, name, pane.grain);
     return name;
   };
 
@@ -69,11 +69,13 @@ export default function PaneGrid({
     h: number,
     valueAxis: boolean,
     categoryAxis: boolean,
-    labelLayout?: CategoryAxis
+    labelLayout?: CategoryAxis,
   ) {
     const props = { ...common, data: p.data, width: w, height: h, domain, valueAxis, categoryAxis };
     if (mark === "bar") {
-      return <BarChart {...props} xLabel={xLabel} yLabel={measureLabel} labelLayout={labelLayout} />;
+      return (
+        <BarChart {...props} xLabel={xLabel} yLabel={measureLabel} labelLayout={labelLayout} />
+      );
     }
     return (
       <LineChart {...props} xLabel={xLabel} yLabel={measureLabel} isTime={isTime} shape={mark} />
@@ -93,7 +95,7 @@ export default function PaneGrid({
       panes.map((p, i) => {
         const texts = p.data.labels.map((l) => categoryText(l, formatLabel));
         return categoryAxisFor(texts, plotWidths[i] / slots[i]);
-      })
+      }),
     );
     return (
       // Narrow panes rotate their labels; let them run past the pane's edge instead of clipping

@@ -6,7 +6,8 @@
 import { useState } from "react";
 import { scaleLinear } from "@/lib/charts/scales";
 import { lineTicks, linePositions, valueAxisWidth } from "@/lib/charts/valueAxis";
-import { tickFormatter, truncate } from "@/lib/charts/format";
+import { truncate } from "@/lib/charts/format";
+import { useValueFormat } from "./formats";
 import { CHART_HEIGHT, axisText, pointerIn } from "./parts";
 import type { BarProps } from "./barProps";
 import AxisTitles from "./AxisTitles";
@@ -42,9 +43,10 @@ export default function LineChart(props: Props) {
   const [hover, setHover] = useState<{ index: number; x: number; y: number } | null>(null);
 
   const ticks = lineTicks(data, domain);
-  const fmt = tickFormatter(ticks);
+  const format = useValueFormat();
+  const fmt = format.ticks(ticks);
 
-  let left = axisWidth ?? valueAxisWidth(ticks);
+  let left = axisWidth ?? valueAxisWidth(ticks, format);
   if (!valueAxis) left = 8;
   const top = 12;
   let bottom = 52;

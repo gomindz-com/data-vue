@@ -34,7 +34,7 @@ export default function FieldsTable({ dataset, tableName, style, paneKey, onHide
       </div>
       <p className="px-4 pt-3 pb-2 text-sm font-medium">Fields</p>
       <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
-        <table className="w-full border text-sm">
+        <table data-fields-table className="w-full border text-sm">
           <thead className="bg-pane text-left">
             <tr className="[&>th]:border-b [&>th]:px-2 [&>th]:py-1.5 [&>th]:font-medium">
               <th className="w-14">Type</th>

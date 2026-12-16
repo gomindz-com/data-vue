@@ -7,10 +7,11 @@ import { useState } from "react";
 import { OTHER } from "@/lib/charts/palette";
 import { sharesOf } from "@/lib/charts/shares";
 import { squarify } from "@/lib/charts/treemap";
-import { formatCard, formatShare, formatValue, truncate } from "@/lib/charts/format";
+import { formatShare, truncate } from "@/lib/charts/format";
 import type { Grouped } from "@/lib/query/types";
 import { pointerIn } from "./parts";
 import { ChartTooltip } from "./ChartTooltip";
+import { useFormats } from "./formats";
 
 const MAX_RECTS = 100; // past this many, the smallest fold into "Other"
 const GAP = 2; // px of surface between rectangles
@@ -30,6 +31,7 @@ export default function TreemapChart({
   measureLabel: string; // e.g. SUM(Sales)
   dimLabel: string;
 }) {
+  const format = useFormats().value;
   const [hover, setHover] = useState<{
     name: string;
     x: number;
@@ -91,7 +93,7 @@ export default function TreemapChart({
                   fillOpacity={0.85}
                   pointerEvents="none"
                 >
-                  {formatCard(r.value)}
+                  {format.compact(r.value)}
                 </text>
               )}
             </g>
@@ -109,7 +111,7 @@ export default function TreemapChart({
           width={width}
           title={hovered.name}
           rows={[
-            { name: measureLabel, value: formatValue(hovered.value), color },
+            { name: measureLabel, value: format.full(hovered.value), color },
             { name: "Share", value: formatShare(hovered.value / total) },
           ]}
         />

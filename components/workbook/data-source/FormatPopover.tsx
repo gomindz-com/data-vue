@@ -37,9 +37,6 @@ export default function FormatPopover({ field }: { field: Field }) {
         ) : (
           <NumberFormatForm name={field.name} />
         )}
-        <p className="text-xs text-muted-foreground">
-          Shown in the data grid now; charts will follow once they read field formats.
-        </p>
       </PopoverContent>
     </Popover>
   );
