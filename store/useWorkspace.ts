@@ -4,6 +4,7 @@ import { defaultRole } from "@/lib/data/convert";
 import { retypeField } from "@/lib/duckdb/load";
 import {
   emptySpec,
+  grainOf,
   isDateDimension,
   newDashboard,
   newRowId,
@@ -11,6 +12,7 @@ import {
   sheetIdsOf,
   type Dashboard,
   type DashboardRow,
+  type DateGrain,
   type DropTarget,
   type MarkType,
   type Pill,
@@ -59,8 +61,9 @@ type State = {
     patch: Partial<Pick<Field, "type" | "role">>
   ) => Promise<void>;
   addPill: (shelf: ShelfId, field: Field) => void;
-  removePill: (shelf: ShelfId, name: string) => void;
-  updatePill: (shelf: ShelfId, name: string, patch: PillPatch) => void;
+  // Pills on Rows and Columns are found by position: a date can sit there twice (YEAR, QUARTER)
+  removePill: (shelf: ShelfId, index: number) => void;
+  updatePill: (shelf: ShelfId, index: number, patch: PillPatch) => void;
   addFilter: (field: string, allValues: string[]) => void;
   setFilter: (field: string, include: string[]) => void;
   removeFilter: (field: string) => void;
@@ -232,6 +235,17 @@ function fitPill(pill: Pill, field: Field): Pill {
   return next;
 }
 
+// The level a second copy of a date drills to; null when there's nothing finer
+const FINER_GRAIN: Record<DateGrain, DateGrain | null> = {
+  year: "quarter-part",
+  "quarter-part": "month-part",
+  "month-part": "day-part",
+  "day-part": null,
+  quarter: "month",
+  month: "day",
+  day: null,
+};
+
 export function newPill(field: Field): Pill {
   const pill: Pill = { field: field.name };
   if (field.role === "measure") pill.agg = "sum";
@@ -320,33 +334,38 @@ export const useWorkspace = create<State>((set, get) => ({
       if (shelf === "color") return commit(state, { ...spec, color: pill });
       if (shelf === "label") return commit(state, { ...spec, label: pill });
 
+      // A field goes on a shelf once, except a date: its second copy drills one level finer
       const current = spec[shelf];
-      if (current.some((p) => p.field === field.name)) return state;
-      return commit(state, { ...spec, [shelf]: [...current, pill] });
+      const copies = current.filter((p) => p.field === field.name);
+      if (copies.length === 0) return commit(state, { ...spec, [shelf]: [...current, pill] });
+      if (!isDateDimension(field)) return state;
+      const finer = FINER_GRAIN[grainOf(copies[copies.length - 1])];
+      if (!finer) return state;
+      return commit(state, { ...spec, [shelf]: [...current, { ...pill, grain: finer }] });
     }),
 
-  removePill: (shelf, name) =>
+  removePill: (shelf, index) =>
     set((state) => {
       const spec = selectSpec(state);
       if (shelf === "color") return commit(state, { ...spec, color: null });
       if (shelf === "label") return commit(state, { ...spec, label: null });
       return commit(state, {
         ...spec,
-        [shelf]: spec[shelf].filter((p) => p.field !== name),
+        [shelf]: spec[shelf].filter((_, i) => i !== index),
       });
     }),
 
-  updatePill: (shelf, name, patch) =>
+  updatePill: (shelf, index, patch) =>
     set((state) => {
       const spec = selectSpec(state);
-      const apply = (p: Pill) => (p.field === name ? { ...p, ...patch } : p);
       if (shelf === "color") {
-        return commit(state, { ...spec, color: spec.color && apply(spec.color) });
+        return commit(state, { ...spec, color: spec.color && { ...spec.color, ...patch } });
       }
       if (shelf === "label") {
-        return commit(state, { ...spec, label: spec.label && apply(spec.label) });
+        return commit(state, { ...spec, label: spec.label && { ...spec.label, ...patch } });
       }
-      return commit(state, { ...spec, [shelf]: spec[shelf].map(apply) });
+      const pills = spec[shelf].map((p, i) => (i === index ? { ...p, ...patch } : p));
+      return commit(state, { ...spec, [shelf]: pills });
     }),
 
   // A new filter starts with every value included, and opens its checklist

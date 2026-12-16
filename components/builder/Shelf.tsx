@@ -50,10 +50,11 @@ export function ShelfRow({
         data-shelf={label}
         className={cn("flex flex-1 flex-wrap items-center gap-1.5 px-2 py-1", zoneClass)}
       >
-        {pills.map((p) => (
+        {pills.map((p, i) => (
           <Pill
-            key={p.field}
+            key={`${p.field}-${i}`}
             shelf={id}
+            index={i}
             pill={p}
             field={fields.find((f) => f.name === p.field)}
             rowLevel={rowLevel}

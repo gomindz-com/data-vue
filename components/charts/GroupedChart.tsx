@@ -6,6 +6,7 @@
 import type { SeriesPlan } from "@/lib/charts/pickChart";
 import type { Grouped, PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
+import { DATE_LEVEL, isDatePart } from "@/lib/spec";
 import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";
 import HeatmapChart from "./HeatmapChart";
@@ -34,7 +35,9 @@ export default function GroupedChart({
   const measureLabel = `${plan.agg.toUpperCase()}(${plan.measure.name})`;
   const isDate = plan.dimension.type === "date";
   const grain = plan.grain;
-  const dimLabel = isDate ? `${grain.toUpperCase()}(${plan.dimension.name})` : plan.dimension.name;
+  const dimLabel = isDate ? `${DATE_LEVEL[grain]}(${plan.dimension.name})` : plan.dimension.name;
+  // Date values sit on a time axis; date parts (every September together) are evenly spaced
+  const isTime = isDate && !isDatePart(grain);
   const common = {
     data,
     formatLabel: isDate ? (l: string) => formatBucket(l, grain) : undefined,
@@ -72,7 +75,7 @@ export default function GroupedChart({
             fill={fill}
             dimLabel={dimLabel}
             measureLabel={measureLabel}
-            isDate={isDate}
+            isTime={isTime}
             common={common}
           />
         )}
@@ -140,7 +143,7 @@ export default function GroupedChart({
             height={height}
             xLabel={dimLabel}
             yLabel={measureLabel}
-            isTime={isDate}
+            isTime={isTime}
             shape={shape}
           />
         );

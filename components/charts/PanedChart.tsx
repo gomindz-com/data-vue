@@ -18,7 +18,7 @@ export default function PanedChart({
   fill,
   dimLabel,
   measureLabel,
-  isDate,
+  isTime,
   common,
 }: {
   plan: SeriesPlan;
@@ -29,7 +29,7 @@ export default function PanedChart({
   fill: boolean;
   dimLabel: string;
   measureLabel: string;
-  isDate: boolean;
+  isTime: boolean;
   common: {
     formatLabel?: (label: string) => string;
     colorOf: (series: string) => string;
@@ -76,7 +76,7 @@ export default function PanedChart({
         fill={fill}
         dimLabel={dimLabel}
         measureLabel={measureLabel}
-        isDate={isDate}
+        isTime={isTime}
         common={common}
       />
     );

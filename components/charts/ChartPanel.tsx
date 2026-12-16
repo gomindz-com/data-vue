@@ -2,10 +2,19 @@
 
 import { cn } from "@/lib/utils";
 import type { ChartPlan } from "@/lib/charts/pickChart";
-import type { DateGrain, Filter } from "@/lib/spec";
+import { isDatePart, type DateGrain, type Filter } from "@/lib/spec";
+import type { Field } from "@/lib/types";
 
 const AGG_WORD = { sum: "Sum", avg: "Average", count: "Count" } as const;
-const GRAIN_WORD: Record<DateGrain, string> = { year: "year", month: "month", day: "day" };
+const GRAIN_WORD: Record<DateGrain, string> = {
+  year: "year",
+  quarter: "quarter",
+  month: "month",
+  day: "day",
+  "quarter-part": "quarter",
+  "month-part": "month",
+  "day-part": "day of month",
+};
 
 // totals: how many distinct values each filtered field has, to say "3 of 7"
 function describeFilters(filters: Filter[], totals: Record<string, number>) {
@@ -20,15 +29,25 @@ function describeFilters(filters: Filter[], totals: Record<string, number>) {
     .join(" · ");
 }
 
+// "month of Order Date" for a date, the field's name otherwise
+function fieldWords(field: Field, grain: DateGrain) {
+  if (field.type === "date") return `${GRAIN_WORD[grain]} of ${field.name}`;
+  return field.name;
+}
+
 function titleFor(plan: ChartPlan) {
   if (plan.type === "scatter") return `${plan.y.name} vs ${plan.x.name}`;
   if (plan.type === "card") return plan.measure.name;
-  const by =
-    plan.dimension.type === "date"
-      ? `${GRAIN_WORD[plan.grain]} of ${plan.dimension.name}`
-      : plan.dimension.name;
-  if (plan.pane) return `${plan.measure.name} by ${plan.pane.field.name} and ${by}`;
-  return `${plan.measure.name} by ${by}`;
+  let title = `${plan.measure.name} by ${fieldWords(plan.dimension, plan.grain)}`;
+  if (plan.pane) {
+    title = `${plan.measure.name} by ${fieldWords(plan.pane.field, plan.pane.grain)} and ${fieldWords(plan.dimension, plan.grain)}`;
+  }
+  // A date part merges years, unless it sits under headers of the same date (YEAR, QUARTER)
+  const underSameDate = plan.pane?.field.name === plan.dimension.name;
+  if (plan.dimension.type === "date" && isDatePart(plan.grain) && !underSameDate) {
+    title += ", years combined";
+  }
+  return title;
 }
 
 // "sheet": the worksheet view. "tile": a compact copy on a dashboard that fills its tile.

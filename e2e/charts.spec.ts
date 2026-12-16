@@ -2,7 +2,7 @@
 // One page walks through the steps in order, so DuckDB starts once.
 
 import { expect, test, type Page } from "@playwright/test";
-import { drag, goToSheet, newSheet, statusBar, upload } from "./helpers";
+import { drag, goToSheet, newSheet, pickDateLevel, statusBar, upload } from "./helpers";
 
 // From the CSV itself (summed independently): all Sales, and all Sales except Banjul
 const TOTAL_SALES = "10,485,494.85";
@@ -74,6 +74,33 @@ test("line: a date and a measure, by month", async () => {
   await drag(page, "Order Date", "Columns");
   await drag(page, "Sales", "Rows");
   await expect(statusBar(page)).toContainText("24 marks");
+});
+
+// Acceptance view 2: a date part merges years, a date value keeps them apart
+test("date part vs value: MONTH part has 12 points, MONTH value 24", async () => {
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  await pickDateLevel(page, "MONTH(Order Date)", "Date part", "Month");
+  await expect(statusBar(page)).toContainText("12 marks");
+  await expect(page.getByText("Sales by month of Order Date, years combined")).toBeVisible();
+  await pickDateLevel(page, "MONTH(Order Date)", "Date value", "Month");
+  await expect(statusBar(page)).toContainText("24 marks");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${TOTAL_SALES}`);
+});
+
+// Acceptance view 3: a second copy of a date drills one level finer, nested under the first
+test("YEAR then QUARTER: quarters nested under year headers", async () => {
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await pickDateLevel(page, "MONTH(Order Date)", "Date part", "Year");
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  await expect(page.locator('[data-shelf="Columns"]')).toContainText("QUARTER(Order Date)");
+  await expect(statusBar(page)).toContainText("2 panes by Order Date");
+  await expect(statusBar(page)).toContainText("8 marks");
+  await expect(page.locator('[data-pane="2025"]')).toContainText("Q4");
+  await expect(page.getByText("Sales by year of Order Date and quarter of Order Date")).toBeVisible();
 });
 
 test("scatter: two measures, one point per row", async () => {

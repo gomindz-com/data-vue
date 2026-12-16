@@ -50,3 +50,9 @@ export async function drag(page: Page, fieldName: string, shelf: string) {
 
 // The status bar, e.g. "7 marks | 1 row by 7 columns | SUM(Sales): 10,485,494.85"
 export const statusBar = (page: Page) => page.locator("footer");
+
+// Opens a date pill's menu and picks a level from one of its two lists ("Date part", "Date value")
+export async function pickDateLevel(page: Page, pill: string, list: string, level: string) {
+  await page.getByRole("button", { name: `${pill}: date level`, exact: true }).click();
+  await page.getByRole("group", { name: list }).getByRole("menuitemradio", { name: level }).click();
+}

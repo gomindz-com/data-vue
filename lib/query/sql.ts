@@ -33,10 +33,20 @@ export function labelExpr(field: Field): string {
 }
 
 // A date's bucket key ("2026", "2026-01", "2026-01-05"). NULL for a missing date: those rows are left out.
-const GRAIN_FORMAT: Record<DateGrain, string> = { year: "%Y", month: "%Y-%m", day: "%Y-%m-%d" };
-
+// Keys sort as text. Value keys also parse as dates, so a line can place them in time:
+// a quarter is keyed by its first month ("2025-04" is Q2 2025).
 export function bucketExpr(field: Field, grain: DateGrain): string {
-  return `strftime(${quoteIdent(field.name)}, '${GRAIN_FORMAT[grain]}')`;
+  const column = quoteIdent(field.name);
+  const keys: Record<DateGrain, string> = {
+    year: `strftime(${column}, '%Y')`,
+    quarter: `strftime(date_trunc('quarter', ${column}), '%Y-%m')`,
+    month: `strftime(${column}, '%Y-%m')`,
+    day: `strftime(${column}, '%Y-%m-%d')`,
+    "quarter-part": `CAST(quarter(${column}) AS VARCHAR)`,
+    "month-part": `strftime(${column}, '%m')`,
+    "day-part": `strftime(${column}, '%d')`,
+  };
+  return keys[grain];
 }
 
 // How a dimension groups: dates by bucket, everything else by label

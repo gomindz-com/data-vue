@@ -36,7 +36,7 @@ export default function PaneGrid({
   fill,
   dimLabel,
   measureLabel,
-  isDate,
+  isTime,
   common,
 }: {
   pane: Pane;
@@ -47,7 +47,7 @@ export default function PaneGrid({
   fill: boolean; // a dashboard tile: fit its height instead of growing
   dimLabel: string;
   measureLabel: string;
-  isDate: boolean;
+  isTime: boolean;
   common: {
     formatLabel?: (label: string) => string;
     colorOf: (series: string) => string;
@@ -80,7 +80,7 @@ export default function PaneGrid({
       return <BarChart {...props} xLabel={xLabel} yLabel={measureLabel} labelLayout={labelLayout} />;
     }
     return (
-      <LineChart {...props} xLabel={xLabel} yLabel={measureLabel} isTime={isDate} shape={mark} />
+      <LineChart {...props} xLabel={xLabel} yLabel={measureLabel} isTime={isTime} shape={mark} />
     );
   }
 

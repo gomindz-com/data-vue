@@ -1,15 +1,6 @@
 "use client";
 
-import { IconChevronDown, IconX } from "@tabler/icons-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { IconX } from "@tabler/icons-react";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import { useWorkspace } from "@/store/useWorkspace";
 import {
@@ -22,20 +13,7 @@ import {
 } from "@/lib/spec";
 import type { Field } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-type Option = { value: string; label: string };
-
-const AGGS: Option[] = [
-  { value: "sum", label: "Sum" },
-  { value: "avg", label: "Average" },
-  { value: "count", label: "Count" },
-];
-
-const GRAINS: Option[] = [
-  { value: "year", label: "Year" },
-  { value: "month", label: "Month" },
-  { value: "day", label: "Day" },
-];
+import PillMenu, { AGGS, DATE_PARTS, DATE_VALUES, type Menu } from "./PillMenu";
 
 // Shared pill styling: solid blue for dimensions, solid green for measures
 export function pillClass(role: Field["role"] | undefined, block = false) {
@@ -66,13 +44,21 @@ export function RemoveButton({ label, onClick }: { label: string; onClick: () =>
 
 type Props = {
   shelf: ShelfId;
+  index?: number; // position on Rows or Columns; Color and Label hold one pill
   pill: PillT;
   field: Field | undefined;
   block?: boolean;
   rowLevel?: boolean; // the chart draws one mark per row (scatter), so nothing is aggregated
 };
 
-export default function Pill({ shelf, pill, field, block = false, rowLevel = false }: Props) {
+export default function Pill({
+  shelf,
+  index = 0,
+  pill,
+  field,
+  block = false,
+  rowLevel = false,
+}: Props) {
   const removePill = useWorkspace((s) => s.removePill);
   const updatePill = useWorkspace((s) => s.updatePill);
 
@@ -81,24 +67,26 @@ export default function Pill({ shelf, pill, field, block = false, rowLevel = fal
   // On a row-level chart a measure is plotted as is, so "SUM(Sales)" would be wrong
   const label = unaggregated ? pill.field : pillLabel(pill, field);
 
-  // Measures pick an aggregation; date dimensions pick a grain; others have no menu
-  const menu = isMeasure && !unaggregated
-    ? {
-        title: "Aggregation",
-        options: AGGS,
-        value: aggOf(pill),
-        onChange: (v: string) =>
-          updatePill(shelf, pill.field, { agg: v as PillT["agg"] }),
-      }
-    : isDateDimension(field)
-      ? {
-          title: "Group dates by",
-          options: GRAINS,
-          value: grainOf(pill),
-          onChange: (v: string) =>
-            updatePill(shelf, pill.field, { grain: v as PillT["grain"] }),
-        }
-      : null;
+  // Measures pick an aggregation; date dimensions pick a part or a value; others have no menu
+  let menu: Menu | null = null;
+  if (isMeasure && !unaggregated) {
+    menu = {
+      title: "Aggregation",
+      groups: [{ label: "Aggregation", options: AGGS }],
+      value: aggOf(pill),
+      onChange: (v) => updatePill(shelf, index, { agg: v as PillT["agg"] }),
+    };
+  } else if (isDateDimension(field)) {
+    menu = {
+      title: "Date level",
+      groups: [
+        { label: "Date part", options: DATE_PARTS },
+        { label: "Date value", options: DATE_VALUES },
+      ],
+      value: grainOf(pill),
+      onChange: (v) => updatePill(shelf, index, { grain: v as PillT["grain"] }),
+    };
+  }
 
   const content = (
     <>
@@ -110,30 +98,9 @@ export default function Pill({ shelf, pill, field, block = false, rowLevel = fal
   return (
     <span className={pillClass(field?.role, block)}>
       {menu ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className={pillButtonClass}
-            aria-label={`${label}: ${menu.title.toLowerCase()}`}
-          >
-            {content}
-            <IconChevronDown className="size-3.5 opacity-60" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-44">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{menu.title}</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={menu.value}
-                onValueChange={(v) => menu.onChange(String(v))}
-              >
-                {menu.options.map((o) => (
-                  <DropdownMenuRadioItem key={o.value} value={o.value} closeOnClick>
-                    {o.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <PillMenu menu={menu} label={label} triggerClassName={pillButtonClass}>
+          {content}
+        </PillMenu>
       ) : (
         <span
           className="flex min-w-0 flex-1 items-center gap-1.5 pr-1 pl-2.5"
@@ -144,7 +111,7 @@ export default function Pill({ shelf, pill, field, block = false, rowLevel = fal
       )}
       <RemoveButton
         label={`Remove ${pill.field}`}
-        onClick={() => removePill(shelf, pill.field)}
+        onClick={() => removePill(shelf, index)}
       />
     </span>
   );

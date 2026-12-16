@@ -4,7 +4,15 @@
 import type { Field } from "./types";
 
 export type AggFn = "sum" | "avg" | "count";
-export type DateGrain = "year" | "month" | "day";
+// Date values keep years apart (Sep 2025, Sep 2026); date parts merge them (every September)
+export type DateGrain =
+  | "year"
+  | "quarter"
+  | "month"
+  | "day"
+  | "quarter-part"
+  | "month-part"
+  | "day-part";
 
 export type Pill = {
   field: string; // field name in the dataset
@@ -104,8 +112,21 @@ export const grainOf = (pill: Pill): DateGrain => pill.grain ?? "month";
 export const isDateDimension = (field: Field | undefined) =>
   field?.type === "date" && field.role === "dimension";
 
+export const isDatePart = (grain: DateGrain) => grain.endsWith("-part");
+
+// The level as the pill names it: MONTH(Order Date), for a part and a value alike (as Tableau)
+export const DATE_LEVEL: Record<DateGrain, string> = {
+  year: "YEAR",
+  quarter: "QUARTER",
+  month: "MONTH",
+  day: "DAY",
+  "quarter-part": "QUARTER",
+  "month-part": "MONTH",
+  "day-part": "DAY",
+};
+
 export function pillLabel(pill: Pill, field: Field | undefined): string {
   if (field?.role === "measure") return `${aggOf(pill).toUpperCase()}(${pill.field})`;
-  if (isDateDimension(field)) return `${grainOf(pill).toUpperCase()}(${pill.field})`;
+  if (isDateDimension(field)) return `${DATE_LEVEL[grainOf(pill)]}(${pill.field})`;
   return pill.field;
 }

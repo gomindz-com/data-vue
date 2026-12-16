@@ -1,9 +1,11 @@
 // The compiler against real DuckDB. Expected numbers come from the CSV files themselves
 // (summed independently), never from the code under test.
 
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, fieldOf } from "@/test/duckdb";
 import type { Field } from "@/lib/types";
+import type { DateGrain } from "@/lib/spec";
 import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
 import { shapePanes, shapeSeries, sortLabels } from "./shape";
@@ -56,6 +58,33 @@ describe("Superstore", () => {
     );
     expect(months).toHaveLength(24);
     expect(months.every((r) => /^\d{4}-\d{2}$/.test(r.label))).toBe(true);
+  });
+
+  it("date parts merge years; a quarter value is keyed by its first month", () => {
+    // Expected from the CSV directly: Sales of every September, both years together
+    const lines = readFileSync("public/samples/superstore-gm.csv", "utf8").trim().split("\n").slice(1);
+    let september = 0;
+    for (const line of lines) {
+      const cells = line.split(",");
+      if (cells[1].slice(5, 7) === "09") september += Number(cells[6]);
+    }
+    const series = (grain: DateGrain) =>
+      byLabel(db.run<CellRow>(
+        compile.compileSeries({ dimension: f("Order Date"), measure: f("Sales"), agg: "sum", grain, keep: null, filters: [], fields })
+      ));
+
+    const monthParts = series("month-part");
+    expect(Object.keys(monthParts).sort()).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]);
+    expect(round(monthParts["09"])).toBe(round(september));
+
+    expect(Object.keys(series("quarter-part")).sort()).toEqual(["1", "2", "3", "4"]);
+    expect(Object.keys(series("day-part"))).toHaveLength(31);
+    const quarters = series("quarter");
+    expect(Object.keys(quarters).sort()).toEqual([
+      "2025-01", "2025-04", "2025-07", "2025-10", "2026-01", "2026-04", "2026-07", "2026-10",
+    ]);
+    const total = Object.values(quarters).reduce((sum: number, v) => sum + (v ?? 0), 0);
+    expect(round(total)).toBe(10485494.85);
   });
 
   it("filters with AND across fields", () => {
