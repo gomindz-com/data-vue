@@ -8,8 +8,9 @@ import type { ChartView } from "@/lib/query/types";
 import GradientLegend from "./GradientLegend";
 import Legend from "./Legend";
 import SizeLegend from "./SizeLegend";
+import type { LegendHighlight } from "./useLegendHighlight";
 
-export function chartLegend(view: ChartView, scale: ColorScale) {
+export function chartLegend(view: ChartView, scale: ColorScale, highlight?: LegendHighlight) {
   const { plan } = view;
   const legends: React.ReactNode[] = [];
 
@@ -17,7 +18,13 @@ export function chartLegend(view: ChartView, scale: ColorScale) {
   const isHeatmap = plan.type !== "scatter" && plan.type !== "card" && plan.mark === "heatmap";
   if (plan.color && scale.names.length > 1 && !isHeatmap) {
     legends.push(
-      <Legend key="color" title={plan.color.name} names={scale.names} colorOf={scale.colorOf} />,
+      <Legend
+        key="color"
+        title={plan.color.name}
+        names={scale.names}
+        colorOf={scale.colorOf}
+        highlight={highlight}
+      />,
     );
   }
 

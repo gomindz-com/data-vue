@@ -14,6 +14,7 @@ import ChartBody from "./ChartBody";
 import EmptyChart from "./EmptyChart";
 import { Panel, subtitleFor, type Variant } from "./ChartPanel";
 import { chartLegend } from "./chartLegend";
+import { useLegendHighlight } from "./useLegendHighlight";
 import { useChartStatus } from "./useChartStatus";
 
 export default function ChartRenderer({
@@ -43,6 +44,7 @@ export default function ChartRenderer({
   );
   const view = plan ? query.data : undefined;
   useChartStatus(view, isTile);
+  const legendHighlight = useLegendHighlight(plan?.color?.name);
 
   if ((!dataset || !result || !plan) && isTile) {
     return (
@@ -83,6 +85,7 @@ export default function ChartRenderer({
   let scale = singleSeries;
   if (view.plan.color) scale = colorScale(view.colorValues);
   else if (markColor) scale = { ...singleSeries, colorOf: () => markColor };
+  scale = legendHighlight.apply(scale);
 
   const notes = result.plan ? [...result.notes] : [];
   if (plan.type !== "scatter" && plan.type !== "card" && plan.pane && view.panes) {
@@ -104,7 +107,7 @@ export default function ChartRenderer({
     );
   }
 
-  const { legend, shade, size } = chartLegend(view, scale);
+  const { legend, shade, size } = chartLegend(view, scale, legendHighlight.highlight);
 
   const body = (
     <div className={cn("h-full transition-opacity", query.isPlaceholderData && "opacity-50")}>

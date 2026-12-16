@@ -3,6 +3,7 @@
 
 import type { Field } from "../types";
 import type { AggFn, DateGrain, Filter } from "../spec";
+import type { TooltipField } from "../charts/pickChart";
 import { OTHER } from "../charts/palette";
 import type { Query } from "./types";
 import {
@@ -38,7 +39,19 @@ type SeriesInput = Source & {
   // Measures on Color and on Label: aggregated per cell alongside the measure
   shade?: { field: Field; agg: AggFn };
   markLabel?: { field: Field; agg: AggFn };
+  tooltip?: TooltipField[];
 };
+
+// Tooltip fields as columns t0, t1, ...: a measure aggregated per mark; a dimension's one
+// value, or * when the mark covers several (it never joins the GROUP BY)
+function tooltipColumns(tooltip: TooltipField[] | undefined): string {
+  const columns = (tooltip ?? []).map((t, i) => {
+    if (t.field.role === "measure") return `, ${aggExpr(t.agg, t.field)} AS t${i}`;
+    const value = groupExpr(t.field, t.grain);
+    return `, CASE WHEN COUNT(DISTINCT ${value}) = 1 THEN MIN(${value}) ELSE '*' END AS t${i}`;
+  });
+  return columns.join("");
+}
 
 // An extra measure per cell, or NULL when the view doesn't have it
 function extraExpr(extra: { field: Field; agg: AggFn } | undefined): string {
@@ -67,6 +80,7 @@ export function compileSeries(input: SeriesInput): Query {
 
   const sql = `SELECT ${label} AS label, ${series.sql} AS series, ${aggExpr(input.agg, input.measure)} AS value,
       ${extraExpr(input.shade)} AS shade, ${extraExpr(input.markLabel)} AS mark_label
+      ${tooltipColumns(input.tooltip)}
     FROM ${TABLE}
     ${where([dateCheck, filters.sql])}
     GROUP BY ALL
@@ -102,7 +116,7 @@ export function compilePanes(input: SeriesInput & PaneInput & { names: string[] 
 
   const sql = `SELECT ${pane} AS pane, ${label} AS label, ${series.sql} AS series,
       ${aggExpr(input.agg, input.measure)} AS value, ${extraExpr(input.shade)} AS shade,
-      ${extraExpr(input.markLabel)} AS mark_label
+      ${extraExpr(input.markLabel)} AS mark_label ${tooltipColumns(input.tooltip)}
     FROM ${TABLE}
     ${where([`${pane} IN (${marks})`, dateCheck, filters.sql])}
     GROUP BY ALL

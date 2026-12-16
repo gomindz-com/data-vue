@@ -10,7 +10,11 @@ export type Grouped = {
   series: Series[];
   shades?: Record<string, number>;
   markLabels?: Record<string, number>;
+  // Tooltip shelf fields per mark, keyed by tooltipKey(label, series), ready to show
+  tooltips?: Record<string, { name: string; value: string }[]>;
 };
+
+export const tooltipKey = (label: string, series: string) => `${label}\u001f${series}`;
 export type PaneData = { name: string; data: Grouped };
 // One scatter point: group is its Color value, detail its Detail values (in shelf order),
 // size its Size measure
@@ -37,6 +41,7 @@ export type CellRow = {
   value: number | null;
   shade?: number | null;
   mark_label?: number | null;
+  [tip: `t${number}`]: string | number | null; // Tooltip shelf fields, in shelf order
 };
 
 // A pane query adds the pane each cell belongs to

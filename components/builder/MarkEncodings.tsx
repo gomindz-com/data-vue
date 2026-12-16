@@ -1,7 +1,7 @@
 "use client";
 
-// The Marks card's encoding buttons and the pills on them. Size, Label and Detail are drop
-// targets of their own inside the card (which takes Color drops as a whole); Tooltip is on the roadmap.
+// The Marks card's encoding buttons and the pills on them. Size, Label, Detail and Tooltip are
+// drop targets of their own inside the card (which takes Color drops as a whole).
 
 import { useDroppable } from "@dnd-kit/core";
 import type { Icon } from "@tabler/icons-react";
@@ -14,21 +14,6 @@ import { ColorDotsIcon } from "./ColorPopover";
 
 const BUTTON = "flex h-12 flex-col items-center justify-center gap-1 border text-[11px]";
 
-// Shown like Tableau, disabled with a tooltip
-export function SoonEncoding({ icon: Icon, label }: { icon: Icon; label: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} aria-label={`${label}: coming soon`} />}>
-        <span className={cn(BUTTON, "cursor-not-allowed text-muted-foreground/60")}>
-          <Icon className="size-4" />
-          {label}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{label}: coming soon</TooltipContent>
-    </Tooltip>
-  );
-}
-
 export function DropEncoding({
   id,
   icon: Icon,
@@ -36,7 +21,7 @@ export function DropEncoding({
   hint,
   active,
 }: {
-  id: "size" | "label" | "detail";
+  id: "size" | "label" | "detail" | "tooltip";
   icon: Icon;
   label: string;
   hint: string;

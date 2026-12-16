@@ -97,7 +97,23 @@ for (const c of cases) {
 test("an empty file is refused with a message", async () => {
   await page.goto("/");
   await page.getByRole("main").locator('input[type="file"]').setInputFiles("e2e/fixtures/empty.csv");
-  await expect(page.getByText("empty.csv has no rows of data to chart.")).toBeVisible();
+  // Same budget as upload(): the message only appears after a cold DuckDB start plus the read
+  await expect(page.getByText("empty.csv has no rows of data to chart.")).toBeVisible({ timeout: 120_000 });
+});
+
+test("every Excel sheet is listed and another one loads after confirming", async () => {
+  await upload(page, "public/samples/sales.xlsx");
+  const sheetList = page.locator("aside").getByRole("list");
+  await expect(sheetList.getByText("Sales", { exact: true })).toBeVisible();
+  await sheetList.getByRole("button", { name: "Region Summary" }).click();
+  await page.getByRole("button", { name: "Load sheet" }).click();
+  await expect(page.getByText("6 rows").first()).toBeVisible();
+  expect(await fieldsGrid()).toEqual([
+    "Region:text:dimension",
+    "Orders:number:measure",
+    "TotalSales_GMD:number:measure",
+    "UnitsSold:number:measure",
+  ]);
 });
 
 test("type changes rewrite the column and come back", async () => {

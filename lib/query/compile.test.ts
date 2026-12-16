@@ -93,6 +93,25 @@ describe("Superstore", () => {
     ]);
     const total = Object.values(quarters).reduce((sum: number, v) => sum + (v ?? 0), 0);
     expect(round(total)).toBe(10485494.85);
+
+    // ISO weeks and weekdays; every row lands in one, so each level adds up to all Sales.
+    // Expected from the CSV directly: Sales on Mondays.
+    let mondays = 0;
+    for (const line of lines) {
+      const cells = line.split(",");
+      if (new Date(`${cells[1]}T00:00:00Z`).getUTCDay() === 1) mondays += Number(cells[6]);
+    }
+    const weekdays = series("weekday-part");
+    expect(Object.keys(weekdays).sort()).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    expect(round(weekdays["1"])).toBe(round(mondays));
+    const weekNumbers = Object.keys(series("week-part"));
+    expect(weekNumbers.every((k) => /^\d\d$/.test(k) && Number(k) >= 1 && Number(k) <= 53)).toBe(true);
+    const weeks = series("week");
+    for (const key of Object.keys(weeks)) {
+      expect(new Date(`${key}T00:00:00Z`).getUTCDay()).toBe(1); // keyed by its Monday
+    }
+    const weekTotal = Object.values(weeks).reduce((sum: number, v) => sum + (v ?? 0), 0);
+    expect(round(weekTotal)).toBe(10485494.85);
   });
 
   it("filters with AND across fields", () => {
@@ -102,6 +121,66 @@ describe("Superstore", () => {
     ];
     const [total] = db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }));
     expect(round(total.value)).toBe(1325255.36);
+  });
+
+  it("a range of dates keeps both end days; an open end keeps everything past the other", () => {
+    // Expected from the CSV directly: Sales dated 1 Mar 2025 to 30 Jun 2025, and from 1 Jul 2026
+    const lines = readFileSync("public/samples/superstore-gm.csv", "utf8").trim().split("\n").slice(1);
+    let spring = 0;
+    let lateSales = 0;
+    for (const line of lines) {
+      const cells = line.split(",");
+      if (cells[1] >= "2025-03-01" && cells[1] <= "2025-06-30") spring += Number(cells[6]);
+      if (cells[1] >= "2026-07-01") lateSales += Number(cells[6]);
+    }
+    const total = (filters: Filter[]) =>
+      db.run<{ value: number }>(compile.compileTotal({ measure: f("Sales"), agg: "sum", filters, fields }))[0].value;
+    const range = (from: string | null, to: string | null): Filter[] => [
+      { kind: "dates", field: "Order Date", from, to },
+    ];
+    expect(round(total(range("2025-03-01", "2025-06-30")))).toBe(round(spring));
+    expect(round(total(range("2026-07-01", null)))).toBe(round(lateSales));
+    expect(round(total(range(null, null)))).toBe(10485494.85);
+  });
+
+  it("Median, Count (distinct), Minimum and Maximum per mark match the CSV", () => {
+    // Expected from the CSV directly: Banjul's Sales values
+    const lines = readFileSync("public/samples/superstore-gm.csv", "utf8").trim().split("\n").slice(1);
+    const banjul = lines.map((l) => l.split(",")).filter((c) => c[2] === "Banjul").map((c) => Number(c[6]));
+    const sorted = [...banjul].sort((x, y) => x - y);
+    const middle = Math.floor(sorted.length / 2);
+    let median = sorted[middle];
+    if (sorted.length % 2 === 0) median = (sorted[middle - 1] + sorted[middle]) / 2;
+    const byRegion = (agg: "min" | "max" | "median" | "countd") =>
+      byLabel(db.run<CellRow>(
+        compile.compileSeries({ dimension: f("Region"), measure: f("Sales"), agg, grain: "month", keep: null, filters: [], fields })
+      ));
+    expect(round(byRegion("min")["Banjul"])).toBe(round(sorted[0]));
+    expect(round(byRegion("max")["Banjul"])).toBe(round(sorted[sorted.length - 1]));
+    expect(round(byRegion("median")["Banjul"])).toBe(round(median));
+    expect(byRegion("countd")["Banjul"]).toBe(new Set(banjul).size);
+  });
+
+  it("Tooltip fields: a measure per mark, a dimension's one value or *, never more marks", () => {
+    const tooltip = [
+      { field: f("Profit"), agg: "sum" as const, grain: "month" as const },
+      { field: f("Category"), agg: "sum" as const, grain: "month" as const },
+      { field: f("Segment"), agg: "sum" as const, grain: "month" as const },
+    ];
+    const rows = db.run<CellRow>(
+      compile.compileSeries({
+        dimension: f("Sub-Category"), measure: f("Sales"), agg: "sum", grain: "month", keep: null,
+        tooltip, filters: [], fields,
+      })
+    );
+    expect(rows).toHaveLength(11);
+    const { tooltips } = shapeSeries(rows, { isDate: false, measureName: "Sales", seriesOrder: [], tooltip });
+    // From the CSV: Tables' profit; every sub-category sits in one category and sells to all segments
+    expect(tooltips!["Tables\u001fSales"]).toEqual([
+      { name: "SUM(Profit)", value: "-68,425.76" },
+      { name: "Category", value: "Furniture" },
+      { name: "Segment", value: "*" },
+    ]);
   });
 
   it("a measure on Color comes back per cell as its shade", () => {

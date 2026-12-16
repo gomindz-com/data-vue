@@ -18,10 +18,13 @@ export function useSortControl(plan: SeriesPlan, fill: boolean): SortControl | u
   const isDate = plan.dimension.type === "date";
   if (plan.mark !== "bar" || plan.pane || isDate || fill) return undefined;
   const target = plan.sortTarget;
+  // Z to A comes from the pill's sort menu; to the button it's unsorted
+  let current: SortDirection | undefined = undefined;
+  if (plan.sort === "asc" || plan.sort === "desc") current = plan.sort;
   return {
-    direction: plan.sort,
+    direction: current,
     onToggle: () => {
-      const next = NEXT_SORT[plan.sort ?? "none"];
+      const next = NEXT_SORT[current ?? "none"];
       updatePill(target.shelf, target.index, { sort: next });
     },
   };

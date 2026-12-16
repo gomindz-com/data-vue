@@ -58,13 +58,15 @@ export default function DropZone({ onFile }: { onFile: (file: File) => void }) {
         onClick={() => openPicker(ACCEPT_ALL)}
         className={cn(
           "group flex min-h-72 flex-1 flex-col items-center justify-center gap-5 rounded-2xl border-2 border-dashed p-8 text-center transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-          dragging ? "border-brand bg-brand/10" : "border-brand/40 bg-brand/[0.03] hover:border-brand hover:bg-brand/5"
+          dragging
+            ? "border-brand bg-brand/10"
+            : "border-brand/40 bg-brand/[0.03] hover:border-brand hover:bg-brand/5",
         )}
       >
         <span
           className={cn(
             "grid size-20 place-items-center rounded-3xl bg-brand text-brand-foreground shadow-xl shadow-brand/30 transition-transform duration-300 group-hover:-translate-y-1",
-            dragging && "scale-110 -rotate-6"
+            dragging && "scale-110 -rotate-6",
           )}
         >
           <IconUpload className="size-9" />
@@ -74,10 +76,16 @@ export default function DropZone({ onFile }: { onFile: (file: File) => void }) {
             {dragging ? "Let go to upload" : "Drag and drop your file here"}
           </span>
           <span className="block text-sm text-muted-foreground">
-            or <span className="font-medium text-brand underline-offset-4 group-hover:underline">click to browse</span> · Excel, CSV or JSON
+            or{" "}
+            <span className="font-medium text-brand underline-offset-4 group-hover:underline">
+              click to browse
+            </span>{" "}
+            · Excel, CSV or JSON
           </span>
         </span>
-        <span className={cn(buttonVariants({ size: "lg" }), "pointer-events-none")}>Choose a file</span>
+        <span className={cn(buttonVariants({ size: "lg" }), "pointer-events-none")}>
+          Choose a file
+        </span>
       </button>
 
       <div className="flex flex-wrap items-center gap-2">

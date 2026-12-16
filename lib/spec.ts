@@ -3,25 +3,35 @@
 
 import type { Field } from "./types";
 
-export type AggFn = "sum" | "avg" | "count";
+export type AggFn = "sum" | "avg" | "count" | "countd" | "min" | "max" | "median";
+
+// Sums and counts add up across marks (stack totals, pies, the status bar total); averages,
+// medians, extremes and distinct counts don't (two regions' distinct customers overlap).
+export const addsUp = (agg: AggFn) => agg === "sum" || agg === "count";
 // Date values keep years apart (Sep 2025, Sep 2026); date parts merge them (every September)
 export type DateGrain =
   | "year"
   | "quarter"
   | "month"
+  | "week"
   | "day"
   | "quarter-part"
   | "month-part"
-  | "day-part";
+  | "week-part"
+  | "day-part"
+  | "weekday-part";
 
 // A dimension sorted by the view's measure (Tableau's computed sort): largest first, or smallest
 export type SortDirection = "asc" | "desc";
+// A pill's sort menu: by the measure (above), or alphabetic Z to A. Unset is A to Z.
+export type PillSort = SortDirection | "z-a";
 
 export type Pill = {
   field: string; // field name in the dataset
-  sort?: SortDirection; // dimensions only; unset keeps the natural A to Z order
+  sort?: PillSort; // dimensions only; unset keeps the natural A to Z order
   agg?: AggFn; // measures only; defaults to "sum"
   grain?: DateGrain; // date dimensions only; defaults to "month"
+  continuous?: boolean; // measures and dates only; unset follows the field (see isContinuous)
 };
 
 // A values filter. Include keeps the ticked values; exclude drops them (as Tableau's Exclude box:
@@ -51,7 +61,16 @@ export type MeasureFilter = {
   max: number | null;
 };
 
-export type Filter = ValuesFilter | MeasureFilter;
+// Tableau's "Range of dates": rows dated from `from` to `to`, both days included. ISO dates
+// ("2025-03-01"); null leaves that end open. Rows with no date are dropped once an end is set.
+export type DateRangeFilter = {
+  kind: "dates";
+  field: string;
+  from: string | null;
+  to: string | null;
+};
+
+export type Filter = ValuesFilter | MeasureFilter | DateRangeFilter;
 
 // Marks card type. "auto" lets the chart rules pick (bar, line or circle); the rest are chosen
 export type MarkType =
@@ -72,6 +91,9 @@ export type ViewSpec = {
   label: Pill | null; // Marks card Label: a measure here alone makes a card
   size: Pill | null; // Marks card Size: a measure sizes scatter dots
   detail: Pill[]; // Marks card Detail: dimensions that split scatter dots without encoding them
+  // Marks card Tooltip: extra fields on hover. A dimension never splits marks here: it shows
+  // its one value, or * when a mark covers several (ours differs from Tableau on purpose).
+  tooltip: Pill[];
   aggregate: boolean; // Tableau's Aggregate Measures: off draws a scatter's rows one by one
   filters: Filter[];
   mark: MarkType;
@@ -79,7 +101,7 @@ export type ViewSpec = {
   opacity: number; // 0 to 100, applied to every mark
 };
 
-export type ShelfId = "columns" | "rows" | "color" | "label" | "size" | "detail";
+export type ShelfId = "columns" | "rows" | "color" | "label" | "size" | "detail" | "tooltip";
 
 export const emptySpec = (): ViewSpec => ({
   columns: [],
@@ -88,6 +110,7 @@ export const emptySpec = (): ViewSpec => ({
   label: null,
   size: null,
   detail: [],
+  tooltip: [],
   aggregate: true,
   filters: [],
   mark: "auto",
@@ -152,15 +175,29 @@ export const isDateDimension = (field: Field | undefined) =>
 
 export const isDatePart = (grain: DateGrain) => grain.endsWith("-part");
 
+// Tableau's green and blue: continuous draws an axis, discrete draws headers. Measures start
+// continuous, dates discrete; text and true/false fields can't be continuous.
+export const canBeContinuous = (field: Field | undefined) =>
+  field?.role === "measure" || field?.type === "date";
+
+export function isContinuous(pill: Pill, field: Field | undefined): boolean {
+  if (!canBeContinuous(field)) return false;
+  if (pill.continuous !== undefined) return pill.continuous;
+  return field?.role === "measure";
+}
+
 // The level as the pill names it: MONTH(Order Date), for a part and a value alike (as Tableau)
 export const DATE_LEVEL: Record<DateGrain, string> = {
   year: "YEAR",
   quarter: "QUARTER",
   month: "MONTH",
+  week: "WEEK",
   day: "DAY",
   "quarter-part": "QUARTER",
   "month-part": "MONTH",
+  "week-part": "WEEK",
   "day-part": "DAY",
+  "weekday-part": "WEEKDAY",
 };
 
 export function pillLabel(pill: Pill, field: Field | undefined): string {

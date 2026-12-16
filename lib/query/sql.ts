@@ -34,17 +34,21 @@ export function labelExpr(field: Field): string {
 
 // A date's bucket key ("2026", "2026-01", "2026-01-05"). NULL for a missing date: those rows are left out.
 // Keys sort as text. Value keys also parse as dates, so a line can place them in time:
-// a quarter is keyed by its first month ("2025-04" is Q2 2025).
+// a quarter is keyed by its first month ("2025-04" is Q2 2025), a week by its Monday (ISO weeks).
+// Week and weekday parts are ISO too: weeks 01 to 53, weekdays 1 (Monday) to 7 (Sunday).
 export function bucketExpr(field: Field, grain: DateGrain): string {
   const column = quoteIdent(field.name);
   const keys: Record<DateGrain, string> = {
     year: `strftime(${column}, '%Y')`,
     quarter: `strftime(date_trunc('quarter', ${column}), '%Y-%m')`,
     month: `strftime(${column}, '%Y-%m')`,
+    week: `strftime(date_trunc('week', ${column}), '%Y-%m-%d')`,
     day: `strftime(${column}, '%Y-%m-%d')`,
     "quarter-part": `CAST(quarter(${column}) AS VARCHAR)`,
     "month-part": `strftime(${column}, '%m')`,
+    "week-part": `lpad(CAST(week(${column}) AS VARCHAR), 2, '0')`,
     "day-part": `strftime(${column}, '%d')`,
+    "weekday-part": `CAST(isodow(${column}) AS VARCHAR)`,
   };
   return keys[grain];
 }
@@ -68,6 +72,10 @@ export function aggExpr(agg: AggFn, field: Field): string {
   const value = measureExpr(field);
   if (agg === "sum") return `CAST(SUM(${value}) AS DOUBLE)`;
   if (agg === "avg") return `CAST(AVG(${value}) AS DOUBLE)`;
+  if (agg === "countd") return `CAST(COUNT(DISTINCT ${value}) AS DOUBLE)`;
+  if (agg === "min") return `CAST(MIN(${value}) AS DOUBLE)`;
+  if (agg === "max") return `CAST(MAX(${value}) AS DOUBLE)`;
+  if (agg === "median") return `CAST(MEDIAN(${value}) AS DOUBLE)`;
   return `CAST(COUNT(${value}) AS DOUBLE)`;
 }
 
@@ -84,6 +92,18 @@ export function filterWhere(filters: Filter[], fields: Field[]): Query {
   const params: unknown[] = [];
   for (const filter of filters) {
     const field = fields.find((f) => f.name === filter.field);
+    if (field && filter.kind === "dates") {
+      const day = `CAST(${quoteIdent(field.name)} AS DATE)`;
+      if (filter.from !== null) {
+        conditions.push(`${day} >= CAST(? AS DATE)`);
+        params.push(filter.from);
+      }
+      if (filter.to !== null) {
+        conditions.push(`${day} <= CAST(? AS DATE)`);
+        params.push(filter.to);
+      }
+      continue;
+    }
     if (!field || filter.kind !== "values") continue;
     // Nothing included keeps nothing; nothing excluded keeps everything
     if (filter.values.length === 0) {

@@ -2,59 +2,31 @@
 
 import { cn } from "@/lib/utils";
 import type { ChartPlan } from "@/lib/charts/pickChart";
-import { isDatePart, type DateGrain, type Filter } from "@/lib/spec";
+import { isDatePart, type AggFn, type DateGrain, type Filter } from "@/lib/spec";
 import type { Field } from "@/lib/types";
-import { formatValue } from "@/lib/charts/format";
-import { formatBucket } from "@/lib/data/dates";
+import { describeFilters } from "@/lib/charts/filterWords";
 
-const AGG_WORD = { sum: "Sum", avg: "Average", count: "Count" } as const;
+const AGG_WORD: Record<AggFn, string> = {
+  sum: "Sum",
+  avg: "Average",
+  count: "Count",
+  countd: "Distinct count",
+  min: "Minimum",
+  max: "Maximum",
+  median: "Median",
+};
 const GRAIN_WORD: Record<DateGrain, string> = {
   year: "year",
   quarter: "quarter",
   month: "month",
+  week: "week",
   day: "day",
   "quarter-part": "quarter",
   "month-part": "month",
+  "week-part": "week number",
   "day-part": "day of month",
+  "weekday-part": "weekday",
 };
-
-// One filter in words, or null when it keeps everything. total: how many values the field has.
-function describeFilter(f: Filter, total: number): string | null {
-  const values = describeValues(f, total);
-  if (f.kind !== "values" || !f.top) return values;
-  const { direction, n, by, agg } = f.top;
-  const top = `${direction} ${n} by ${agg.toUpperCase()}(${by})`;
-  if (values === null) return `${f.field}: ${top}`;
-  return `${values}, ${top}`;
-}
-
-function describeValues(f: Filter, total: number): string | null {
-  if (f.kind === "measure") {
-    const name = `${f.agg.toUpperCase()}(${f.field})`;
-    if (f.min !== null && f.max !== null) return `${name} ${formatValue(f.min)} to ${formatValue(f.max)}`;
-    if (f.max !== null) return `${name} at most ${formatValue(f.max)}`;
-    if (f.min !== null) return `${name} at least ${formatValue(f.min)}`;
-    return null;
-  }
-  const grain = f.grain;
-  const named = f.values.map((v) => (grain ? formatBucket(v, grain) : v)).join(", ");
-  if (f.mode === "exclude") {
-    if (f.values.length === 0) return null;
-    if (f.values.length <= 2) return `${f.field}: excluding ${named}`;
-    return `${f.field}: excluding ${f.values.length}`;
-  }
-  if (f.values.length === total) return null;
-  if (f.values.length <= 2) return `${f.field}: ${named || "none"}`;
-  return `${f.field}: ${f.values.length} of ${total}`;
-}
-
-// totals: how many distinct values each filtered field has, to say "3 of 7"
-function describeFilters(filters: Filter[], totals: Record<string, number>) {
-  return filters
-    .map((f) => describeFilter(f, totals[f.field] ?? 0))
-    .filter(Boolean)
-    .join(" · ");
-}
 
 // "month of Order Date" for a date, the field's name otherwise
 function fieldWords(field: Field, grain: DateGrain) {

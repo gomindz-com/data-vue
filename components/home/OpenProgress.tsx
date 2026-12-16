@@ -26,7 +26,12 @@ export default function OpenProgress({ progress }: { progress: ImportProgress })
   const allSteps: Step[] = [
     { stage: "fetching", label: "Fetching sample", weight: 1, expectSeconds: 1 },
     { stage: "starting", label: "Starting the data engine", weight: 2, expectSeconds: 3 },
-    { stage: "reading", label: "Reading rows and detecting field types", weight: 6, expectSeconds: readSeconds },
+    {
+      stage: "reading",
+      label: "Reading rows and detecting field types",
+      weight: 6,
+      expectSeconds: readSeconds,
+    },
     { stage: "opening", label: "Opening the workbook", weight: 1, expectSeconds: 2 },
   ];
   // Files picked from disk skip the fetch step
@@ -48,9 +53,7 @@ export default function OpenProgress({ progress }: { progress: ImportProgress })
           <FileIcon className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-semibold tracking-tight">
-            {fileName}
-          </p>
+          <p className="truncate text-lg font-semibold tracking-tight">{fileName}</p>
           <p className="font-mono text-xs text-muted-foreground uppercase">
             {extension}
             {fileSize > 0 && ` · ${formatSize(fileSize)}`}
@@ -80,20 +83,29 @@ export default function OpenProgress({ progress }: { progress: ImportProgress })
           return (
             <li
               key={step.stage}
-              className={cn("flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors", isLive && "bg-brand/[0.07]")}
+              className={cn(
+                "flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors",
+                isLive && "bg-brand/[0.07]",
+              )}
             >
               <span
                 className={cn(
                   "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border",
                   isDone && "border-brand bg-brand text-brand-foreground",
-                  isLive && "border-brand"
+                  isLive && "border-brand",
                 )}
               >
                 {isDone && <IconCheck className="size-3" stroke={3} />}
                 {isLive && <span className="size-2 rounded-full bg-brand" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className={cn("block text-sm", isLive && "font-medium", !isDone && !isLive && "text-muted-foreground")}>
+                <span
+                  className={cn(
+                    "block text-sm",
+                    isLive && "font-medium",
+                    !isDone && !isLive && "text-muted-foreground",
+                  )}
+                >
                   {step.label}
                 </span>
                 {detail && <span className="block text-xs text-muted-foreground">{detail}</span>}

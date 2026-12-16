@@ -1,7 +1,8 @@
 "use client";
 
 // The Filters card. A dimension: tick the values to keep (or, with Exclude, to drop).
-// A measure: keep marks whose aggregate is at least / at most a number.
+// A measure: keep marks whose aggregate is at least / at most a number. A date: values at a
+// level, or a range of dates.
 
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -9,12 +10,14 @@ import { IconChevronDown, IconFilter } from "@tabler/icons-react";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { distinctOptions } from "@/lib/query/queries";
 import type { Filter } from "@/lib/spec";
+import { formatBucket } from "@/lib/data/dates";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Card, useDropZone } from "./Shelf";
 import { RemoveButton, pillButtonClass, pillClass } from "./Pill";
 import { formatCard } from "@/lib/charts/format";
 import FilterValues from "./FilterValues";
 import MeasureFilterCard from "./MeasureFilterCard";
+import DateRangeCard from "./DateRangeCard";
 
 export const FILTERS_SHELF = "filters";
 
@@ -30,6 +33,12 @@ function badgeFor(filter: Filter, values: string[]): { text: string; title: stri
     if (max !== null) return { text: `≤${formatCard(max)}`, title: `${name} at most ${max}` };
     if (min !== null) return { text: `≥${formatCard(min)}`, title: `${name} at least ${min}` };
     return null;
+  }
+  if (filter.kind === "dates") {
+    const from = filter.from ? formatBucket(filter.from, "day") : "the start";
+    const to = filter.to ? formatBucket(filter.to, "day") : "the end";
+    if (!filter.from && !filter.to) return null;
+    return { text: "range", title: `From ${from} to ${to}` };
   }
   // Top N is what a reader most needs to know; the full wording is on hover
   if (filter.top) {
@@ -66,7 +75,7 @@ function FilterPill({ filter }: { filter: Filter }) {
   if (filter.kind === "measure") label = `${filter.agg.toUpperCase()}(${filter.field})`;
 
   return (
-    <span className={pillClass(filter.kind === "measure" ? "measure" : "dimension", true)}>
+    <span className={pillClass(filter.kind !== "values", true)}>
       <Popover
         open={openFilter === filter.field}
         onOpenChange={(open) => setOpenFilter(open ? filter.field : null)}
@@ -87,6 +96,7 @@ function FilterPill({ filter }: { filter: Filter }) {
         <PopoverContent side="right" align="start" className="w-72 space-y-3">
           {filter.kind === "values" && <FilterValues filter={filter} values={values} />}
           {filter.kind === "measure" && <MeasureFilterCard filter={filter} />}
+          {filter.kind === "dates" && <DateRangeCard filter={filter} />}
         </PopoverContent>
       </Popover>
       <RemoveButton

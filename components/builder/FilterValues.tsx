@@ -4,60 +4,16 @@
 // A date picks the level it filters by first (years, quarters, ...), as Tableau asks.
 
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { IconSearch } from "@tabler/icons-react";
-import { toast } from "sonner";
 import { useWorkspace } from "@/store/useWorkspace";
-import { distinctOptions } from "@/lib/query/queries";
 import { formatBucket } from "@/lib/data/dates";
-import type { DateGrain, ValuesFilter } from "@/lib/spec";
+import type { ValuesFilter } from "@/lib/spec";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PopoverTitle } from "@/components/ui/popover";
-import { DATE_PARTS, DATE_VALUES } from "./PillMenu";
+import DateLevelSelect from "./DateLevelSelect";
 import TopNSection from "./TopNSection";
-
-// A new level lists new values, so every one starts ticked again
-function DateLevelSelect({ filter }: { filter: ValuesFilter }) {
-  const queryClient = useQueryClient();
-  const replaceFilter = useWorkspace((s) => s.replaceFilter);
-
-  async function change(grain: DateGrain) {
-    const dataset = useWorkspace.getState().dataset;
-    const field = dataset?.fields.find((f) => f.name === filter.field);
-    if (!dataset || !field) return;
-    try {
-      const distinct = await queryClient.fetchQuery(distinctOptions(dataset.version, field, grain));
-      replaceFilter({ ...filter, grain, mode: "include", values: distinct.values });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : `Could not list ${filter.field}`);
-    }
-  }
-
-  return (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Filter by</span>
-      <select
-        aria-label="Filter by date level"
-        value={filter.grain}
-        onChange={(e) => change(e.target.value as DateGrain)}
-        className="h-8 flex-1 rounded-md border bg-background px-2 text-sm"
-      >
-        <optgroup label="Date part">
-          {DATE_PARTS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </optgroup>
-        <optgroup label="Date value">
-          {DATE_VALUES.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </optgroup>
-      </select>
-    </label>
-  );
-}
 
 export default function FilterValues({ filter, values }: { filter: ValuesFilter; values: string[] }) {
   const replaceFilter = useWorkspace((s) => s.replaceFilter);

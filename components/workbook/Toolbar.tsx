@@ -31,6 +31,7 @@ import { APP_NAME } from "@/lib/config";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 import { Divider, SoonSelect, ToolButton } from "./ToolButton";
+import { useUndoShortcuts } from "./useUndoShortcuts";
 import type { WorkbookView } from "./WorkbookShell";
 
 // Show Me's icon: a tiny bar chart in the chart palette
@@ -63,15 +64,16 @@ export default function Toolbar({
     useWorkspace.getState();
   const onShelves = spec.columns.length + spec.rows.length + spec.filters.length;
   const onMarks = [spec.color, spec.label, spec.size].filter((p) => p !== null).length;
-  const hasPills = onShelves > 0 || onMarks > 0 || spec.detail.length > 0;
+  useUndoShortcuts();
+  const hasPills = onShelves > 0 || onMarks > 0 || spec.detail.length > 0 || spec.tooltip.length > 0;
 
   return (
     <header className="flex h-11 shrink-0 items-center gap-0.5 overflow-hidden border-b bg-background px-2">
       <ToolButton icon={IconHome} label="Start page" onClick={() => router.push("/")} />
       <Divider />
 
-      <ToolButton icon={IconArrowBackUp} label="Undo" onClick={undo} disabled={!canUndo} />
-      <ToolButton icon={IconArrowForwardUp} label="Redo" onClick={redo} disabled={!canRedo} />
+      <ToolButton icon={IconArrowBackUp} label="Undo" shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo} />
+      <ToolButton icon={IconArrowForwardUp} label="Redo" shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo} />
       <ToolButton icon={IconDeviceFloppy} label="Save" soon />
       <ToolButton icon={IconDatabasePlus} label="New Data Source" onClick={() => router.push("/")} />
       <ToolButton icon={IconRefresh} label="Refresh data source" soon />

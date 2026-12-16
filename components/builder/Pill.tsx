@@ -1,28 +1,21 @@
 "use client";
 
+import { useDraggable } from "@dnd-kit/core";
 import { IconX } from "@tabler/icons-react";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import { useWorkspace } from "@/store/useWorkspace";
-import {
-  aggOf,
-  grainOf,
-  isDateDimension,
-  pillLabel,
-  type Pill as PillT,
-  type ShelfId,
-} from "@/lib/spec";
+import { isContinuous, pillLabel, type Pill as PillT, type ShelfId } from "@/lib/spec";
 import type { Field } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import PillMenu, { AGGS, DATE_PARTS, DATE_VALUES, type Menu } from "./PillMenu";
+import PillMenu from "./PillMenu";
+import { pillMenu } from "./pillOptions";
 
-// Shared pill styling: solid blue for dimensions, solid green for measures
-export function pillClass(role: Field["role"] | undefined, block = false) {
+// Shared pill styling, as Tableau: green when continuous (an axis), blue when discrete (headers)
+export function pillClass(continuous: boolean, block = false) {
   return cn(
     "inline-flex h-6 items-center rounded-full text-[13px] font-medium shadow-xs",
     block && "flex w-full min-w-0",
-    role === "measure"
-      ? "bg-measure text-measure-foreground"
-      : "bg-dimension text-dimension-foreground"
+    continuous ? "bg-measure text-measure-foreground" : "bg-dimension text-dimension-foreground",
   );
 }
 
@@ -61,32 +54,19 @@ export default function Pill({
 }: Props) {
   const removePill = useWorkspace((s) => s.removePill);
   const updatePill = useWorkspace((s) => s.updatePill);
+  // Pills drag to another shelf or place; dropped off every shelf, they're removed (as Tableau)
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `pill-${shelf}-${index}`,
+    data: { field, from: { shelf, index } },
+  });
 
   const isMeasure = field?.role === "measure";
   const unaggregated = isMeasure && rowLevel;
   // On a row-level chart a measure is plotted as is, so "SUM(Sales)" would be wrong
   const label = unaggregated ? pill.field : pillLabel(pill, field);
 
-  // Measures pick an aggregation; date dimensions pick a part or a value; others have no menu
-  let menu: Menu | null = null;
-  if (isMeasure && !unaggregated) {
-    menu = {
-      title: "Aggregation",
-      groups: [{ label: "Aggregation", options: AGGS }],
-      value: aggOf(pill),
-      onChange: (v) => updatePill(shelf, index, { agg: v as PillT["agg"] }),
-    };
-  } else if (isDateDimension(field)) {
-    menu = {
-      title: "Date level",
-      groups: [
-        { label: "Date part", options: DATE_PARTS },
-        { label: "Date value", options: DATE_VALUES },
-      ],
-      value: grainOf(pill),
-      onChange: (v) => updatePill(shelf, index, { grain: v as PillT["grain"] }),
-    };
-  }
+  const continuous = isContinuous(pill, field);
+  const menu = pillMenu({ shelf, index, pill, field, unaggregated, updatePill });
 
   const content = (
     <>
@@ -96,7 +76,15 @@ export default function Pill({
   );
 
   return (
-    <span className={pillClass(field?.role, block)}>
+    <span
+      ref={setNodeRef}
+      data-pill={shelf}
+      {...attributes}
+      {...listeners}
+      role={undefined}
+      tabIndex={undefined}
+      className={cn(pillClass(continuous, block), "cursor-grab", isDragging && "opacity-40")}
+    >
       {menu ? (
         <PillMenu menu={menu} label={label} triggerClassName={pillButtonClass}>
           {content}
@@ -109,10 +97,7 @@ export default function Pill({
           {content}
         </span>
       )}
-      <RemoveButton
-        label={`Remove ${pill.field}`}
-        onClick={() => removePill(shelf, index)}
-      />
+      <RemoveButton label={`Remove ${pill.field}`} onClick={() => removePill(shelf, index)} />
     </span>
   );
 }

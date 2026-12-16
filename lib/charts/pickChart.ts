@@ -2,11 +2,13 @@ import type { Field } from "../types";
 import {
   aggOf,
   grainOf,
+  addsUp,
+  isContinuous,
   type AggFn,
   type DateGrain,
   type MarkType,
   type Pill,
-  type SortDirection,
+  type PillSort,
   type ViewSpec,
 } from "../spec";
 
@@ -30,6 +32,9 @@ export type ScatterPlan = {
   size?: { field: Field; agg: AggFn }; // a measure on Size
 };
 
+// A field on the Marks card's Tooltip; agg and grain apply to measures and dates
+export type TooltipField = { field: Field; agg: AggFn; grain: DateGrain };
+
 // A dimension split by a measure (and maybe by Color): every chart except scatter and card
 export type SeriesPlan = {
   type: "bar" | "line" | "text"; // what Automatic picks
@@ -39,16 +44,18 @@ export type SeriesPlan = {
   measure: Field;
   agg: AggFn;
   grain: DateGrain;
+  continuous: boolean; // the dimension's pill is continuous: a date value placed by time
   color?: Field;
   shade?: { field: Field; agg: AggFn }; // a measure on Color: each bar shaded by its value
   markLabel?: { field: Field; agg: AggFn }; // a measure on Label: each bar shows its value
-  sort?: SortDirection; // the dimension's computed sort, by the measure
+  sort?: PillSort; // the dimension's sort: by the measure, or Z to A
   // Where the dimension's pill sits, so the axis sort button can set its sort
   sortTarget: { shelf: "columns" | "rows"; index: number };
   pane?: Pane; // a second dimension: one copy of the chart per value
   // Two or more measures on the measure shelf: one chart per measure, each with its own axis.
   // The first is `measure`/`agg`; it also drives the sort.
   measures?: { field: Field; agg: AggFn }[];
+  tooltip?: TooltipField[]; // shown on hover, one value per mark (never splits marks)
 };
 
 // Tableau's panes. Nested: both dimensions share a shelf, the first is the outer header and each
@@ -78,7 +85,7 @@ export function marksFor(plan: ChartPlan | null): DrawnMark[] {
   // One chart per measure: bars or lines, each on its own axis
   if (plan.measures) return marks.filter((m) => m !== "text");
   // Parts of a whole: one value per category, adding up (so no dates, Color or averages)
-  if (!plan.color && plan.dimension.type !== "date" && plan.agg !== "avg") {
+  if (!plan.color && plan.dimension.type !== "date" && addsUp(plan.agg)) {
     marks.push("pie", "treemap");
   }
   // Two dimensions (one on Color) make the grid's two sides
@@ -108,7 +115,13 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   const columns = resolve(spec.columns);
   const rows = resolve(spec.rows);
   const dimOf = (list: Resolved[]) => list.find((p) => p.field.role === "dimension");
-  const measureOf = (list: Resolved[]) => list.find((p) => p.field.role === "measure");
+  // A discrete measure makes headers, not an axis: it shows as the values of a text table
+  const isAxisMeasure = (p: Resolved) =>
+    p.field.role === "measure" && isContinuous(p.pill, p.field);
+  const measureOf = (list: Resolved[]) => list.find(isAxisMeasure);
+  const discreteMeasure = [...columns, ...rows].find(
+    (p) => p.field.role === "measure" && !isAxisMeasure(p)
+  );
 
   const colorField = spec.color ? byName.get(spec.color.field) : undefined;
   const color = colorField?.role === "dimension" ? colorField : undefined;
@@ -120,7 +133,7 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
     label = { pill: spec.label, field: labelField, index: 0 };
   }
 
-  const plan = choose(columns, rows, dimOf, measureOf, color, label);
+  const plan = choose(columns, rows, dimOf, measureOf, color, label ?? discreteMeasure);
   if (!plan) return { plan: null, hint: hintFor(columns, rows) };
   if (plan.type === "card") {
     const notes = spec.color ? ["A card shows one number, so Color isn't used."] : [];
@@ -134,7 +147,7 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   // Not in panes, nor as a text table (Tableau's Measure Names columns), for now.
   if (plan.type !== "scatter") {
     const measureShelf = plan.horizontal ? columns : rows;
-    const measures = measureShelf.filter((p) => p.field.role === "measure");
+    const measures = measureShelf.filter(isAxisMeasure);
     if (measures.length >= 2 && !plan.pane && plan.type !== "text") {
       plan.measures = measures.map((m) => ({ field: m.field, agg: aggOf(m.pill) }));
     } else if (measures.length >= 2) {
@@ -170,6 +183,18 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
       const names = detail.map((d) => d.field.name).join(", ");
       notes.push(`Detail splits scatter plots only for now, so ${names} isn't used.`);
     }
+  }
+
+  // Tooltip fields show in the hover card of bars, lines and areas
+  const tooltip = spec.tooltip.flatMap((pill) => {
+    const field = byName.get(pill.field);
+    if (!field) return [];
+    return [{ field, agg: aggOf(pill), grain: grainOf(pill) }];
+  });
+  const hovers = plan.type !== "scatter" && ["bar", "line", "area", "circle"].includes(plan.mark);
+  if (tooltip.length > 0 && plan.type !== "scatter" && hovers) plan.tooltip = tooltip;
+  if (tooltip.length > 0 && !hovers) {
+    notes.push("Tooltip fields show on bars, lines and areas for now.");
   }
 
   // A measure on Color shades each bar by its value (bars only, for now)
@@ -246,6 +271,7 @@ function choose(
       measure: rowMeasure.field,
       agg: aggOf(rowMeasure.pill),
       grain: grainOf(inner.pill),
+      continuous: isContinuous(inner.pill, inner.field),
       color,
       pane,
       sort: inner.pill.sort,
@@ -273,6 +299,7 @@ function choose(
       measure: colMeasure.field,
       agg: aggOf(colMeasure.pill),
       grain: grainOf(inner.pill),
+      continuous: isContinuous(inner.pill, inner.field),
       color,
       pane,
       sort: inner.pill.sort,
@@ -316,6 +343,7 @@ function choose(
       measure: label.field,
       agg: aggOf(label.pill),
       grain: grainOf(tableDim.pill),
+      continuous: false,
       color,
       sort: tableDim.pill.sort,
       sortTarget: { shelf: tableDim === rowDim ? "rows" : "columns", index: tableDim.index },

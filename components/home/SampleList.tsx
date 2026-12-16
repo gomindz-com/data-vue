@@ -8,9 +8,7 @@ export default function SampleList({ onPick, disabled }: Props) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between">
-        <h2 className="text-lg font-semibold tracking-tight">
-          Samples
-        </h2>
+        <h2 className="text-lg font-semibold tracking-tight">Samples</h2>
         <span className="text-xs text-muted-foreground">Opens in one click</span>
       </div>
 

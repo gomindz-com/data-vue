@@ -50,7 +50,10 @@ export function useImportFile() {
       setDataset(dataset);
       // Left set on success: the page stays on "opening" until the workbook replaces it
       enterStage("opening", info);
-      setProgress((prev) => prev && { ...prev, rowCount: dataset.rowCount, fieldCount: dataset.fields.length });
+      setProgress(
+        (prev) =>
+          prev && { ...prev, rowCount: dataset.rowCount, fieldCount: dataset.fields.length },
+      );
       router.push("/workbook");
     } catch (err) {
       setProgress(null);

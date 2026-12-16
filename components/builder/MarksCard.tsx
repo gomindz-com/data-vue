@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Card, useDropZone } from "./Shelf";
 import MarkTypeMenu from "./MarkTypeMenu";
 import ColorPopover from "./ColorPopover";
-import { DropEncoding, EncodedPill, SoonEncoding } from "./MarkEncodings";
+import { DropEncoding, EncodedPill } from "./MarkEncodings";
 
 export default function MarksCard() {
   const spec = useWorkspace(selectSpec);
@@ -19,7 +19,11 @@ export default function MarksCard() {
   const { setNodeRef, isOver, zoneClass } = useDropZone("color");
   const fields = dataset?.fields ?? [];
   const isScatter = dataset ? pickChart(spec, fields).plan?.type === "scatter" : false;
-  const empty = !spec.color && !spec.label && !spec.size && spec.detail.length === 0;
+  const listed = [
+    ...spec.detail.map((pill, index) => ({ pill, index, shelf: "detail" as const })),
+    ...spec.tooltip.map((pill, index) => ({ pill, index, shelf: "tooltip" as const })),
+  ];
+  const empty = !spec.color && !spec.label && !spec.size && listed.length === 0;
 
   return (
     <Card title="Marks">
@@ -59,7 +63,13 @@ export default function MarksCard() {
             hint="Drop dimensions here to split scatter dots"
             active={spec.detail.length > 0}
           />
-          <SoonEncoding icon={IconMessage} label="Tooltip" />
+          <DropEncoding
+            id="tooltip"
+            icon={IconMessage}
+            label="Tooltip"
+            hint="Drop fields here to show them when hovering a mark"
+            active={spec.tooltip.length > 0}
+          />
         </div>
 
         {spec.color && (
@@ -92,15 +102,15 @@ export default function MarksCard() {
             name="Label"
           />
         )}
-        {spec.detail.map((pill, i) => (
+        {listed.map(({ pill, index, shelf }) => (
           <EncodedPill
-            key={`${pill.field}-${i}`}
-            shelf="detail"
-            index={i}
+            key={`${shelf}-${pill.field}-${index}`}
+            shelf={shelf}
+            index={index}
             pill={pill}
             fields={fields}
-            icon={IconTag}
-            name="Detail"
+            icon={shelf === "detail" ? IconTag : IconMessage}
+            name={shelf === "detail" ? "Detail" : "Tooltip"}
           />
         ))}
         {empty && (

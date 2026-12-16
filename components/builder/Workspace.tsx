@@ -21,19 +21,20 @@ import { toast } from "sonner";
 import FieldList from "@/components/data/FieldList";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import ChartRenderer from "@/components/charts/ChartRenderer";
-import { selectActiveSheet, useWorkspace, type ShelfId } from "@/store/useWorkspace";
+import { selectActiveSheet, useWorkspace, type PillSpot, type ShelfId } from "@/store/useWorkspace";
 import type { Field } from "@/lib/types";
 import { ShelfRow } from "./Shelf";
 import FiltersCard, { FILTERS_SHELF } from "./FilterShelf";
 import MarksCard from "./MarksCard";
 import ShowMe from "./ShowMe";
 import { useAddFilter } from "./useAddFilter";
+import { dropIndex, refusal } from "./dropRules";
 import { pillClass } from "./Pill";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 
 // The Size, Label and Detail buttons sit inside the Marks card, which takes Color drops as a
 // whole. With the pointer on a button, the button wins; elsewhere the usual overlap rule applies.
-const MARK_BUTTONS = new Set(["size", "label", "detail"]);
+const MARK_BUTTONS = new Set(["size", "label", "detail", "tooltip"]);
 const buttonsFirst: CollisionDetection = (args) => {
   const onButton = pointerWithin(args).find((hit) => MARK_BUTTONS.has(String(hit.id)));
   if (onButton) return [onButton];
@@ -45,6 +46,8 @@ export default function Workspace() {
   const showMeOpen = useWorkspace((s) => s.showMeOpen);
   const activeSheet = useWorkspace(selectActiveSheet);
   const addPill = useWorkspace((s) => s.addPill);
+  const movePill = useWorkspace((s) => s.movePill);
+  const removePill = useWorkspace((s) => s.removePill);
   const addFilterFor = useAddFilter();
   const [dragging, setDragging] = useState<Field | null>(null);
   const dataPane = usePaneSize("sheet-data", { initial: 224, min: 170, max: 420 });
@@ -64,7 +67,12 @@ export default function Workspace() {
   function handleDragEnd(event: DragEndEvent) {
     setDragging(null);
     const field = event.active.data.current?.field as Field | undefined;
-    if (!field || !event.over || !dataset) return;
+    const from = event.active.data.current?.from as PillSpot | undefined;
+    if (!field || !dataset) return;
+    if (!event.over) {
+      if (from) removePill(from.shelf, from.index);
+      return;
+    }
 
     if (event.over.id === FILTERS_SHELF) {
       addFilterFor(field);
@@ -72,20 +80,13 @@ export default function Workspace() {
     }
 
     const shelf = event.over.id as ShelfId;
-    // Label shows a number, so it needs a measure
-    if (shelf === "label" && field.role !== "measure") {
-      toast.error(`Label takes a measure for now. ${field.name} is a dimension.`);
+    const problem = refusal(shelf, field);
+    if (problem) {
+      toast.error(problem);
       return;
     }
-    if (shelf === "size" && field.role !== "measure") {
-      toast.error(`Size takes a measure for now. ${field.name} is a dimension.`);
-      return;
-    }
-    if (shelf === "detail" && field.role !== "dimension") {
-      toast.error(`Detail takes dimensions for now. ${field.name} is a measure.`);
-      return;
-    }
-    addPill(shelf, field);
+    if (from) movePill(from, { shelf, index: dropIndex(shelf, event) });
+    else addPill(shelf, field);
   }
 
   return (
@@ -136,7 +137,7 @@ export default function Workspace() {
       {/* The pill that follows the pointer while dragging */}
       <DragOverlay dropAnimation={null}>
         {dragging && (
-          <span className={`${pillClass(dragging.role)} cursor-grabbing gap-1.5 px-2.5 shadow-lg`}>
+          <span className={`${pillClass(dragging.role === "measure")} cursor-grabbing gap-1.5 px-2.5 shadow-lg`}>
             <FieldTypeIcon field={dragging} className="size-3.5 text-current" />
             {dragging.name}
           </span>

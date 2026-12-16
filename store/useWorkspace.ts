@@ -9,6 +9,7 @@ import {
   newDashboard,
   newRowId,
   newSheet,
+  pillsOn,
   sheetIdsOf,
   type Dashboard,
   type DashboardRow,
@@ -24,7 +25,8 @@ import {
 
 export type { ShelfId } from "@/lib/spec";
 
-type PillPatch = Partial<Pick<Pill, "agg" | "grain" | "sort">>;
+export type PillPatch = Partial<Pick<Pill, "agg" | "grain" | "sort" | "continuous">>;
+export type PillSpot = { shelf: ShelfId; index: number };
 
 // What the status bar shows about the current view
 export type ViewStatus = { marks: number; detail: string; total: string };
@@ -65,6 +67,9 @@ type State = {
   // Pills on Rows and Columns are found by position: a date can sit there twice (YEAR, QUARTER)
   removePill: (shelf: ShelfId, index: number) => void;
   updatePill: (shelf: ShelfId, index: number, patch: PillPatch) => void;
+  // Drag a pill to another place: its settings travel with it. `to.index` counts the pills
+  // before the drop point, read while the pill was still in place.
+  movePill: (from: PillSpot, to: PillSpot) => void;
   // A field has one filter. Adding one that exists just opens its card.
   addFilter: (filter: Filter) => void;
   // key: repeated edits with the same key (typing a number) make one undo step
@@ -230,7 +235,15 @@ function mapPills(spec: ViewSpec, fn: (p: Pill) => Pill): ViewSpec {
     label: spec.label && fn(spec.label),
     size: spec.size && fn(spec.size),
     detail: spec.detail.map(fn),
+    tooltip: spec.tooltip.map(fn),
   };
+}
+
+function withoutPill(spec: ViewSpec, shelf: ShelfId, index: number): ViewSpec {
+  if (shelf === "color") return { ...spec, color: null };
+  if (shelf === "label") return { ...spec, label: null };
+  if (shelf === "size") return { ...spec, size: null };
+  return { ...spec, [shelf]: spec[shelf].filter((_, i) => i !== index) };
 }
 
 // Drop pill settings that no longer fit the field's type and role
@@ -248,8 +261,11 @@ const FINER_GRAIN: Record<DateGrain, DateGrain | null> = {
   "quarter-part": "month-part",
   "month-part": "day-part",
   "day-part": null,
+  "week-part": "weekday-part",
+  "weekday-part": null,
   quarter: "month",
   month: "day",
+  week: "day",
   day: null,
 };
 
@@ -353,15 +369,29 @@ export const useWorkspace = create<State>((set, get) => ({
     }),
 
   removePill: (shelf, index) =>
+    set((state) => commit(state, withoutPill(selectSpec(state), shelf, index))),
+
+  movePill: (from, to) =>
     set((state) => {
       const spec = selectSpec(state);
-      if (shelf === "color") return commit(state, { ...spec, color: null });
-      if (shelf === "label") return commit(state, { ...spec, label: null });
-      if (shelf === "size") return commit(state, { ...spec, size: null });
-      return commit(state, {
-        ...spec,
-        [shelf]: spec[shelf].filter((_, i) => i !== index),
-      });
+      const pill = pillsOn(spec, from.shelf)[from.index];
+      if (!pill) return state;
+      const next = withoutPill(spec, from.shelf, from.index);
+      if (to.shelf === "color") return commit(state, { ...next, color: pill });
+      if (to.shelf === "label") return commit(state, { ...next, label: pill });
+      if (to.shelf === "size") return commit(state, { ...next, size: pill });
+
+      let index = to.index;
+      if (to.shelf === from.shelf) {
+        if (index === from.index || index === from.index + 1) return state; // dropped where it was
+        if (index > from.index) index -= 1;
+      }
+      const list = next[to.shelf];
+      // A field sits on a shelf once; only a date may be there twice (YEAR, QUARTER)
+      const isCopy = list.some((p) => p.field === pill.field);
+      if (isCopy && to.shelf !== from.shelf && pill.grain === undefined) return state;
+      const pills = [...list.slice(0, index), pill, ...list.slice(index)];
+      return commit(state, { ...next, [to.shelf]: pills });
     }),
 
   updatePill: (shelf, index, patch) =>

@@ -122,6 +122,126 @@ test("weaker sub-categories in 2025: a date filter by year and a measure filter"
   await expect(page.getByText(/Order Date: 2025 · SUM\(Profit\) at most 10,000/)).toBeVisible();
 });
 
+// A range of dates keeps both end days; Sales from 1 Mar to 30 Jun 2025, summed from the CSV.
+// The weekday part lists the seven days.
+test("date range filter and the weekday part", async () => {
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  await pickDateLevel(page, "MONTH(Order Date)", "Date part", "Weekday");
+  await expect(statusBar(page)).toContainText("7 marks");
+  await expect(page.getByText("Sales by weekday of Order Date, years combined")).toBeVisible();
+  await expect(page.locator("main svg text").filter({ hasText: "Monday" })).toHaveCount(1);
+
+  await drag(page, "Order Date", "Filters");
+  await page.getByLabel("Filter by date level").selectOption("range");
+  await page.getByLabel("From date").fill("2025-03-01");
+  await page.getByLabel("To date").fill("2025-06-30");
+  await page.keyboard.press("Escape");
+  await expect(statusBar(page)).toContainText("SUM(Sales): 2,184,012.78");
+  await expect(page.getByText("Order Date: 1 Mar 2025 to 30 Jun 2025")).toBeVisible();
+});
+
+// Tooltip fields show on hover without splitting the bars: still seven
+test("Tooltip: a measure and a dimension shown on hover", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Profit", "Tooltip");
+  await drag(page, "Segment", "Tooltip");
+  await expect(statusBar(page)).toContainText("7 marks");
+  const kanifing = await page.locator("main svg text").filter({ hasText: "Kanifing" }).boundingBox();
+  if (!kanifing) throw new Error("Can't see the Kanifing bar");
+  await page.mouse.move(kanifing.x + kanifing.width / 2, kanifing.y - 60);
+  const card = page.getByRole("tooltip");
+  await expect(card).toContainText("SUM(Profit)");
+  await expect(card).toContainText("Segment*");
+});
+
+// The sort menu on a dimension pill: Z to A, then by the measure; Median adds no total
+test("sort menu on a pill, and Median", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Rows");
+  await drag(page, "Sales", "Columns");
+  const sortBy = async (option: string) => {
+    await page.getByRole("button", { name: "Region: sort", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: option }).click();
+  };
+  const firstRow = () => page.locator("main svg text").filter({ hasText: /^(Banjul|West Coast|Kanifing)/ }).first();
+  await sortBy("Z to A");
+  await expect(firstRow()).toHaveText(/West Coast/);
+  await sortBy("By measure, largest first");
+  await expect(firstRow()).toHaveText(/Kanifing/);
+
+  await page.getByRole("button", { name: "SUM(Sales): aggregation", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Median" }).click();
+  await expect(page.locator('[data-shelf="Columns"]')).toContainText("MEDIAN(Sales)");
+  await expect(statusBar(page)).toContainText("7 marks");
+  await expect(statusBar(page)).not.toContainText("MEDIAN(Sales):");
+});
+
+// Clicking a legend item highlights its marks and dims the rest; clicking it again clears
+test("legend highlight", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Segment", "Color");
+  const corporate = page.getByRole("button", { name: "Corporate", exact: true });
+  await corporate.click();
+  await expect(corporate).toHaveAttribute("aria-pressed", "true");
+  const dimmed = page.locator("main svg [fill*='color-mix']");
+  await expect(dimmed.first()).toBeAttached();
+  await corporate.click();
+  await expect(corporate).toHaveAttribute("aria-pressed", "false");
+  await expect(dimmed).toHaveCount(0);
+});
+
+// The brief's Show Me check: every type that fits builds when clicked, and Show Me then
+// outlines that same type (its layout and Automatic agree)
+async function clickEveryShowMeType() {
+  const showMe = page.locator("aside").filter({ has: page.getByText("Show Me", { exact: true }) });
+  const buttons = showMe.locator("button[aria-pressed]");
+  const names: string[] = [];
+  for (const button of await buttons.all()) {
+    if (await button.isEnabled()) names.push((await button.getAttribute("aria-label")) ?? "");
+  }
+  // Pie and treemap keep one dimension and the card none, dropping the rest, so they go last
+  const dropped = (name: string) => {
+    if (name === "Card (one number)") return 2;
+    if (name === "Pie chart" || name === "Treemap") return 1;
+    return 0;
+  };
+  names.sort((a, b) => dropped(a) - dropped(b));
+  for (const name of names) {
+    const button = showMe.getByRole("button", { name, exact: true });
+    await button.click();
+    // Vertical bars keep a Color split, and split bars are Show Me's Stacked bars
+    let expected = name;
+    if (name === "Vertical bars" && (await page.getByText("Segment", { exact: true }).count()) > 1) {
+      expected = "Stacked bars";
+    }
+    const outlined = showMe.getByRole("button", { name: expected, exact: true });
+    await expect(outlined, name).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("doesn't fit this view")).toHaveCount(0);
+    await expect(statusBar(page)).toContainText(/\d+ marks?/);
+  }
+  return names;
+}
+
+test("every Show Me type that fits builds when clicked", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Segment", "Color");
+  const built = await clickEveryShowMeType();
+  expect(built).toEqual(expect.arrayContaining(["Side-by-side bars", "Circle view", "Highlight table"]));
+
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  expect(await clickEveryShowMeType()).toEqual(expect.arrayContaining(["Lines (discrete)", "Lines (continuous)"]));
+});
+
 // Acceptance view 7: Region bars labelled with Sales, sorted largest first from the axis
 test("sorted and labelled: quick sort puts Kanifing first, every bar shows its value", async () => {
   await newSheet(page);
@@ -200,6 +320,73 @@ test("date part vs value: MONTH part has 12 points, MONTH value 24", async () =>
   await expect(page.getByText("Sales by month of Order Date, years combined")).toBeVisible();
   await pickDateLevel(page, "MONTH(Order Date)", "Date value", "Month");
   await expect(statusBar(page)).toContainText("24 marks");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${TOTAL_SALES}`);
+});
+
+// Tableau's blue and green: a date starts discrete; Continuous turns its pill green. A discrete
+// measure makes headers, so Region by discrete SUM(Sales) is a text table.
+test("discrete and continuous: switching a date and a measure", async () => {
+  await newSheet(page);
+  await drag(page, "Order Date", "Columns");
+  await drag(page, "Sales", "Rows");
+  const datePill = page.getByRole("button", { name: "MONTH(Order Date): date level", exact: true });
+  await expect(datePill.locator("..")).toHaveClass(/bg-dimension/);
+  await pickDateLevel(page, "MONTH(Order Date)", "Show as", "Continuous");
+  await expect(datePill.locator("..")).toHaveClass(/bg-measure/);
+  await expect(statusBar(page)).toContainText("24 marks");
+
+  await newSheet(page);
+  await drag(page, "Region", "Rows");
+  await drag(page, "Sales", "Columns");
+  await page.getByRole("button", { name: "SUM(Sales): aggregation", exact: true }).click();
+  await page.getByRole("group", { name: "Show as" }).getByRole("menuitemradio", { name: "Discrete" }).click();
+  await expect(page.locator("main table")).toBeVisible();
+  await expect(statusBar(page)).toContainText("7 marks");
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${TOTAL_SALES}`);
+});
+
+// Drags a pill from where it sits to a point on the page, the way a person would
+async function dragPill(page: Page, from: string, pill: string, to: { x: number; y: number }) {
+  const source = page.locator(`[data-shelf="${from}"] [data-pill]`).filter({ hasText: pill });
+  const box = await source.boundingBox();
+  if (!box) throw new Error(`Can't see ${pill} on ${from}`);
+  await page.mouse.move(box.x + 6, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 16, box.y + box.height / 2 + 6, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.move(to.x + 1, to.y + 1, { steps: 2 });
+  await page.waitForTimeout(120);
+  await page.mouse.up();
+}
+
+async function shelfEnd(page: Page, shelf: string) {
+  const box = await page.locator(`[data-shelf="${shelf}"]`).boundingBox();
+  if (!box) throw new Error(`Can't see ${shelf}`);
+  return { x: box.x + box.width - 40, y: box.y + box.height / 2 };
+}
+
+// Pills move between shelves keeping their settings, reorder within a shelf, and leave when
+// dropped off every shelf
+test("moving pills: between shelves, within a shelf, and off", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await dragPill(page, "Columns", "Region", await shelfEnd(page, "Rows"));
+  await dragPill(page, "Rows", "SUM(Sales)", await shelfEnd(page, "Columns"));
+  await expect(page.locator('[data-shelf="Rows"]')).toHaveText("Region");
+  await expect(page.locator('[data-shelf="Columns"]')).toHaveText("SUM(Sales)");
+  await expect(statusBar(page)).toContainText("7 marks");
+
+  await drag(page, "Segment", "Rows");
+  const region = await page.locator('[data-shelf="Rows"] [data-pill]').first().boundingBox();
+  if (!region) throw new Error("Can't see Region");
+  await dragPill(page, "Rows", "Segment", { x: region.x + 2, y: region.y + region.height / 2 });
+  await expect(page.locator('[data-shelf="Rows"] [data-pill]').first()).toHaveText("Segment");
+
+  const chart = await page.locator("main").last().boundingBox();
+  if (!chart) throw new Error("Can't see the chart");
+  await dragPill(page, "Rows", "Segment", { x: chart.x + chart.width / 2, y: chart.y + chart.height - 80 });
+  await expect(page.locator('[data-shelf="Rows"]')).toHaveText("Region");
   await expect(statusBar(page)).toContainText(`SUM(Sales): ${TOTAL_SALES}`);
 });
 

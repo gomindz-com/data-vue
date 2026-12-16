@@ -2,6 +2,7 @@
 // adds up (lines pass showTotal false: they don't stack).
 
 import { formatValue } from "@/lib/charts/format";
+import { tooltipKey } from "@/lib/query/types";
 import { ChartTooltip, type TooltipRow } from "./ChartTooltip";
 import type { BarProps } from "./barProps";
 
@@ -16,11 +17,17 @@ export default function BarTooltip({
 }) {
   const { data, hasColor, showTotal, colorOf } = chart;
   const present = data.series.filter((s) => s.values[hover.label] !== undefined);
-  const rows: TooltipRow[] = present.map((s) => ({
-    name: hasColor ? s.name : measureLabel,
-    value: formatValue(s.values[hover.label]),
-    color: colorOf(s.name),
-  }));
+  const rows: TooltipRow[] = [];
+  for (const s of present) {
+    rows.push({
+      name: hasColor ? s.name : measureLabel,
+      value: formatValue(s.values[hover.label]),
+      color: colorOf(s.name),
+    });
+    // The Tooltip shelf's fields for this mark, under its own row
+    const extras = data.tooltips?.[tooltipKey(hover.label, s.name)] ?? [];
+    for (const extra of extras) rows.push({ name: `${hasColor ? "  " : ""}${extra.name}`, value: extra.value });
+  }
   if (hasColor && showTotal && data.series.length > 1) {
     const total = data.series.reduce((sum, s) => sum + (s.values[hover.label] ?? 0), 0);
     rows.push({ name: "Total", value: formatValue(total) });

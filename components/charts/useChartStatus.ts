@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { useWorkspace, type ViewStatus } from "@/store/useWorkspace";
 import { formatValue } from "@/lib/charts/format";
 import type { ChartView } from "@/lib/query/types";
+import { addsUp } from "@/lib/spec";
 
 function statusOf(view: ChartView): ViewStatus | null {
   const { plan, grouped, panes } = view;
@@ -42,11 +43,11 @@ function statusOf(view: ChartView): ViewStatus | null {
       for (const s of p.data.series) marks += Object.keys(s.values).length;
     }
   }
-  // Values are already aggregated: adding up averages would mean nothing.
+  // Values are already aggregated: adding up averages, medians or extremes would mean nothing.
   // Added up from the marks drawn: in panes those are the pane marks, which a measure filter
   // tests per pane, so the un-paned totals could differ.
   let total = "";
-  if (plan.agg !== "avg") {
+  if (addsUp(plan.agg)) {
     let drawn = [grouped];
     if (plan.pane && panes) drawn = panes.panes.map((p) => p.data);
     let sum = 0;
@@ -60,7 +61,7 @@ function statusOf(view: ChartView): ViewStatus | null {
   return { marks, detail, total };
 }
 
-// One chart per measure: marks from all of them, a total for each (not for averages)
+// One chart per measure: marks from all of them, a total for each that adds up
 function measureChartsStatus(
   charts: NonNullable<ChartView["measureCharts"]>,
   horizontal: boolean,
@@ -74,7 +75,7 @@ function measureChartsStatus(
       marks += Object.keys(s.values).length;
       for (const value of Object.values(s.values)) sum += value;
     }
-    if (chart.agg !== "avg")
+    if (addsUp(chart.agg))
       totals.push(`${chart.agg.toUpperCase()}(${chart.field.name}): ${formatValue(sum)}`);
   }
   // Tableau counts panes: one row per measure (one column each when they sit on Columns)

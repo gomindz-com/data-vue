@@ -1,6 +1,7 @@
 // Show Me thumbnails: our own small drawings of each chart type, in the chart palette.
 
 import type { ShowMeType } from "@/lib/charts/showMe";
+import ShowMeThumbExtra, { EXTRA_THUMBS } from "./ShowMeThumbExtra";
 
 const S1 = "var(--series-1)";
 const S2 = "var(--series-2)";
@@ -8,6 +9,7 @@ const S3 = "var(--series-3)";
 const AXIS = "var(--chart-axis)";
 
 export default function ShowMeThumb({ type }: { type: ShowMeType }) {
+  if (EXTRA_THUMBS.has(type)) return <ShowMeThumbExtra type={type} />;
   return (
     <svg viewBox="0 0 48 36" className="h-full w-full" aria-hidden>
       {type === "bar" && (

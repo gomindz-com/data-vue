@@ -6,6 +6,7 @@
 import type { Icon } from "@tabler/icons-react";
 import { IconChevronDown } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import {
   Tooltip,
   TooltipContent,
@@ -20,6 +21,7 @@ export function ToolButton({
   disabled = false,
   soon = false,
   pressed,
+  shortcut,
 }: {
   icon: Icon;
   label: string;
@@ -27,6 +29,7 @@ export function ToolButton({
   disabled?: boolean; // not available right now (e.g. a sheet action on the Data Source page)
   soon?: boolean; // not built yet
   pressed?: boolean;
+  shortcut?: string; // shown in the tooltip, e.g. "Ctrl+Z"
 }) {
   const off = disabled || soon;
   return (
@@ -44,7 +47,10 @@ export function ToolButton({
           <Icon />
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{soon ? `${label}: coming soon` : label}</TooltipContent>
+      <TooltipContent>
+        {soon ? `${label}: coming soon` : label}
+        {shortcut && !soon && <Kbd>{shortcut}</Kbd>}
+      </TooltipContent>
     </Tooltip>
   );
 }

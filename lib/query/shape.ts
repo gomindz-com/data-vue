@@ -1,8 +1,11 @@
 // Turns query rows into what the charts draw (Grouped, PaneData). Rows arrive unordered;
 // order is decided here, the same way the charts always ordered them.
 
-import type { SortDirection } from "../spec";
-import type { Grouped, PaneData, Series } from "./types";
+import { DATE_LEVEL, type PillSort } from "../spec";
+import type { TooltipField } from "../charts/pickChart";
+import { formatValue } from "../charts/format";
+import { formatBucket } from "../data/dates";
+import { tooltipKey, type Grouped, type PaneData, type Series } from "./types";
 import type { CellRow, PaneCellRow } from "./types";
 
 // "Item 2" before "Item 10"
@@ -22,13 +25,39 @@ type ShapeOptions = {
   // Legend order; unknown names go last
   seriesOrder: string[];
   // Sort labels by their total (all series added up), as Tableau's computed sort
-  sort?: SortDirection;
+  sort?: PillSort;
+  tooltip?: TooltipField[]; // the Tooltip shelf, to name and format columns t0, t1, ...
 };
 
-// The label order: by total when sorted (ties A to Z), else natural. Dates keep time order.
+// Each mark's Tooltip fields as the hover card shows them: SUM(Profit) 1.2K, Segment *
+function tooltipsOf(rows: CellRow[], opts: ShapeOptions) {
+  const fields = opts.tooltip ?? [];
+  if (fields.length === 0) return undefined;
+  const tooltips: Record<string, { name: string; value: string }[]> = {};
+  for (const row of rows) {
+    tooltips[tooltipKey(row.label, row.series ?? opts.measureName)] = fields.map((t, i) => {
+      const raw = row[`t${i}`];
+      if (t.field.role === "measure") {
+        return { name: `${t.agg.toUpperCase()}(${t.field.name})`, value: formatValue(Number(raw)) };
+      }
+      let value = String(raw ?? "");
+      let name = t.field.name;
+      if (t.field.type === "date") {
+        name = `${DATE_LEVEL[t.grain]}(${t.field.name})`;
+        if (raw !== null && raw !== "*") value = formatBucket(String(raw), t.grain);
+      }
+      return { name, value };
+    });
+  }
+  return tooltips;
+}
+
+// The label order: by total when sorted (ties A to Z), Z to A, else natural. Dates sort by
+// time, latest first for Z to A, and never by the measure.
 function orderLabels(rows: CellRow[], opts: ShapeOptions): string[] {
   const labels = sortLabels([...new Set(rows.map((r) => r.label))], opts.isDate);
   const sort = opts.sort;
+  if (sort === "z-a") return labels.reverse();
   if (!sort || opts.isDate) return labels;
 
   const totals = new Map<string, number>();
@@ -78,6 +107,8 @@ export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
   if (shades) grouped.shades = shades;
   const markLabels = extraByLabel(rows, (r) => r.mark_label);
   if (markLabels) grouped.markLabels = markLabels;
+  const tooltips = tooltipsOf(rows, opts);
+  if (tooltips) grouped.tooltips = tooltips;
   return grouped;
 }
 
