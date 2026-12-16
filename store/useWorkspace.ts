@@ -24,7 +24,7 @@ import {
 
 export type { ShelfId } from "@/lib/spec";
 
-type PillPatch = Partial<Pick<Pill, "agg" | "grain">>;
+type PillPatch = Partial<Pick<Pill, "agg" | "grain" | "sort">>;
 
 // What the status bar shows about the current view
 export type ViewStatus = { marks: number; detail: string; total: string };
@@ -235,6 +235,7 @@ function fitPill(pill: Pill, field: Field): Pill {
   const next = { ...pill };
   if (field.role !== "measure") delete next.agg;
   if (!isDateDimension(field)) delete next.grain;
+  if (field.role !== "dimension") delete next.sort;
   return next;
 }
 

@@ -119,11 +119,12 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     return view;
   }
 
-  const series = { ...source, dimension: plan.dimension, measure: plan.measure, agg: plan.agg, grain: plan.grain, color: plan.color, keep, shade: plan.shade };
+  const series = { ...source, dimension: plan.dimension, measure: plan.measure, agg: plan.agg, grain: plan.grain, color: plan.color, keep, shade: plan.shade, markLabel: plan.markLabel };
   const shape = {
     isDate: plan.dimension.type === "date",
     measureName: plan.measure.name,
     seriesOrder: colorScale(view.colorValues).names,
+    sort: plan.sort,
   };
   view.grouped = shapeSeries(await runQuery<CellRow>(compile.compileSeries(series)), shape);
 

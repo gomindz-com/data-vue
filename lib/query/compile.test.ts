@@ -111,6 +111,25 @@ describe("Superstore", () => {
     expect(round(total)).toBe(773718.18);
   });
 
+  it("sorted by total, labelled with the Label measure (view 7)", () => {
+    const rows = db.run<CellRow>(
+      compile.compileSeries({
+        dimension: f("Region"), measure: f("Sales"), agg: "sum", grain: "month", keep: null,
+        markLabel: { field: f("Sales"), agg: "sum" }, filters: [], fields,
+      })
+    );
+    const opts = { isDate: false, measureName: "Sales", seriesOrder: [] };
+    const desc = shapeSeries(rows, { ...opts, sort: "desc" });
+    expect(desc.labels).toEqual([
+      "Kanifing", "West Coast", "Banjul", "Central River", "Upper River", "Lower River", "North Bank",
+    ]);
+    expect(round(desc.markLabels!["Kanifing"])).toBe(2918291.85);
+    const asc = shapeSeries(rows, { ...opts, sort: "asc" });
+    expect(asc.labels[0]).toBe("North Bank");
+    // No sort keeps the natural order
+    expect(shapeSeries(rows, opts).labels[0]).toBe("Banjul");
+  });
+
   it("exclude drops the listed values; excluding nothing keeps every row", () => {
     const run = (values: string[]) => {
       const filters = [{ kind: "values" as const, field: "Region", mode: "exclude" as const, values }];
@@ -289,7 +308,7 @@ describe("a header written to break SQL (inject.csv)", () => {
     const rows = db.run<CellRow>(
       compile.compileSeries({ dimension: nasty, measure: fieldOf(fields, "v"), agg: "sum", grain: "month", keep: null, filters: [{ kind: "values" as const, field: nasty.name, mode: "include" as const, values: ["it's"] }], fields })
     );
-    expect(rows).toEqual([{ label: "it's", series: null, value: 1, shade: null }]);
+    expect(rows).toEqual([{ label: "it's", series: null, value: 1, shade: null, mark_label: null }]);
     // The table is still there
     const [count] = db.run<{ n: number }>(compile.compileRowCount({ filters: [], fields }));
     expect(count.n).toBe(1);

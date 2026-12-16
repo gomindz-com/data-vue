@@ -13,7 +13,7 @@ import {
   axisTitle,
   pointerIn,
 } from "./parts";
-import type { BarProps } from "./BarChart";
+import type { BarProps } from "./barProps";
 
 type Props = Omit<BarProps, "showTotal"> & {
   isTime: boolean; // date buckets: place by time; otherwise evenly by label

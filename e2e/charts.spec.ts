@@ -122,6 +122,23 @@ test("weaker sub-categories in 2025: a date filter by year and a measure filter"
   await expect(page.getByText(/Order Date: 2025 · SUM\(Profit\) at most 10,000/)).toBeVisible();
 });
 
+// Acceptance view 7: Region bars labelled with Sales, sorted largest first from the axis
+test("sorted and labelled: quick sort puts Kanifing first, every bar shows its value", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Rows");
+  await drag(page, "Sales", "Columns");
+  await drag(page, "Sales", "Label");
+  const labels = page.locator("[data-mark-label]");
+  await expect(labels).toHaveCount(7);
+  await expect(page.getByText(/Labels show/)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sort by SUM(Sales): show largest first" }).click();
+  await expect(labels.first()).toHaveText("2.9M");
+  await expect(page.getByRole("button", { name: /show smallest first/ })).toBeVisible();
+  await page.getByRole("button", { name: /show smallest first/ }).click();
+  await expect(labels.first()).toHaveText("748.6K");
+});
+
 test("card: a measure on Label", async () => {
   await newSheet(page);
   await drag(page, "Sales", "Label");

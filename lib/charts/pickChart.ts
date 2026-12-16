@@ -6,6 +6,7 @@ import {
   type DateGrain,
   type MarkType,
   type Pill,
+  type SortDirection,
   type ViewSpec,
 } from "../spec";
 
@@ -26,6 +27,10 @@ export type SeriesPlan = {
   grain: DateGrain;
   color?: Field;
   shade?: { field: Field; agg: AggFn }; // a measure on Color: each bar shaded by its value
+  markLabel?: { field: Field; agg: AggFn }; // a measure on Label: each bar shows its value
+  sort?: SortDirection; // the dimension's computed sort, by the measure
+  // Where the dimension's pill sits, so the axis sort button can set its sort
+  sortTarget: { shelf: "columns" | "rows"; index: number };
   pane?: Pane; // a second dimension: one copy of the chart per value
 };
 
@@ -68,16 +73,17 @@ export type PickResult =
   | { plan: ChartPlan; notes: string[] }
   | { plan: null; hint: string };
 
-type Resolved = { pill: Pill; field: Field };
+// index: the pill's position on its shelf in the spec
+type Resolved = { pill: Pill; field: Field; index: number };
 
 export const EMPTY_HINT = "Drop fields on Columns and Rows to see a chart.";
 
 export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   const byName = new Map(fields.map((f) => [f.name, f]));
   const resolve = (pills: Pill[]): Resolved[] =>
-    pills.flatMap((pill) => {
+    pills.flatMap((pill, index) => {
       const field = byName.get(pill.field);
-      return field ? [{ pill, field }] : [];
+      return field ? [{ pill, field, index }] : [];
     });
 
   const columns = resolve(spec.columns);
@@ -91,7 +97,9 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   // A measure on Label: the card's number when Columns and Rows are empty, as in Tableau
   let label: Resolved | undefined;
   const labelField = spec.label ? byName.get(spec.label.field) : undefined;
-  if (spec.label && labelField?.role === "measure") label = { pill: spec.label, field: labelField };
+  if (spec.label && labelField?.role === "measure") {
+    label = { pill: spec.label, field: labelField, index: 0 };
+  }
 
   const plan = choose(columns, rows, dimOf, measureOf, color, label);
   if (!plan) return { plan: null, hint: hintFor(columns, rows) };
@@ -131,9 +139,14 @@ export function pickChart(spec: ViewSpec, fields: Field[]): PickResult {
   const ignored = [...columns, ...rows]
     .map((p) => p.field.name)
     .filter((name) => !used.has(name));
-  const labelUsed = plan.type !== "scatter" && plan.measure.name === label?.field.name;
-  if (label && !labelUsed) {
-    notes.push(`Labels on marks come later, so ${label.field.name} on Label isn't shown in this chart.`);
+  // A measure on Label writes each bar's value on it (one series only: stacked labels come later).
+  // A text table's values already are the Label measure.
+  if (label && plan.type !== "text") {
+    if (plan.type !== "scatter" && plan.mark === "bar" && !plan.color) {
+      plan.markLabel = { field: label.field, agg: aggOf(label.pill) };
+    } else {
+      notes.push(`Labels show on bars without Color for now, so ${label.field.name} on Label isn't shown.`);
+    }
   }
   if (ignored.length) {
     notes.push(
@@ -180,6 +193,8 @@ function choose(
       grain: grainOf(inner.pill),
       color,
       pane,
+      sort: inner.pill.sort,
+      sortTarget: { shelf: "columns", index: inner.index },
     };
   }
 
@@ -205,6 +220,8 @@ function choose(
       grain: grainOf(inner.pill),
       color,
       pane,
+      sort: inner.pill.sort,
+      sortTarget: { shelf: "rows", index: inner.index },
     };
   }
 
@@ -236,6 +253,8 @@ function choose(
       agg: aggOf(label.pill),
       grain: grainOf(tableDim.pill),
       color,
+      sort: tableDim.pill.sort,
+      sortTarget: { shelf: tableDim === rowDim ? "rows" : "columns", index: tableDim.index },
     };
   }
 

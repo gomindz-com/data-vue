@@ -14,8 +14,12 @@ export type DateGrain =
   | "month-part"
   | "day-part";
 
+// A dimension sorted by the view's measure (Tableau's computed sort): largest first, or smallest
+export type SortDirection = "asc" | "desc";
+
 export type Pill = {
   field: string; // field name in the dataset
+  sort?: SortDirection; // dimensions only; unset keeps the natural A to Z order
   agg?: AggFn; // measures only; defaults to "sum"
   grain?: DateGrain; // date dimensions only; defaults to "month"
 };

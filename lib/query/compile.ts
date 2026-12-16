@@ -35,13 +35,15 @@ type SeriesInput = Source & {
   color?: Field;
   // Color values that keep their own series; the rest fold into "Other". null: no folding.
   keep: string[] | null;
-  // A measure on Color: aggregated per cell alongside the measure
+  // Measures on Color and on Label: aggregated per cell alongside the measure
   shade?: { field: Field; agg: AggFn };
+  markLabel?: { field: Field; agg: AggFn };
 };
 
-function shadeExpr(shade: SeriesInput["shade"]): string {
-  if (!shade) return "NULL";
-  return aggExpr(shade.agg, shade.field);
+// An extra measure per cell, or NULL when the view doesn't have it
+function extraExpr(extra: { field: Field; agg: AggFn } | undefined): string {
+  if (!extra) return "NULL";
+  return aggExpr(extra.agg, extra.field);
 }
 
 // The color label, folded into "Other" past the kept values. Its parameters come first in the query.
@@ -64,7 +66,7 @@ export function compileSeries(input: SeriesInput): Query {
   const dateCheck = input.dimension.type === "date" ? `${label} IS NOT NULL` : "";
 
   const sql = `SELECT ${label} AS label, ${series.sql} AS series, ${aggExpr(input.agg, input.measure)} AS value,
-      ${shadeExpr(input.shade)} AS shade
+      ${extraExpr(input.shade)} AS shade, ${extraExpr(input.markLabel)} AS mark_label
     FROM ${TABLE}
     ${where([dateCheck, filters.sql])}
     GROUP BY ALL
@@ -99,7 +101,8 @@ export function compilePanes(input: SeriesInput & PaneInput & { names: string[] 
   const marks = input.names.map(() => "?").join(", ");
 
   const sql = `SELECT ${pane} AS pane, ${label} AS label, ${series.sql} AS series,
-      ${aggExpr(input.agg, input.measure)} AS value, ${shadeExpr(input.shade)} AS shade
+      ${aggExpr(input.agg, input.measure)} AS value, ${extraExpr(input.shade)} AS shade,
+      ${extraExpr(input.markLabel)} AS mark_label
     FROM ${TABLE}
     ${where([`${pane} IN (${marks})`, dateCheck, filters.sql])}
     GROUP BY ALL

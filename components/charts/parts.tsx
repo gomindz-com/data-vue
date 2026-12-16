@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import type { SortDirection } from "@/lib/spec";
 import { RESIZE_END_EVENT } from "@/components/app/ResizeHandle";
 
 export const CHART_HEIGHT = 380;
@@ -158,3 +159,6 @@ export type PaneChartProps = {
   showTotal: boolean;
   shadeOf?: (value: number) => string; // a measure on Color
 };
+
+// The quick sort button on a bar chart's value axis: off, then largest first, then smallest
+export type SortControl = { direction: SortDirection | undefined; onToggle: () => void };

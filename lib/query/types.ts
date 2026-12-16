@@ -2,8 +2,13 @@ import type { ChartPlan } from "../charts/pickChart";
 
 // What the charts draw: categories along an axis, one value per category per series
 export type Series = { name: string; values: Record<string, number> };
-// shades: each label's Color measure value, when a measure is on Color
-export type Grouped = { labels: string[]; series: Series[]; shades?: Record<string, number> };
+// shades / markLabels: each label's Color / Label measure value, when the view has one
+export type Grouped = {
+  labels: string[];
+  series: Series[];
+  shades?: Record<string, number>;
+  markLabels?: Record<string, number>;
+};
 export type PaneData = { name: string; data: Grouped };
 // One scatter point; group is its Color value
 export type XY = { x: number; y: number; group?: string };
@@ -12,12 +17,13 @@ export type XY = { x: number; y: number; group?: string };
 export type Query = { sql: string; params: unknown[] };
 
 // What a series query returns: one row per (label, series) cell
-// shade: the Color measure's value for the cell (null when Color holds no measure)
+// shade / mark_label: the Color / Label measure's value for the cell (null when there's none)
 export type CellRow = {
   label: string;
   series: string | null;
   value: number | null;
   shade?: number | null;
+  mark_label?: number | null;
 };
 
 // A pane query adds the pane each cell belongs to

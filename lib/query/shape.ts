@@ -1,6 +1,7 @@
 // Turns query rows into what the charts draw (Grouped, PaneData). Rows arrive unordered;
 // order is decided here, the same way the charts always ordered them.
 
+import type { SortDirection } from "../spec";
 import type { Grouped, PaneData, Series } from "./types";
 import type { CellRow, PaneCellRow } from "./types";
 
@@ -20,10 +21,39 @@ type ShapeOptions = {
   measureName: string;
   // Legend order; unknown names go last
   seriesOrder: string[];
+  // Sort labels by their total (all series added up), as Tableau's computed sort
+  sort?: SortDirection;
 };
 
-export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
+// The label order: by total when sorted (ties A to Z), else natural. Dates keep time order.
+function orderLabels(rows: CellRow[], opts: ShapeOptions): string[] {
   const labels = sortLabels([...new Set(rows.map((r) => r.label))], opts.isDate);
+  const sort = opts.sort;
+  if (!sort || opts.isDate) return labels;
+
+  const totals = new Map<string, number>();
+  for (const row of rows) totals.set(row.label, (totals.get(row.label) ?? 0) + (row.value ?? 0));
+  const direction = sort === "desc" ? -1 : 1;
+  // Array sort is stable, so equal totals keep the natural order from above
+  return labels.sort((a, b) => direction * (totals.get(a)! - totals.get(b)!));
+}
+
+// A second measure's value per label (Color or Label); undefined when the view has none
+function extraByLabel(rows: CellRow[], pick: (row: CellRow) => number | null | undefined) {
+  const values: Record<string, number> = {};
+  let found = false;
+  for (const row of rows) {
+    const value = pick(row);
+    if (value === null || value === undefined) continue;
+    values[row.label] = value;
+    found = true;
+  }
+  if (!found) return undefined;
+  return values;
+}
+
+export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
+  const labels = orderLabels(rows, opts);
 
   const byName = new Map<string, Record<string, number>>();
   for (const row of rows) {
@@ -42,20 +72,17 @@ export function shapeSeries(rows: CellRow[], opts: ShapeOptions): Grouped {
     .map(([name, values]) => ({ name, values }))
     .sort((a, b) => rank(a.name) - rank(b.name) || naturalCompare(a.name, b.name));
 
-  // A measure on Color: one value per label (Color holds one field, so there's one series)
-  const shades: Record<string, number> = {};
-  let shaded = false;
-  for (const row of rows) {
-    if (row.shade === null || row.shade === undefined) continue;
-    shades[row.label] = row.shade;
-    shaded = true;
-  }
-  if (shaded) return { labels, series, shades };
-  return { labels, series };
+  // Measures on Color and Label: one value per label (both apply only with a single series)
+  const grouped: Grouped = { labels, series };
+  const shades = extraByLabel(rows, (r) => r.shade);
+  if (shades) grouped.shades = shades;
+  const markLabels = extraByLabel(rows, (r) => r.mark_label);
+  if (markLabels) grouped.markLabels = markLabels;
+  return grouped;
 }
 
-// Panes in the given order. Nested panes keep their own categories; small multiples all share
-// one category list so their marks line up.
+// Panes in the given order. Nested panes keep their own categories (each sorted on its own);
+// small multiples all share one category list so their marks line up (sorted by overall total).
 export function shapePanes(
   rows: PaneCellRow[],
   names: string[],
@@ -67,7 +94,7 @@ export function shapePanes(
   }));
   if (opts.nested) return panes;
 
-  const labels = sortLabels([...new Set(rows.map((r) => r.label))], opts.isDate);
+  const labels = orderLabels(rows, opts);
   for (const pane of panes) pane.data.labels = labels;
   return panes;
 }

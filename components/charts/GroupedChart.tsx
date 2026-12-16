@@ -6,7 +6,8 @@
 import type { SeriesPlan } from "@/lib/charts/pickChart";
 import type { Grouped, PaneData } from "@/lib/query/types";
 import { formatBucket } from "@/lib/data/dates";
-import { DATE_LEVEL, isDatePart } from "@/lib/spec";
+import { DATE_LEVEL, isDatePart, type SortDirection } from "@/lib/spec";
+import { useWorkspace } from "@/store/useWorkspace";
 import BarChart from "./BarChart";
 import HBarChart from "./HBarChart";
 import HeatmapChart from "./HeatmapChart";
@@ -15,7 +16,14 @@ import PanedChart from "./PanedChart";
 import PieChart from "./PieChart";
 import TextTable from "./TextTable";
 import TreemapChart from "./TreemapChart";
-import { ChartFrame } from "./parts";
+import { ChartFrame, type SortControl } from "./parts";
+
+// Quick sort cycles: original order, largest first, smallest first, back to original
+const NEXT_SORT: Record<"none" | SortDirection, SortDirection | undefined> = {
+  none: "desc",
+  desc: "asc",
+  asc: undefined,
+};
 
 export default function GroupedChart({
   plan,
@@ -48,6 +56,20 @@ export default function GroupedChart({
     showTotal: plan.agg !== "avg",
     shadeOf,
   };
+
+  const updatePill = useWorkspace((s) => s.updatePill);
+  // Quick sort on single bar charts in the editor; dates keep time order, tiles stay read-only
+  let sortControl: SortControl | undefined;
+  if (plan.mark === "bar" && !plan.pane && !isDate && !fill) {
+    const target = plan.sortTarget;
+    sortControl = {
+      direction: plan.sort,
+      onToggle: () => {
+        const next = NEXT_SORT[plan.sort ?? "none"];
+        updatePill(target.shelf, target.index, { sort: next });
+      },
+    };
+  }
 
   if (plan.mark === "text") {
     return (
@@ -124,12 +146,21 @@ export default function GroupedChart({
           );
         }
         if (plan.horizontal) {
-          return <HBarChart {...common} width={width} xLabel={measureLabel} yLabel={dimLabel} />;
+          return (
+            <HBarChart
+              {...common}
+              sortControl={sortControl}
+              width={width}
+              xLabel={measureLabel}
+              yLabel={dimLabel}
+            />
+          );
         }
         if (mark === "bar") {
           return (
             <BarChart
               {...common}
+              sortControl={sortControl}
               width={width}
               height={height}
               xLabel={dimLabel}
