@@ -1,6 +1,7 @@
 "use client";
 
-import { IconLayoutSidebarLeftCollapse } from "@tabler/icons-react";
+import { useState } from "react";
+import { IconLayoutSidebarLeftCollapse, IconSearch } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import type { Dataset } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,16 +18,35 @@ type Props = {
 
 // Every field the worksheets see: type (its icon opens the retype menu), name, role and format
 export default function FieldsTable({ dataset, style, paneKey, onHide }: Props) {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  // Matches the name, the role ("dimension", "measure") or the type ("number", "date"…)
+  const fields = dataset.fields.filter((f) =>
+    [f.name, f.role, f.type].some((text) => text.toLowerCase().includes(query)),
+  );
+  const total = dataset.fields.length;
+
   return (
     <section
       data-pane={paneKey}
       className="hidden shrink-0 flex-col border-r lg:flex"
       style={style}
     >
-      <div className="flex items-center justify-between px-4 pt-3 pb-2">
-        <p className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
-          Fields · {dataset.fields.length}
+      <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+        <p className="shrink-0 font-mono text-[11px] tracking-widest text-muted-foreground uppercase tabular-nums">
+          Fields · {query ? `${fields.length} of ${total}` : total}
         </p>
+        <label className="relative ml-auto min-w-0 flex-1 max-w-48">
+          <IconSearch className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Name, role or type"
+            aria-label="Search fields"
+            className="h-7 w-full rounded-md border bg-pane pr-2 pl-7 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
+          />
+        </label>
         <Button variant="ghost" size="icon-xs" aria-label="Hide fields" onClick={onHide}>
           <IconLayoutSidebarLeftCollapse />
         </Button>
@@ -42,7 +62,7 @@ export default function FieldsTable({ dataset, style, paneKey, onHide }: Props) 
             </tr>
           </thead>
           <tbody>
-            {dataset.fields.map((f) => (
+            {fields.map((f) => (
               <tr
                 key={f.name}
                 className="group rounded-md hover:bg-muted/60 [&>td]:px-2 [&>td]:py-1 [&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md"
@@ -70,6 +90,13 @@ export default function FieldsTable({ dataset, style, paneKey, onHide }: Props) 
                 </td>
               </tr>
             ))}
+            {fields.length === 0 && (
+              <tr>
+                <td colSpan={4} className="px-2 py-6 text-center text-xs text-muted-foreground">
+                  No field matches &ldquo;{search.trim()}&rdquo;
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

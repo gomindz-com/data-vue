@@ -1,4 +1,4 @@
-import { IconSparkles, IconTableShortcut } from "@tabler/icons-react";
+import { IconWand, IconTableShortcut } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 // Views of the data panel. Only the preview exists today; Clean data holds its place until the
@@ -28,7 +28,7 @@ export default function DataViewTabs() {
             disabled
             className="flex cursor-not-allowed items-center gap-1.5 rounded-md px-2.5 py-1 text-muted-foreground opacity-60"
           >
-            <IconSparkles className="size-3.5" />
+            <IconWand className="size-3.5" />
             Clean data
             <span className="rounded bg-muted px-1 font-mono text-[9px] tracking-wide uppercase">
               Soon
