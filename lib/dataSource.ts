@@ -76,11 +76,13 @@ export function subtreeIds(source: DataSource, tableId: string): Set<string> {
   return ids;
 }
 
-// One column of the view: its name there, and the table column it comes from
-export type ViewColumn = { name: string; tableId: string; column: string; field: Field };
+// One column of the view: its name there, and the table column it comes from. column is null for
+// a table's Count measure, which has no column behind it.
+export type ViewColumn = { name: string; tableId: string; column: string | null; field: Field };
 
 // Main-table columns, then each related table's columns except its keys (the parent side already
-// has them). A name already taken, ignoring case as DuckDB does, becomes "<name> (<table>)".
+// has them), then one "<table> (Count)" per table. A name already taken, ignoring case as DuckDB
+// does, becomes "<name> (<table>)". Counts come last so they never push a real column's name.
 export function viewColumns(source: DataSource): ViewColumn[] {
   const columns: ViewColumn[] = [];
   const taken = new Set<string>();
@@ -100,13 +102,28 @@ export function viewColumns(source: DataSource): ViewColumn[] {
   const main = source.tables[0];
   for (const field of main.fields) addColumn(main, field, false);
 
+  const inView = [main];
   for (const relationship of treeOrder(source)) {
     const child = source.tables.find((t) => t.id === relationship.tableId);
     if (!child) throw new Error(`Relationship to a missing table ${relationship.tableId}`);
+    inView.push(child);
     const keys = new Set(relationship.keys.map((k) => k.child));
     for (const field of child.fields) {
       if (!keys.has(field.name)) addColumn(child, field, true);
     }
+  }
+
+  for (const table of inView) {
+    const base = `${table.name} (Count)`;
+    let name = base;
+    let copy = 2;
+    while (taken.has(name.toLowerCase())) {
+      name = `${base} ${copy}`;
+      copy += 1;
+    }
+    taken.add(name.toLowerCase());
+    const field: Field = { name, type: "number", role: "measure", isCount: true };
+    columns.push({ name, tableId: table.id, column: null, field });
   }
   return columns;
 }
@@ -115,8 +132,12 @@ export function viewColumns(source: DataSource): ViewColumn[] {
 // rename or type change can't keep columns bound from before.
 export function buildViewSql(source: DataSource): string {
   const main = source.tables[0];
+  // A Count column is 1 on every row, so summing it counts the rows
   const select = viewColumns(source)
-    .map((c) => `${quoteIdent(c.tableId)}.${quoteIdent(c.column)} AS ${quoteIdent(c.name)}`)
+    .map((c) => {
+      if (c.column === null) return `1 AS ${quoteIdent(c.name)}`;
+      return `${quoteIdent(c.tableId)}.${quoteIdent(c.column)} AS ${quoteIdent(c.name)}`;
+    })
     .join(", ");
 
   let sql = `SELECT ${select} FROM ${quoteIdent(main.id)}`;
@@ -151,20 +172,25 @@ export function viewFields(source: DataSource): Field[] {
   });
 }
 
-// The view column behind a field name, failing loudly when the field isn't in the view
-export function columnOf(source: DataSource, fieldName: string): ViewColumn {
-  const column = viewColumns(source).find((c) => c.name === fieldName);
-  if (!column) throw new Error(`No field called "${fieldName}" in this data source.`);
-  return column;
+// The table column behind a field name, failing loudly when the field isn't in the view or is a
+// Count, which has no column to rename or retype
+export function columnOf(source: DataSource, fieldName: string): ViewColumn & { column: string } {
+  const found = viewColumns(source).find((c) => c.name === fieldName);
+  if (!found) throw new Error(`No field called "${fieldName}" in this data source.`);
+  const { column } = found;
+  if (column === null) throw new Error(`${fieldName} counts rows; it can't be renamed or changed.`);
+  return { ...found, column };
 }
 
 // How field names moved between two versions of a source: a column is the same field while it
-// stays at its place in its table, whatever it's called. Fields that left the view are gone.
+// stays at its place in its table, whatever it's called. A Count follows its table, so renaming
+// the table renames it. Fields that left the view are gone.
 export function viewChanges(
   before: DataSource,
   after: DataSource,
 ): { renamed: Map<string, string>; gone: Set<string> } {
   const identity = (source: DataSource, c: ViewColumn) => {
+    if (c.column === null) return `${c.tableId}#count`;
     const table = source.tables.find((t) => t.id === c.tableId);
     const place = table ? table.fields.findIndex((f) => f.name === c.column) : -1;
     return `${c.tableId}#${place}`;

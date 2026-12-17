@@ -55,8 +55,13 @@ test("selecting a table shows its own rows", async () => {
   await expect(page.getByText("Not related yet")).toBeVisible();
 });
 
-test("a file added from the left pane becomes a table", async () => {
+test("a file added from the left pane is only listed, and dragging it in makes it a table", async () => {
   await page.getByLabel("Add a file to this data source").setInputFiles("public/samples/sales.csv");
+  const listed = page.getByRole("listitem", { name: "sales.csv connection" });
+  await expect(listed).toBeVisible();
+  await expect(card("sales.csv")).toHaveCount(0);
+
+  await listed.getByRole("button", { name: "sales.csv" }).dragTo(canvas());
   await expect(card("sales.csv")).toBeVisible();
   // A new table opens its relationship straight away, as in Tableau
   const panel = page.getByRole("dialog");
@@ -69,5 +74,18 @@ test("removing a table takes it off the canvas and the grid goes back to the mai
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await expect(card("Region Summary")).toHaveCount(0);
   await expect(page.locator("[data-fields-table]")).toBeVisible();
-  await expect(sheetList().getByLabel("on the canvas")).toHaveCount(1);
+  // Sales and sales.csv are still on the canvas; Region Summary stays listed, unchecked
+  await expect(sheetList().getByLabel("on the canvas")).toHaveCount(2);
+  await expect(sheetList().getByRole("button", { name: "Region Summary" })).toBeVisible();
+});
+
+test("a card dragged off the canvas onto the Sources pane is removed, as in Tableau", async () => {
+  await expect(card("sales.csv")).toBeVisible();
+  await card("sales.csv").dragTo(page.locator("aside").first());
+  await expect(card("sales.csv")).toHaveCount(0);
+  // No sheet used its fields, so it went without asking
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(card("Sales")).toBeVisible();
+  // Its file stays in the Sources pane, ready to drag back in
+  await expect(page.getByRole("listitem", { name: "sales.csv connection" })).toBeVisible();
 });

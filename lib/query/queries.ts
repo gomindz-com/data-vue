@@ -6,15 +6,15 @@
 
 import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 import type { Field } from "../types";
-import type { DateGrain, Filter } from "../spec";
+import { addsUp, type AggFn, type DateGrain, type Filter } from "../spec";
 import type { ChartPlan, SeriesPlan } from "../charts/pickChart";
 import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
 import * as compile from "./compile";
-import type { Model } from "./model";
+import { relationFor, tableOf, type Model } from "./model";
 import { TABLE } from "./sql";
 import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
-import type { CellRow, ChartView, Distinct, PaneCellRow, ScatterRow, XY } from "./types";
+import type { CellRow, ChartView, Distinct, MeasureTotal, PaneCellRow, ScatterRow, XY } from "./types";
 
 // field undefined (e.g. a filter whose field was renamed away) or no data source: nothing runs.
 // grain: a date filtered by a level lists its buckets.
@@ -117,6 +117,8 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     pointTotal: 0,
     card: null,
     filterTotals: {},
+    total: { from: "marks" },
+    notes: [],
   };
 
   // The filter summary under the title needs each filtered field's value count
@@ -165,13 +167,40 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   };
   view.grouped = shapeSeries(await runQuery<CellRow>(compile.compileSeries(series)), shape);
 
+  // A related table can split one measure row across several marks (a staff member with two
+  // movement types). Then adding up the marks overcounts, and shares of a whole overlap.
+  const splits = (measure: Field, by: Field[]) =>
+    relationFor(model, { base: tableOf(model, measure), fields: by }).repeats;
+  const markFields = [plan.dimension];
+  if (plan.color) markFields.push(plan.color);
+  if (plan.pane) markFields.push(plan.pane.field);
+  const hasMeasureFilter = filters.some((f) => f.kind === "measure");
+  const totalOf = async (measure: Field, agg: AggFn): Promise<MeasureTotal> => {
+    if (!addsUp(agg) || !splits(measure, markFields)) return { from: "marks" };
+    // The plain total ignores which marks a measure filter dropped
+    if (hasMeasureFilter) return { from: "none" };
+    const rows = await runQuery<{ value: number }>(compile.compileTotal({ ...source, measure, agg }));
+    return { from: "data", value: rows[0]?.value ?? 0 };
+  };
+  view.total = await totalOf(plan.measure, plan.agg);
+
+  const measureTable = model.source.tables.find((t) => t.id === tableOf(model, plan.measure));
+  const tableName = measureTable?.name ?? "its";
+  if ((plan.mark === "pie" || plan.mark === "treemap") && splits(plan.measure, [plan.dimension])) {
+    view.notes.push(`${plan.dimension.name} repeats ${tableName} rows: slices can overlap.`);
+  }
+  if (plan.mark === "bar" && plan.color && splits(plan.measure, [plan.color])) {
+    view.notes.push(`${plan.color.name} repeats ${tableName} rows: stacked bars can overlap.`);
+  }
+
   // Several measures: the first chart is the one above. Every chart gets every category, in
   // the first chart's order (its sort), so the stacked charts share one category axis.
   if (plan.measures) {
-    const charts = [{ ...plan.measures[0], data: view.grouped }];
+    const charts = [{ ...plan.measures[0], data: view.grouped, total: view.total }];
     for (const m of plan.measures.slice(1)) {
       const rows = await runQuery<CellRow>(compile.compileSeries({ ...series, measure: m.field, agg: m.agg }));
-      charts.push({ ...m, data: shapeSeries(rows, { ...shape, measureName: m.field.name }) });
+      const data = shapeSeries(rows, { ...shape, measureName: m.field.name });
+      charts.push({ ...m, data, total: await totalOf(m.field, m.agg) });
     }
     const order = alignedOrder(charts.map((c) => c.data.labels), shape.isDate, !!plan.sort);
     view.measureCharts = charts.map((c) => ({ ...c, data: { ...c.data, labels: order } }));

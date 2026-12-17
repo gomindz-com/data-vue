@@ -95,7 +95,6 @@ export default function FieldList() {
                 name={t.name}
                 fields={fieldsOf(t.name)}
                 kind={t === main ? "main" : "lookup"}
-                mainName={main.name}
               />
             ))}
           {source.tables.length > 1 &&
@@ -105,7 +104,6 @@ export default function FieldList() {
                 name={t.name}
                 fields={t.fields.filter((f) => f.name.toLowerCase().includes(q))}
                 kind="unrelated"
-                mainName={main.name}
               />
             ))}
           {matches.length === 0 && (

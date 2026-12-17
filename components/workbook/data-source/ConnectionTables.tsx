@@ -5,7 +5,7 @@ import { IconCheck, IconLoader2, IconTable } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { loadExcelSheet } from "@/lib/loaders";
+import { loadConnectedTable } from "@/lib/loaders";
 import { useWorkspace } from "@/store/useWorkspace";
 import { type SheetDrag, SHEET_DRAG_TYPE, useAddTable } from "./useAddTable";
 
@@ -16,9 +16,10 @@ type Props = {
   onAdded: (tableId: string) => void;
 };
 
-// Every sheet of one Excel file in the data source. Drag one onto the canvas, or click it to add it as a table
-// or to start over from it (that clears the worksheets, so it says so first).
-export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: Props) {
+// The tables of one connection: an Excel file's sheets, or a CSV or JSON file itself. Drag one
+// onto the canvas, or click it to add it as a table or to start over from it (that clears the
+// worksheets, so it says so first).
+export default function ConnectionTables({ fileName, names, onCanvas, onAdded }: Props) {
   const openDataSource = useWorkspace((s) => s.openDataSource);
   const { adding, addSheet } = useAddTable(onAdded);
   const [open, setOpen] = useState<string | null>(null);
@@ -28,9 +29,9 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
     setOpen(null);
     setReplacing(sheetName);
     try {
-      openDataSource(await loadExcelSheet(fileName, sheetName));
+      openDataSource(await loadConnectedTable(fileName, sheetName));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not load that sheet");
+      toast.error(err instanceof Error ? err.message : "Could not load that table");
     } finally {
       setReplacing(null);
     }
@@ -39,7 +40,7 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
   const busy = adding !== null || replacing !== null;
 
   return (
-    <ul className="space-y-0.5 px-2">
+    <ul className="space-y-px py-0.5">
       {names.map((name) => {
         const isOnCanvas = onCanvas.has(name);
         let icon = <IconTable className="size-4 shrink-0 text-muted-foreground" />;
@@ -60,7 +61,7 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
                       e.dataTransfer.setData(SHEET_DRAG_TYPE, JSON.stringify(drag));
                     }}
                     disabled={busy}
-                    className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-brand/5"
+                    className="group flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-brand/5"
                   />
                 }
               >
@@ -73,7 +74,7 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
               <PopoverContent side="right" className="w-72 space-y-3">
                 <PopoverTitle>{name}</PopoverTitle>
                 {isOnCanvas ? (
-                  <p className="text-sm text-muted-foreground">This sheet is on the canvas.</p>
+                  <p className="text-sm text-muted-foreground">This table is on the canvas.</p>
                 ) : (
                   <Button
                     size="sm"
@@ -88,7 +89,7 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
                 )}
                 <div className="space-y-1.5 border-t pt-3">
                   <p className="text-xs text-muted-foreground">
-                    Or start a new workbook from this sheet alone. Your worksheets and dashboards
+                    Or start a new workbook from this table alone. Your worksheets and dashboards
                     are cleared.
                   </p>
                   <Button

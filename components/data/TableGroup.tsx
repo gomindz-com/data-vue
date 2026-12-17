@@ -9,12 +9,11 @@ type Props = {
   fields: Field[]; // already filtered by the search
   // lookup: related to the main table; unrelated: its fields aren't in the view
   kind: "main" | "lookup" | "unrelated";
-  mainName: string;
 };
 
 // One table's fields in the Data pane, dimensions above the line and measures below, as Tableau
 // lists a data source with several tables
-export default function TableGroup({ name, fields, kind, mainName }: Props) {
+export default function TableGroup({ name, fields, kind }: Props) {
   const dimensions = fields.filter((f) => f.role === "dimension");
   const measures = fields.filter((f) => f.role === "measure");
 
@@ -29,11 +28,6 @@ export default function TableGroup({ name, fields, kind, mainName }: Props) {
       {kind === "unrelated" && (
         <p className="px-2 pb-1 text-xs text-muted-foreground">
           Relate this table on the Data Source page to use its fields.
-        </p>
-      )}
-      {kind === "lookup" && measures.length > 0 && (
-        <p className="px-2 pb-1 text-xs text-muted-foreground">
-          Its numbers repeat on every {mainName} row: use MIN, MAX or COUNTD, not SUM.
         </p>
       )}
 

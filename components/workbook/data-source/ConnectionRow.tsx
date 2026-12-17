@@ -1,5 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import {
   IconAlertTriangle,
+  IconChevronRight,
   IconFileSpreadsheet,
   IconFileText,
   IconJson,
@@ -9,71 +13,77 @@ import {
 import { cn } from "@/lib/utils";
 
 // Each kind of file keeps one colour, so a source is recognisable at a glance
-const KINDS: Record<string, { label: string; icon: typeof IconFileText; tile: string }> = {
-  csv: { label: "Text file", icon: IconFileText, tile: "bg-sky-500/10 text-sky-600" },
-  json: { label: "JSON file", icon: IconJson, tile: "bg-amber-500/10 text-amber-600" },
+const KINDS: Record<string, { label: string; icon: typeof IconFileText; color: string }> = {
+  csv: { label: "Text file", icon: IconFileText, color: "text-sky-600" },
+  json: { label: "JSON file", icon: IconJson, color: "text-amber-600" },
   xlsx: {
     label: "Microsoft Excel",
     icon: IconFileSpreadsheet,
-    tile: "bg-emerald-500/10 text-emerald-600",
+    color: "text-emerald-600",
   },
   xls: {
     label: "Microsoft Excel",
     icon: IconFileSpreadsheet,
-    tile: "bg-emerald-500/10 text-emerald-600",
+    color: "text-emerald-600",
   },
 };
-const OTHER = { label: "File", icon: IconFileText, tile: "bg-muted text-muted-foreground" };
-
-export function isExcel(fileName: string) {
-  return /\.xlsx?$/i.test(fileName);
-}
+const OTHER = { label: "File", icon: IconFileText, color: "text-muted-foreground" };
 
 type Props = {
   fileName: string;
   state?: "adding" | { error: string; onDismiss: () => void };
-  children?: React.ReactNode; // an Excel file's sheets
+  children?: React.ReactNode; // the file's tables
 };
 
-// One file in the data source, as Tableau lists connections: icon, name, type. While a file is
-// being added its row shows a spinner, and if adding fails the reason shows in the row.
+// One file in the data source, as Tableau lists connections: name and type, its tables below,
+// folded away with the chevron on the right. While a file is being added its row shows a spinner, and if adding
+// fails the reason shows in the row.
 export default function ConnectionRow({ fileName, state, children }: Props) {
+  const [open, setOpen] = useState(true);
   const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
   const kind = KINDS[ext] ?? OTHER;
   const failed = typeof state === "object" ? state : null;
   let Icon = kind.icon;
   if (state === "adding") Icon = IconLoader2;
   if (failed) Icon = IconAlertTriangle;
+  const canFold = Boolean(children);
 
   return (
-    <li
-      aria-label={`${fileName} connection`}
-      className={cn(
-        "overflow-hidden rounded-lg border bg-pane/60",
-        failed && "border-destructive/40",
-      )}
-    >
-      <div className="flex items-center gap-2.5 px-2.5 py-2">
-        <span
-          className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-md",
-            failed ? "bg-destructive/10 text-destructive" : kind.tile,
-          )}
+    <li aria-label={`${fileName} connection`}>
+      <div className="flex items-center gap-1 rounded-md pr-1 hover:bg-muted/60">
+        <button
+          type="button"
+          disabled={!canFold}
+          aria-expanded={canFold ? open : undefined}
+          aria-label={open ? "Collapse tables" : "Expand tables"}
+          onClick={() => setOpen(!open)}
+          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-2 text-left disabled:cursor-default"
         >
-          <Icon className={cn("size-4", state === "adding" && "animate-spin")} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{fileName.replace(/\.[^.]+$/, "")}</p>
-          {failed ? (
-            <p role="alert" className="text-xs text-destructive">
-              {failed.error}
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {state === "adding" ? "Adding…" : kind.label}
-            </p>
-          )}
-        </div>
+          <Icon
+            className={cn(
+              "size-4 shrink-0",
+              failed ? "text-destructive" : kind.color,
+              state === "adding" && "animate-spin",
+            )}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">
+              {fileName.replace(/\.[^.]+$/, "")}
+            </span>
+            {!failed && (
+              <span className="block text-[11px] text-muted-foreground">
+                {state === "adding" ? "Adding…" : kind.label}
+              </span>
+            )}
+          </span>
+          <IconChevronRight
+            className={cn(
+              "ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-90",
+              !canFold && "invisible",
+            )}
+          />
+        </button>
         {failed && (
           <button
             type="button"
@@ -85,7 +95,12 @@ export default function ConnectionRow({ fileName, state, children }: Props) {
           </button>
         )}
       </div>
-      {children && <div className="border-t bg-background pt-1 pb-1.5">{children}</div>}
+      {failed && (
+        <p role="alert" className="pb-1 pl-8 text-xs text-destructive">
+          {failed.error}
+        </p>
+      )}
+      {children && open && <div className="ml-4 border-l pl-1">{children}</div>}
     </li>
   );
 }

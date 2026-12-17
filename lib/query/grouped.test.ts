@@ -8,7 +8,7 @@ import type { Filter } from "../spec";
 import type { Field } from "../types";
 import * as compile from "./compile";
 import { groupedQuery, type Group } from "./grouped";
-import { oneTableModel, type Model } from "./model";
+import { oneTableModel, relationFor, type Model } from "./model";
 import { groupExpr, labelExpr } from "./sql";
 import type { CellRow } from "./types";
 
@@ -283,5 +283,75 @@ describe("filters across tables", () => {
     // PS0004 has two Staff rows). A 2-2 tie keeps the first label, Demo Centre.
     const result = totals("Facility_Name", topFacility("Days", "count"), "Days", "count");
     expect(result.values).toEqual({ "Demo Centre": 2 });
+  });
+});
+
+describe("totals when marks share rows", () => {
+  it("Salary by Movement_Type: the marks overlap, the data total doesn't", () => {
+    const salary = field("Monthly_Salary");
+    const byType = totals();
+    // PS0001 sits in both Transfer In and Transfer Out; PS0002 has no movement (empty type)
+    let marksSum = 0;
+    for (const value of Object.values(byType)) marksSum += Number(value);
+    expect(marksSum).toBe(93000);
+
+    const total = db.run<Row>(
+      compile.compileTotal({ filters: [], fields, model, measure: salary, agg: "sum" }),
+    );
+    // Every Staff row once: 12000 + 30000 + 14000 + 12500 + 12500
+    expect(total[0].value).toBe(81000);
+    expect(relationFor(model, { base: "t_1", fields: [field("Movement_Type")] }).repeats).toBe(
+      true,
+    );
+    // A lookup to one row per staff member never splits a mark
+    const facilities = relationFor(model, { base: "t_1", fields: [field("Facility_Name")] });
+    expect(facilities.repeats).toBe(false);
+
+    function totals() {
+      const query = groupedQuery(model, {
+        groups: [groupOn("Movement_Type")],
+        measures: [{ alias: "value", field: salary, agg: "sum" }],
+        filters: [],
+        fields,
+      });
+      return Object.fromEntries(db.run<Row>(query).map((r) => [r.label, r.value]));
+    }
+  });
+});
+
+describe("Count measures", () => {
+  it("Movements (Count) by Region (Facilities), against a hand count", () => {
+    const query = groupedQuery(model, {
+      groups: [groupOn("Region (Facilities)")],
+      measures: [{ alias: "value", field: field("Movements (Count)"), agg: "sum" }],
+      filters: [],
+      fields,
+    });
+    const rows = Object.fromEntries(db.run<Row>(query).map((r) => [r.label, r.value]));
+    // Western (PF001): PM01, PM02. Central (PF002): PM03, and PM04 once though PS0004 has two
+    // Staff rows
+    expect(rows).toEqual({ Western: 2, Central: 2 });
+  });
+
+  it("Staff (Count) counts every Staff row, with or without a related table on the shelves", () => {
+    const count = (filters: Filter[]) =>
+      db.run<Row>(
+        compile.compileTotal({
+          filters,
+          fields,
+          model,
+          measure: field("Staff (Count)"),
+          agg: "sum",
+        }),
+      )[0].value;
+    expect(count([])).toBe(5);
+    // Staff with a transfer: PS0001 (two transfers, one row) and PS0003
+    const transfers: Filter = {
+      kind: "values",
+      field: "Movement_Type",
+      mode: "include",
+      values: ["Transfer In", "Transfer Out"],
+    };
+    expect(count([transfers])).toBe(2);
   });
 });

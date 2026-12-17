@@ -25,7 +25,7 @@ export default function FieldItem({ field }: { field: Field }) {
       )}
     >
       <FieldTypeIcon field={field} className="size-3.5" />
-      <span className="min-w-0 flex-1 truncate">{field.name}</span>
+      <span className={cn("min-w-0 flex-1 truncate", field.isCount && "italic")}>{field.name}</span>
     </div>
   );
 }

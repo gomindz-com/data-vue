@@ -6,6 +6,8 @@ export type Field = {
   role: "dimension" | "measure";
   // The table it comes from, set only when the data source has several (lib/dataSource.ts)
   table?: string;
+  // "<Table> (Count)": one per table, counting its rows. No column behind it to rename or retype.
+  isCount?: boolean;
 };
 
 export type Row = Record<string, unknown>;

@@ -13,7 +13,9 @@ import GridToolbar from "./GridToolbar";
 type Props = { dataset: Dataset; tableName: string; onOpenSheet: () => void };
 
 // The data source as the worksheets see it: its fields beside a page of its rows
-export default function MainTableView({ dataset, tableName, onOpenSheet }: Props) {
+export default function MainTableView({ dataset: source, tableName, onOpenSheet }: Props) {
+  // Count fields are a 1 on every row: worth nothing in a preview, and they can't be renamed
+  const dataset = { ...source, fields: source.fields.filter((f) => !f.isCount) };
   const [limit, setLimit] = useState("100");
   const [page, setPage] = useState(0);
   const [showMeta, setShowMeta] = useState(true);

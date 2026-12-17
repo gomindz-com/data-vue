@@ -27,11 +27,17 @@ function sheetRows(workbook: XLSX.WorkBook, sheetName: string): Row[] {
   });
 }
 
-export async function readExcelRows(file: File): Promise<Row[]> {
+// Reads the workbook into memory and names its sheets; none of them is loaded yet
+export async function openExcelWorkbook(file: File): Promise<string[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
   openWorkbooks.set(file.name, workbook);
-  return sheetRows(workbook, workbook.SheetNames[0]);
+  return workbook.SheetNames;
+}
+
+export async function readExcelRows(file: File): Promise<Row[]> {
+  const [first] = await openExcelWorkbook(file);
+  return readOpenSheet(file.name, first);
 }
 
 // Rows of another sheet in an Excel file already opened or added

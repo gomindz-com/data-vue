@@ -356,8 +356,8 @@ async function check(
   };
 }
 
-// Relates a table to one in the tree, or changes how it's related. The first time, its number
-// fields become dimensions: repeated on every matching main row, a SUM of them would be wrong.
+// Relates a table to one in the tree, or changes how it's related. Its fields keep their roles,
+// as in Tableau: charts total each table on its own, so a SUM of its numbers isn't repeated.
 export function relateTable(draft: RelationshipDraft): Promise<Opened> {
   return oneAtATime(async () => {
     if (!source) throw new Error("No data source is open.");
@@ -375,12 +375,7 @@ export function relateTable(draft: RelationshipDraft): Promise<Opened> {
       const wasRelated = current.relationships.some((r) => r.tableId === relationship.tableId);
       const tables = current.tables.map((table) => {
         if (table.id !== relationship.tableId) return table;
-        if (wasRelated) return { ...table, parentId: draft.parentId };
-        const fields = table.fields.map((f) => {
-          if (f.type === "number") return { ...f, role: "dimension" as const };
-          return f;
-        });
-        return { ...table, fields, parentId: draft.parentId };
+        return { ...table, parentId: draft.parentId };
       });
       // Editing keeps the relationship's place, so the other tables' field names don't move
       let relationships = current.relationships.map((r) =>

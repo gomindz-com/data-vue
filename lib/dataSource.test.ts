@@ -79,8 +79,23 @@ describe("one table", () => {
     const source: DataSource = { name: "Staff", tables: [staff], relationships: [] };
     const rows = await viewRows(source);
     expect(rows).toHaveLength(4);
-    expect(Object.keys(rows[0])).toEqual(["Staff_ID", "Facility_ID", "Cadre", "Region", "Salary"]);
-    expect(viewFields(source)).toEqual(staff.fields);
+    expect(Object.keys(rows[0])).toEqual([
+      "Staff_ID",
+      "Facility_ID",
+      "Cadre",
+      "Region",
+      "Salary",
+      "Staff (Count)",
+    ]);
+    expect(viewFields(source)).toEqual([
+      ...staff.fields,
+      { name: "Staff (Count)", type: "number", role: "measure", isCount: true },
+    ]);
+    // Summing the Count column counts the rows
+    const counted = await db.connection.query(
+      `SELECT SUM("Staff (Count)") AS n FROM (${buildViewSql(source)})`,
+    );
+    expect(Number(counted.toArray()[0].n)).toBe(4);
   });
 });
 
@@ -98,6 +113,9 @@ describe("a star of lookups", () => {
       "Region (Facilities)",
       "Beds",
       "Cadre_Group",
+      "Staff (Count)",
+      "Facilities (Count)",
+      "Cadres (Count)",
     ]);
     // S4 has no facility and no cadre match: kept, with empty lookup columns
     expect(rows[3]).toMatchObject({ Staff_ID: "S4", Facility_Name: null, Cadre_Group: null });
@@ -136,11 +154,29 @@ describe("a star of lookups", () => {
       column: "Region",
     });
     expect(() => columnOf(star, "Nope")).toThrow(/No field called "Nope"/);
+    expect(() => columnOf(star, "Facilities (Count)")).toThrow(/counts rows/);
+    expect(fields.find((f) => f.name === "Facilities (Count)")).toMatchObject({
+      table: "Facilities",
+      isCount: true,
+    });
   });
 
   it("leaves unrelated tables out of the view", () => {
     const source: DataSource = { ...star, relationships: [star.relationships[0]] };
     expect(viewFields(source).map((f) => f.name)).not.toContain("Cadre_Group");
+    expect(viewFields(source).map((f) => f.name)).not.toContain("Cadres (Count)");
+  });
+
+  it("gives a Count a free name when a real column already has it", () => {
+    const clashing: SourceTable = {
+      ...cadres,
+      fields: [...cadres.fields, number("Staff (Count)")],
+    };
+    const source: DataSource = { ...star, tables: [staff, facilities, clashing] };
+    const names = viewFields(source).map((f) => f.name);
+    expect(names).toContain("Staff (Count)");
+    expect(names).toContain("Staff (Count) 2");
+    expect(columnOf(source, "Staff (Count)")).toMatchObject({ tableId: "t_3" });
   });
 });
 
@@ -162,7 +198,23 @@ describe("what a change does to field names", () => {
   it("an unrelated table's fields are gone", () => {
     const after: DataSource = { ...star, relationships: [star.relationships[0]] };
     const { renamed, gone } = viewChanges(star, after);
-    expect([...gone]).toEqual(["Cadre_Group"]);
+    expect([...gone]).toEqual(["Cadre_Group", "Cadres (Count)"]);
     expect(renamed.size).toBe(0);
+  });
+
+  it("a Count follows its table: renaming the table renames it, removing the table drops it", () => {
+    const sites: SourceTable = { ...facilities, name: "Sites" };
+    const renamedTable: DataSource = { ...star, tables: [staff, sites, cadres] };
+    const afterRename = viewChanges(star, renamedTable);
+    expect(afterRename.renamed.get("Facilities (Count)")).toBe("Sites (Count)");
+    expect(afterRename.renamed.get("Staff (Count)")).toBeUndefined();
+    expect(afterRename.gone.size).toBe(0);
+
+    const dropped: DataSource = {
+      ...star,
+      tables: [staff, cadres],
+      relationships: [star.relationships[1]],
+    };
+    expect([...viewChanges(star, dropped).gone]).toContain("Facilities (Count)");
   });
 });

@@ -136,9 +136,16 @@ export function relationFor(
   const plain = columns.every((c) => c.column === c.name);
   if (joins.length === 0 && plain && !repeats) return { sql: quoteIdent(base), repeats };
 
-  const select = columns.map(
-    (c) => `${quoteIdent(c.tableId)}.${quoteIdent(c.column)} AS ${quoteIdent(c.name)}`,
-  );
+  const select: string[] = [];
+  for (const c of columns) {
+    const table = quoteIdent(c.tableId);
+    if (c.column === null) {
+      // A table's Count: 1 per row of that table, nothing where a LEFT JOIN found no row
+      select.push(`CASE WHEN ${table}.rowid IS NOT NULL THEN 1 END AS ${quoteIdent(c.name)}`);
+      continue;
+    }
+    select.push(`${table}.${quoteIdent(c.column)} AS ${quoteIdent(c.name)}`);
+  }
   if (repeats) select.unshift(`${quoteIdent(base)}.rowid AS __row`);
   const from = [quoteIdent(base), ...joins].join(" ");
   return { sql: `(SELECT ${select.join(", ")} FROM ${from}) AS relation`, repeats };

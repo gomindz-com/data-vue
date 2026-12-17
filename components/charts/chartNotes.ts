@@ -11,7 +11,7 @@ export function chartNotes(
   view: ChartView,
   scale: ColorScale,
 ): string[] {
-  const notes = [...planNotes];
+  const notes = [...planNotes, ...view.notes];
   if (plan.type !== "scatter" && plan.type !== "card" && plan.pane && view.panes) {
     const { panes, count } = view.panes;
     if (count > panes.length) {

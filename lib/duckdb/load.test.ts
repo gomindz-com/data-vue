@@ -48,7 +48,12 @@ describe("opening and adding", () => {
     const opened = await openRows("moh.xlsx", "Staff", staff);
     expect(opened.source.tables.map((t) => t.name)).toEqual(["Staff"]);
     expect(opened.dataset).toMatchObject({ name: "moh.xlsx", rowCount: 2 });
-    expect(opened.dataset.fields.map((f) => f.name)).toEqual(["Staff_ID", "Facility_ID", "Salary"]);
+    expect(opened.dataset.fields.map((f) => f.name)).toEqual([
+      "Staff_ID",
+      "Facility_ID",
+      "Salary",
+      "Staff (Count)",
+    ]);
     const views = (await tablesInDb()).filter((t) => t.startsWith("data:"));
     expect(views).toEqual(["data:VIEW"]);
   });
@@ -61,7 +66,12 @@ describe("opening and adding", () => {
     ]);
     expect(first.source.tables.map((t) => t.name)).toEqual(["Staff", "Facilities"]);
     expect(second.source.tables.map((t) => t.name)).toEqual(["Staff", "Facilities", "Cadres"]);
-    expect(second.dataset.fields.map((f) => f.name)).toEqual(["Staff_ID", "Facility_ID", "Salary"]);
+    expect(second.dataset.fields.map((f) => f.name)).toEqual([
+      "Staff_ID",
+      "Facility_ID",
+      "Salary",
+      "Staff (Count)",
+    ]);
     expect(second.dataset.version).toBeGreaterThan(first.dataset.version);
   });
 
@@ -134,7 +144,7 @@ describe("relating", () => {
     };
   };
 
-  it("adds the lookup's fields without its key, keeps the rows, and makes its numbers dimensions", async () => {
+  it("adds the lookup's fields without its key, keeps the rows, and keeps its numbers measures", async () => {
     await openRows("moh.xlsx", "Staff", [
       ...staff,
       { Staff_ID: "S3", Facility_ID: "F9", Salary: 50 },
@@ -152,9 +162,17 @@ describe("relating", () => {
     const related = await relateTable(onFacility(added));
     expect(related.dataset.rowCount).toBe(3);
     const names = related.dataset.fields.map((f) => f.name);
-    expect(names).toEqual(["Staff_ID", "Facility_ID", "Salary", "Region", "Beds"]);
+    expect(names).toEqual([
+      "Staff_ID",
+      "Facility_ID",
+      "Salary",
+      "Region",
+      "Beds",
+      "Staff (Count)",
+      "Facilities (Count)",
+    ]);
     expect(related.dataset.fields.find((f) => f.name === "Beds")).toMatchObject({
-      role: "dimension",
+      role: "measure",
       table: "Facilities",
     });
 
@@ -163,6 +181,7 @@ describe("relating", () => {
       "Staff_ID",
       "Facility_ID",
       "Salary",
+      "Staff (Count)",
     ]);
   });
 
@@ -238,6 +257,9 @@ describe("a tree of relationships", () => {
       "Salary",
       "District",
       "Region",
+      "Staff (Count)",
+      "Facilities (Count)",
+      "Districts (Count)",
     ]);
     const rows = await db.connection.query('SELECT "Region" FROM data ORDER BY "Staff_ID"');
     expect(rows.toArray().map((r) => r.Region)).toEqual(["Western", "Central", "Western"]);

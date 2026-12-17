@@ -75,7 +75,7 @@ test("the Data pane groups fields by table and greys a table that isn't related"
   await page.getByRole("tab", { name: "Sheet 1" }).click();
   const facilities = page.getByRole("region", { name: "Facilities fields" });
   await expect(facilities.getByText("Region (Facilities)", { exact: true })).toBeVisible();
-  // Lookup numbers start as dimensions: a SUM of Beds over staff rows would repeat them
+  // Lookup numbers stay measures, as in Tableau: charts total each table on its own
   await expect(facilities.getByText("Beds", { exact: true })).toBeVisible();
   const movements = page.getByRole("region", { name: "Movements fields" });
   await expect(movements).toContainText("Relate this table");

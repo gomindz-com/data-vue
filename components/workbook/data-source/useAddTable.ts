@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { placeTable } from "@/lib/duckdb/load";
-import { addExcelSheet, addFile } from "@/lib/loaders";
+import { addConnectedTable, addFile } from "@/lib/loaders";
 import { useWorkspace } from "@/store/useWorkspace";
 
-// Drag type for a sheet of an Excel file, dragged from the left pane onto the canvas. The data is
-// JSON: which file, and which sheet, since two files can have sheets with the same name.
+// Drag type for a connection's table (an Excel sheet, or a CSV or JSON file), dragged from the
+// left pane onto the canvas. The data is JSON: which file, and which of its tables, since two
+// files can have sheets with the same name.
 export const SHEET_DRAG_TYPE = "application/x-datavue-excel-sheet";
 export type SheetDrag = { file: string; sheet: string };
 
@@ -55,7 +56,7 @@ export function useAddTable(onAdded?: OnAdded, options: Options = {}) {
     failed,
     dismissFailed: () => setFailed(null),
     addSheet: (fileName: string, sheetName: string, parentId?: string) =>
-      run(sheetName, () => addExcelSheet(fileName, sheetName), parentId),
+      run(sheetName, () => addConnectedTable(fileName, sheetName), parentId),
     addFile: (file: File, parentId?: string) => run(file.name, () => addFile(file), parentId),
   };
 }

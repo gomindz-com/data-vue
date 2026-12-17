@@ -4,14 +4,16 @@
 // The files sit in a full-height sidebar; the model and the data are panels on a soft background.
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
-import { openWorkbookSheets } from "@/lib/loaders/excel";
 import { useWorkspace } from "@/store/useWorkspace";
 import ConnectionsPane from "./data-source/ConnectionsPane";
 import MainTableView from "./data-source/MainTableView";
 import ModelCanvas from "./data-source/ModelCanvas";
+import RemoveTableDialog from "./data-source/RemoveTableDialog";
 import RelationshipPanel from "./data-source/RelationshipPanel";
 import TablePreview from "./data-source/TablePreview";
+import { removalWarning } from "./data-source/useSheetsUsingTable";
 
 const PANEL = "overflow-hidden rounded-xl border bg-background shadow-xs";
 
@@ -23,6 +25,8 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
   const [editingId, setEditingId] = useState<string | null>(null);
   // The card a table was dropped on, or the line clicked: its parent in the relationship dialog
   const [editingParent, setEditingParent] = useState<string | undefined>(undefined);
+  // A table dragged off the canvas whose fields some sheet uses: asked before it goes
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const connPane = usePaneSize("ds-connections", { initial: 240, min: 180, max: 400 });
   const canvasPane = usePaneSize("ds-canvas", { initial: 272, min: 120, max: 520 });
   if (!dataset || !source) return null;
@@ -35,15 +39,26 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
     setEditingParent(parentId);
   }
   const editing = source.tables.find((t) => t.id === editingId && t.id !== main.id);
-  // Not React state: read on each render, and every add or replace re-renders this tab
-  const workbooks = openWorkbookSheets();
+  const removing = source.tables.find((t) => t.id === removingId && t.id !== main.id);
+  // Like Tableau, a table no sheet depends on just goes; one in use asks first
+  async function removeDragged(tableId: string) {
+    if (removalWarning(useWorkspace.getState(), tableId).inUse) {
+      setRemovingId(tableId);
+      return;
+    }
+    try {
+      await useWorkspace.getState().removeTable(tableId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove the table");
+    }
+  }
 
   return (
     <div className="flex h-full bg-pane">
       <ConnectionsPane
         source={source}
-        workbooks={workbooks}
         onAdded={(tableId) => editRelationship(tableId)}
+        onRemoveTable={removeDragged}
         paneKey={connPane.key}
         className="rounded-r-xl border-r bg-background"
         style={{ width: connPane.size }}
@@ -70,6 +85,8 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
           orientation="horizontal"
           className="my-1"
         />
+
+        {removing && <RemoveTableDialog table={removing} onClose={() => setRemovingId(null)} />}
 
         {editing && (
           <RelationshipPanel
