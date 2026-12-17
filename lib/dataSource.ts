@@ -1,9 +1,8 @@
 // A data source: one main table plus tables related to it in a tree, as on Tableau's canvas.
 // Charts total each table on its own and join the results (lib/query, MULTI_TABLE_PHASE2_PLAN.md).
-// The view "data" LEFT JOINs each table onto its parent down the tree for the Data Source preview.
+// viewColumns names every field charts can use, across the tables related to the main one.
 
 import type { Field } from "./types";
-import { quoteIdent } from "./query/sql";
 
 // id is also the DuckDB table name (t_1, t_2, ...); name is what the user sees. parentId is the
 // card it hangs from on the canvas, kept while it has no relationship, as Tableau keeps it. file
@@ -30,7 +29,7 @@ export type RelationshipDraft = {
 // rows.
 export type Relationship = RelationshipDraft & { parentUnique: boolean; childUnique: boolean };
 
-// tables[0] is the main table: its rows are the view's rows
+// tables[0] is the main table: the one every relationship hangs from
 export type DataSource = { name: string; tables: SourceTable[]; relationships: Relationship[] };
 
 // Relationships parent before child, walking down from the main table, so every join's parent
@@ -140,37 +139,6 @@ export function viewColumns(source: DataSource): ViewColumn[] {
   return columns;
 }
 
-// The SELECT behind the view. Columns are listed by name, never *, so a view rebuilt after a
-// rename or type change can't keep columns bound from before.
-export function buildViewSql(source: DataSource): string {
-  const main = source.tables[0];
-  // A Count column is 1 on every row, so summing it counts the rows
-  const select = viewColumns(source)
-    .map((c) => {
-      if (c.column === null) return `1 AS ${quoteIdent(c.name)}`;
-      return `${quoteIdent(c.tableId)}.${quoteIdent(c.column)} AS ${quoteIdent(c.name)}`;
-    })
-    .join(", ");
-
-  let sql = `SELECT ${select} FROM ${quoteIdent(main.id)}`;
-  for (const relationship of treeOrder(source)) {
-    const parent = quoteIdent(relationship.parentId);
-    const child = quoteIdent(relationship.tableId);
-    const on = relationship.keys
-      .map((k) => `${parent}.${quoteIdent(k.parent)} = ${child}.${quoteIdent(k.child)}`)
-      .join(" AND ");
-    // The view is a preview with the main table's rows: a table with several rows per key joins
-    // its first one. Charts don't read the view; they total each table on its own.
-    let joined = child;
-    if (!relationship.childUnique) {
-      const keys = relationship.keys.map((k) => quoteIdent(k.child)).join(", ");
-      joined = `(SELECT DISTINCT ON (${keys}) * FROM ${child} ORDER BY ${keys}) AS ${child}`;
-    }
-    sql += ` LEFT JOIN ${joined} ON ${on}`;
-  }
-  return sql;
-}
-
 // The fields the charts see. With several tables each says which table it came from.
 export function viewFields(source: DataSource): Field[] {
   const severalTables = source.tables.length > 1;
@@ -184,14 +152,16 @@ export function viewFields(source: DataSource): Field[] {
   });
 }
 
-// The table column behind a field name, failing loudly when the field isn't in the view or is a
-// Count, which has no column to rename or retype
-export function columnOf(source: DataSource, fieldName: string): ViewColumn & { column: string } {
-  const found = viewColumns(source).find((c) => c.name === fieldName);
-  if (!found) throw new Error(`No field called "${fieldName}" in this data source.`);
-  const { column } = found;
-  if (column === null) throw new Error(`${fieldName} counts rows; it can't be renamed or changed.`);
-  return { ...found, column };
+// A field as its own table names it: what the Data Source page edits
+export type FieldRef = { tableId: string; column: string };
+
+// The name charts know a table's column by, or null when it isn't one of their fields: the table
+// isn't related, or the column is a key its parent already has
+export function viewNameOf(source: DataSource, ref: FieldRef): string | null {
+  const found = viewColumns(source).find(
+    (c) => c.tableId === ref.tableId && c.column === ref.column,
+  );
+  return found ? found.name : null;
 }
 
 // How field names moved between two versions of a source: a column is the same field while it

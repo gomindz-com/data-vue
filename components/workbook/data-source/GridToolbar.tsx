@@ -2,7 +2,7 @@
 
 import { IconArrowRight, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
-import type { Dataset } from "@/lib/types";
+import type { SourceTable } from "@/lib/dataSource";
 import DataViewTabs from "./DataViewTabs";
 import PanelHeader from "./PanelHeader";
 
@@ -10,8 +10,8 @@ import PanelHeader from "./PanelHeader";
 const MAX_ROWS = 1000;
 
 type Props = {
-  dataset: Dataset;
-  tableName: string;
+  table: SourceTable;
+  isRelated: boolean;
   page: number;
   pageCount: number;
   limit: number;
@@ -24,7 +24,7 @@ type Props = {
 
 // The bar above the grids: table name, counts, paging and the way into a worksheet
 export default function GridToolbar(props: Props) {
-  const { dataset, tableName, page, pageCount, limit, onPage, onLimit, onOpenSheet } = props;
+  const { table, isRelated, page, pageCount, limit, onPage, onLimit, onOpenSheet } = props;
 
   // Typed rows apply on Enter or leaving the box; anything that isn't a count goes back
   function applyLimit(input: HTMLInputElement) {
@@ -40,13 +40,18 @@ export default function GridToolbar(props: Props) {
 
   return (
     <PanelHeader
-      name={tableName}
-      fields={dataset.fields.length}
-      rows={dataset.rowCount}
+      name={table.name}
+      fields={table.fields.length}
+      rows={table.rowCount}
       collapsed={props.collapsed}
       onToggleCollapsed={props.onToggleCollapsed}
     >
       <DataViewTabs />
+      {!isRelated && (
+        <span className="rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+          Not related yet: its fields can&apos;t be used in a worksheet.
+        </span>
+      )}
       <div className="ml-auto flex items-center gap-3">
         <div className="flex items-center gap-1 rounded-lg border bg-pane p-0.5">
           <Button

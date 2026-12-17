@@ -1,12 +1,12 @@
-// Puts uploaded files into DuckDB as tables t_<n> and the view "data" over them, and describes
-// the view as a Dataset. This module owns the data source; the store keeps a copy for the UI.
+// Puts uploaded files into DuckDB as tables t_<n> and describes the data source as a Dataset.
+// Charts and the Data Source grid read the tables themselves. This module owns the data source;
+// the store keeps a copy for the UI.
 
 import type { AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
 import type { Dataset, Field, Row } from "../types";
 import {
-  buildViewSql,
-  columnOf,
   type DataSource,
+  type FieldRef,
   parentOf,
   type Relationship,
   type RelationshipDraft,
@@ -14,7 +14,7 @@ import {
   subtreeIds,
   viewFields,
 } from "../dataSource";
-import { quoteIdent, TABLE } from "../query/sql";
+import { quoteIdent } from "../query/sql";
 import { getDb } from "./db";
 import { changeColumnType, convertGroupedNumbers, readFields } from "./schema";
 
@@ -32,7 +32,7 @@ const ROWS_FILE = "upload.json";
 let source: DataSource | null = null;
 // Numbers t_1, t_2, ... so a new table never reuses a dropped one's name
 let tableCount = 0;
-// Counts every change to the view; see Dataset.version
+// Counts every change to the tables or how they relate; see Dataset.version
 let tableVersion = 0;
 // Changes run one at a time: each builds on the source the one before it left
 let queue: Promise<unknown> = Promise.resolve();
@@ -128,7 +128,7 @@ async function openSource(sourceName: string, tableName: string, input: Input): 
     const table = await createTable(conn, tableName, sourceName, input);
     const previous = source;
     const next: DataSource = { name: sourceName, tables: [table], relationships: [] };
-    const opened = await replaceSource(conn, next);
+    const opened = commitSource(next);
     if (previous) {
       for (const old of previous.tables) await conn.query(`DROP TABLE ${quoteIdent(old.id)}`);
     }
@@ -143,7 +143,7 @@ async function addTable(name: string, file: string, input: Input): Promise<Opene
   const conn = await (await getDb()).connect();
   try {
     const table = await createTable(conn, name, file, input);
-    return await replaceSource(conn, { ...source, tables: [...source.tables, table] });
+    return commitSource({ ...source, tables: [...source.tables, table] });
   } finally {
     await conn.close();
   }
@@ -167,7 +167,7 @@ export function removeTable(id: string): Promise<Opened> {
       .map((t) => (parentOf(current, t) === id ? { ...t, parentId: newParent } : t));
     const conn = await (await getDb()).connect();
     try {
-      const opened = await replaceSource(conn, {
+      const opened = commitSource({
         ...current,
         tables,
         relationships: current.relationships.filter((r) => r.tableId !== id && r.parentId !== id),
@@ -180,18 +180,26 @@ export function removeTable(id: string): Promise<Opened> {
   });
 }
 
-// Renames a field in the table it comes from
-export function renameColumn(from: string, to: string): Promise<Opened> {
+// The table a field belongs to and the field itself, failing loudly when either is gone
+function fieldAt(current: DataSource, { tableId, column }: FieldRef) {
+  const table = current.tables.find((t) => t.id === tableId);
+  const field = table?.fields.find((f) => f.name === column);
+  if (!table || !field) throw new Error(`No column "${column}" in this data source.`);
+  return { table, field };
+}
+
+// Renames a column in its table. DuckDB names ignore case, so another column of the same table
+// that differs only in case is taken; other tables may have it.
+export function renameColumn(ref: FieldRef, to: string): Promise<Opened> {
   return oneAtATime(async () => {
     if (!source) throw new Error("No data source is open.");
     const current = source;
-    const { tableId, column } = columnOf(current, from);
-    // A table's keys can be hidden from the view, so check its own columns, not just the view's
-    const owner = current.tables.find((t) => t.id === tableId);
-    const taken = owner?.fields.some(
+    const { tableId, column } = ref;
+    const { table: owner } = fieldAt(current, ref);
+    const taken = owner.fields.some(
       (f) => f.name !== column && f.name.toLowerCase() === to.toLowerCase(),
     );
-    if (owner && taken) throw new Error(`${owner.name} already has a column called "${to}".`);
+    if (taken) throw new Error(`${owner.name} already has a column called "${to}".`);
     const conn = await (await getDb()).connect();
     try {
       await conn.query(
@@ -216,23 +224,24 @@ export function renameColumn(from: string, to: string): Promise<Opened> {
         });
         return { ...relationship, keys };
       });
-      return await replaceSource(conn, { ...current, tables, relationships });
+      return commitSource({ ...current, tables, relationships });
     } finally {
       await conn.close();
     }
   });
 }
 
-// A new type rewrites the column in its table and rebuilds the view; a new role only changes
-// how the field is used, so the view and its version stay as they are
+// A new type rewrites the column in its table; a new role only changes how the field is used, so
+// the tables and their version stay as they are
 export function changeField(
-  name: string,
+  ref: FieldRef,
   patch: { type: Field["type"]; role: Field["role"] },
 ): Promise<Opened> {
   return oneAtATime(async () => {
     if (!source) throw new Error("No data source is open.");
     const current = source;
-    const { tableId, column, field } = columnOf(current, name);
+    const { tableId, column } = ref;
+    const { field } = fieldAt(current, ref);
     // A key's type must match the other side, and a converted key ("01" and "1" both become 1)
     // could match two rows and repeat the main table's rows
     const keyOf = current.relationships.find((r) => {
@@ -244,7 +253,7 @@ export function changeField(
       const parent = current.tables.find((t) => t.id === keyOf.parentId);
       const child = current.tables.find((t) => t.id === keyOf.tableId);
       throw new Error(
-        `${name} relates ${parent?.name} to ${child?.name}. Remove or change the relationship first.`,
+        `${column} relates ${parent?.name} to ${child?.name}. Remove or change the relationship first.`,
       );
     }
     const tables = current.tables.map((table) => {
@@ -262,7 +271,7 @@ export function changeField(
     const conn = await (await getDb()).connect();
     try {
       await changeColumnType(conn, tableId, { ...field, name: column }, patch.type);
-      return await replaceSource(conn, next);
+      return commitSource(next);
     } finally {
       await conn.close();
     }
@@ -382,7 +391,7 @@ export function relateTable(draft: RelationshipDraft): Promise<Opened> {
         r.tableId === relationship.tableId ? relationship : r,
       );
       if (!wasRelated) relationships = [...relationships, relationship];
-      return await replaceSource(conn, { ...current, tables, relationships });
+      return commitSource({ ...current, tables, relationships });
     } finally {
       await conn.close();
     }
@@ -402,7 +411,7 @@ export function unrelateTable(tableId: string): Promise<Opened> {
         t.id === tableId && relationship ? { ...t, parentId: relationship.parentId } : t,
       );
       const relationships = current.relationships.filter((r) => r.tableId !== tableId);
-      return await replaceSource(conn, { ...current, tables, relationships });
+      return commitSource({ ...current, tables, relationships });
     } finally {
       await conn.close();
     }
@@ -427,41 +436,14 @@ export function placeTable(tableId: string, parentId: string): Promise<Opened> {
   });
 }
 
-// Makes next the current source by rebuilding "data" from it. If the rebuild fails, the view is
-// rebuilt from the old source (CREATE OR REPLACE has already swapped it) and the error goes on.
-async function replaceSource(conn: AsyncDuckDBConnection, next: DataSource): Promise<Opened> {
-  try {
-    await rebuildView(conn, next);
-  } catch (err) {
-    try {
-      if (source) await rebuildView(conn, source);
-    } catch (rollbackError) {
-      // The first error says what went wrong; this one only says the old view didn't come back
-      console.error("Could not restore the previous view", rollbackError);
-    }
-    throw err;
-  }
+// Makes next the current source. A new version tells cached queries the tables changed.
+function commitSource(next: DataSource): Opened {
   source = next;
   tableVersion += 1;
   return { source: next, dataset: datasetOf(next) };
 }
 
-// Every change ends here, before anything reads the view: DuckDB fixes a view's columns when
-// it's created
-async function rebuildView(conn: AsyncDuckDBConnection, next: DataSource) {
-  await conn.query(`CREATE OR REPLACE VIEW ${TABLE} AS ${buildViewSql(next)}`);
-
-  // "data" is the Data Source preview: one row per main-table row. Repeating tables join one
-  // row per key (buildViewSql), so no join can add rows; charts read the tables themselves.
-  const count = await conn.query(`SELECT count(*) AS n FROM ${TABLE}`);
-  const rowCount = Number(count.toArray()[0].n);
-  const main = next.tables[0];
-  if (rowCount !== main.rowCount) {
-    throw new Error(`The joined data has ${rowCount} rows, but ${main.name} has ${main.rowCount}.`);
-  }
-}
-
-// The view has exactly the main table's rows (rebuildView checks it)
+// The fields charts see, and the main table's rows
 function datasetOf(current: DataSource): Dataset {
   return {
     name: current.name,

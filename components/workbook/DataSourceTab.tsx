@@ -8,11 +8,10 @@ import { toast } from "sonner";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 import { useWorkspace } from "@/store/useWorkspace";
 import ConnectionsPane from "./data-source/ConnectionsPane";
-import MainTableView from "./data-source/MainTableView";
 import ModelCanvas from "./data-source/ModelCanvas";
 import RemoveTableDialog from "./data-source/RemoveTableDialog";
 import RelationshipPanel from "./data-source/RelationshipPanel";
-import TablePreview from "./data-source/TablePreview";
+import TableView from "./data-source/TableView";
 import { useAutoRelate } from "./data-source/useAutoRelate";
 import { removalWarning } from "./data-source/useSheetsUsingTable";
 
@@ -109,25 +108,18 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
         )}
 
         <div className={`${PANEL} flex min-h-0 flex-col ${dataCollapsed ? "shrink-0" : "flex-1"}`}>
-          {selected.id !== main.id && (
-            <TablePreview
-              key={selected.id}
-              table={selected}
-              version={dataset.version}
-              isRelated={source.relationships.some((r) => r.tableId === selected.id)}
-              collapsed={dataCollapsed}
-              onToggleCollapsed={toggleData}
-            />
-          )}
-          {selected.id === main.id && (
-            <MainTableView
-              dataset={dataset}
-              tableName={main.name}
-              onOpenSheet={onOpenSheet}
-              collapsed={dataCollapsed}
-              onToggleCollapsed={toggleData}
-            />
-          )}
+          <TableView
+            key={selected.id}
+            source={source}
+            table={selected}
+            version={dataset.version}
+            isRelated={
+              selected.id === main.id || source.relationships.some((r) => r.tableId === selected.id)
+            }
+            onOpenSheet={onOpenSheet}
+            collapsed={dataCollapsed}
+            onToggleCollapsed={toggleData}
+          />
         </div>
       </div>
     </div>

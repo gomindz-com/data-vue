@@ -1,30 +1,14 @@
-// The view over a data source's tables, run against real DuckDB
+// The fields charts see across a data source's tables, and how they follow changes
 
-import { beforeAll, describe, expect, it } from "vitest";
-import { createTestDb } from "@/test/duckdb";
+import { describe, expect, it } from "vitest";
 import {
-  buildViewSql,
-  columnOf,
   type DataSource,
   type SourceTable,
   viewChanges,
   viewFields,
+  viewNameOf,
 } from "./dataSource";
 import type { Field } from "./types";
-
-let db: Awaited<ReturnType<typeof createTestDb>>;
-beforeAll(async () => {
-  db = await createTestDb();
-  const sql = [
-    "CREATE TABLE t_1 (Staff_ID VARCHAR, Facility_ID VARCHAR, Cadre VARCHAR, Region VARCHAR, Salary DOUBLE)",
-    "INSERT INTO t_1 VALUES ('S1','F1','Nurse','North',100), ('S2','F1','Doctor','North',300), ('S3','F2','Nurse','South',200), ('S4','F9','Clerk','South',50)",
-    "CREATE TABLE t_2 (Facility_ID VARCHAR, Facility_Name VARCHAR, Region VARCHAR, Beds DOUBLE)",
-    "INSERT INTO t_2 VALUES ('F1','Banjul Hospital','Banjul',40), ('F2','Bansang Clinic','CRR',10)",
-    "CREATE TABLE t_3 (Cadre_Name VARCHAR, Cadre_Group VARCHAR)",
-    "INSERT INTO t_3 VALUES ('Nurse','Nursing'), ('Doctor','Medical')",
-  ];
-  for (const statement of sql) await db.connection.query(statement);
-});
 
 const text = (name: string): Field => ({ name, type: "text", role: "dimension" });
 const number = (name: string): Field => ({ name, type: "number", role: "measure" });
@@ -69,41 +53,21 @@ const star: DataSource = {
   ],
 };
 
-async function viewRows(source: DataSource) {
-  const result = await db.connection.query(`${buildViewSql(source)} ORDER BY 1`);
-  return result.toArray().map((row) => row.toJSON());
-}
+const names = (source: DataSource) => viewFields(source).map((f) => f.name);
 
 describe("one table", () => {
-  it("is the table's columns, unchanged, with no table names on the fields", async () => {
+  it("is the table's fields, unchanged, then its Count", () => {
     const source: DataSource = { name: "Staff", tables: [staff], relationships: [] };
-    const rows = await viewRows(source);
-    expect(rows).toHaveLength(4);
-    expect(Object.keys(rows[0])).toEqual([
-      "Staff_ID",
-      "Facility_ID",
-      "Cadre",
-      "Region",
-      "Salary",
-      "Staff (Count)",
-    ]);
     expect(viewFields(source)).toEqual([
       ...staff.fields,
       { name: "Staff (Count)", type: "number", role: "measure", isCount: true },
     ]);
-    // Summing the Count column counts the rows
-    const counted = await db.connection.query(
-      `SELECT SUM("Staff (Count)") AS n FROM (${buildViewSql(source)})`,
-    );
-    expect(Number(counted.toArray()[0].n)).toBe(4);
   });
 });
 
 describe("a star of lookups", () => {
-  it("keeps every main row, adds lookup columns without their keys, and renames clashes", async () => {
-    const rows = await viewRows(star);
-    expect(rows).toHaveLength(4);
-    expect(Object.keys(rows[0])).toEqual([
+  it("adds lookup fields without their keys, renames clashes, and ends with one Count per table", () => {
+    expect(names(star)).toEqual([
       "Staff_ID",
       "Facility_ID",
       "Cadre",
@@ -117,12 +81,9 @@ describe("a star of lookups", () => {
       "Facilities (Count)",
       "Cadres (Count)",
     ]);
-    // S4 has no facility and no cadre match: kept, with empty lookup columns
-    expect(rows[3]).toMatchObject({ Staff_ID: "S4", Facility_Name: null, Cadre_Group: null });
-    expect(rows[0]).toMatchObject({ Staff_ID: "S1", "Region (Facilities)": "Banjul" });
   });
 
-  it("joins on every pair of a composite key", async () => {
+  it("keeps every key of a composite key out, so there's no clash to rename", () => {
     const source: DataSource = {
       ...star,
       relationships: [
@@ -138,33 +99,27 @@ describe("a star of lookups", () => {
         },
       ],
     };
-    // No staff row's Region matches its facility's Region, so nothing joins
-    const rows = await viewRows(source);
-    expect(rows.every((r) => r.Facility_Name === null)).toBe(true);
-    // Both key columns stay out of the view, so there's no clash to rename
-    expect(viewFields(source).map((f) => f.name)).not.toContain("Region (Facilities)");
+    expect(names(source)).not.toContain("Region (Facilities)");
   });
 
-  it("says which table each field came from, and maps view names back to columns", () => {
+  it("says which table each field came from, and names a table's column as charts know it", () => {
     const fields = viewFields(star);
     expect(fields.find((f) => f.name === "Beds")?.table).toBe("Facilities");
     expect(fields.find((f) => f.name === "Salary")?.table).toBe("Staff");
-    expect(columnOf(star, "Region (Facilities)")).toMatchObject({
-      tableId: "t_2",
-      column: "Region",
-    });
-    expect(() => columnOf(star, "Nope")).toThrow(/No field called "Nope"/);
-    expect(() => columnOf(star, "Facilities (Count)")).toThrow(/counts rows/);
     expect(fields.find((f) => f.name === "Facilities (Count)")).toMatchObject({
       table: "Facilities",
       isCount: true,
     });
+    expect(viewNameOf(star, { tableId: "t_2", column: "Region" })).toBe("Region (Facilities)");
+    // A child's key isn't a field of its own: the parent already has it
+    expect(viewNameOf(star, { tableId: "t_2", column: "Facility_ID" })).toBeNull();
   });
 
-  it("leaves unrelated tables out of the view", () => {
+  it("leaves unrelated tables out", () => {
     const source: DataSource = { ...star, relationships: [star.relationships[0]] };
-    expect(viewFields(source).map((f) => f.name)).not.toContain("Cadre_Group");
-    expect(viewFields(source).map((f) => f.name)).not.toContain("Cadres (Count)");
+    expect(names(source)).not.toContain("Cadre_Group");
+    expect(names(source)).not.toContain("Cadres (Count)");
+    expect(viewNameOf(source, { tableId: "t_3", column: "Cadre_Group" })).toBeNull();
   });
 
   it("gives a Count a free name when a real column already has it", () => {
@@ -173,10 +128,9 @@ describe("a star of lookups", () => {
       fields: [...cadres.fields, number("Staff (Count)")],
     };
     const source: DataSource = { ...star, tables: [staff, facilities, clashing] };
-    const names = viewFields(source).map((f) => f.name);
-    expect(names).toContain("Staff (Count)");
-    expect(names).toContain("Staff (Count) 2");
-    expect(columnOf(source, "Staff (Count)")).toMatchObject({ tableId: "t_3" });
+    expect(names(source)).toContain("Staff (Count)");
+    expect(names(source)).toContain("Staff (Count) 2");
+    expect(viewNameOf(source, { tableId: "t_3", column: "Staff (Count)" })).toBe("Staff (Count)");
   });
 });
 

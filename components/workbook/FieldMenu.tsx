@@ -14,6 +14,7 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { toast } from "sonner";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import { useWorkspace } from "@/store/useWorkspace";
+import type { FieldRef } from "@/lib/dataSource";
 import type { Field, FieldType } from "@/lib/types";
 
 const TYPES: { value: FieldType; label: string }[] = [
@@ -26,16 +27,18 @@ const TYPES: { value: FieldType; label: string }[] = [
 // variant "full": icon, name and chevron; "icon": just the type icon and chevron (grid headers)
 export default function FieldMenu({
   field,
+  fieldRef,
   variant = "full",
 }: {
   field: Field;
+  fieldRef: FieldRef; // the table and column it changes
   variant?: "full" | "icon";
 }) {
   const updateField = useWorkspace((s) => s.updateField);
 
   async function changeField(patch: Partial<Pick<Field, "type" | "role">>) {
     try {
-      await updateField(field.name, patch);
+      await updateField(fieldRef, patch);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Could not change ${field.name}`);
     }
@@ -82,7 +85,9 @@ export default function FieldMenu({
             <DropdownMenuRadioItem value="dimension" closeOnClick>
               Dimension
             </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="measure" closeOnClick>Measure</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="measure" closeOnClick>
+              Measure
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
       </DropdownMenuContent>

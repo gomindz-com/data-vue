@@ -3,28 +3,29 @@
 import { useState } from "react";
 import { IconLayoutSidebarLeftCollapse, IconSearch } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
-import type { Dataset } from "@/lib/types";
+import type { SourceTable } from "@/lib/dataSource";
 import { cn } from "@/lib/utils";
 import FieldMenu from "../FieldMenu";
 import FieldName from "./FieldName";
 import FormatPopover from "./FormatPopover";
 
 type Props = {
-  dataset: Dataset;
+  table: SourceTable;
+  chartNames: Map<string, string>; // column → the name charts use, for its format
   style: React.CSSProperties;
   paneKey: string;
   onHide: () => void;
 };
 
-// Every field the worksheets see: type (its icon opens the retype menu), name, role and format
-export default function FieldsTable({ dataset, style, paneKey, onHide }: Props) {
+// The table's own fields: type (its icon opens the retype menu), name, role and format
+export default function FieldsTable({ table, chartNames, style, paneKey, onHide }: Props) {
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   // Matches the name, the role ("dimension", "measure") or the type ("number", "date"…)
-  const fields = dataset.fields.filter((f) =>
+  const fields = table.fields.filter((f) =>
     [f.name, f.role, f.type].some((text) => text.toLowerCase().includes(query)),
   );
-  const total = dataset.fields.length;
+  const total = table.fields.length;
 
   return (
     <section
@@ -68,10 +69,14 @@ export default function FieldsTable({ dataset, style, paneKey, onHide }: Props) 
                 className="group rounded-md hover:bg-muted/60 [&>td]:px-2 [&>td]:py-1 [&>td:first-child]:rounded-l-md [&>td:last-child]:rounded-r-md"
               >
                 <td>
-                  <FieldMenu field={f} variant="icon" />
+                  <FieldMenu
+                    field={f}
+                    fieldRef={{ tableId: table.id, column: f.name }}
+                    variant="icon"
+                  />
                 </td>
                 <td className="max-w-40">
-                  <FieldName name={f.name} />
+                  <FieldName fieldRef={{ tableId: table.id, column: f.name }} />
                 </td>
                 <td>
                   <span
@@ -86,7 +91,7 @@ export default function FieldsTable({ dataset, style, paneKey, onHide }: Props) 
                   </span>
                 </td>
                 <td className="max-w-32">
-                  <FormatPopover field={f} />
+                  <FormatPopover field={f} chartName={chartNames.get(f.name) ?? null} />
                 </td>
               </tr>
             ))}

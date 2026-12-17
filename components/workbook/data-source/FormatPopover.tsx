@@ -11,11 +11,21 @@ const SAMPLE_NUMBER = -1234567.891;
 const SAMPLE_SHARE = 0.256;
 const SAMPLE_DATE = "2025-03-01";
 
-// The Format cell of the Fields table: shows the field's format, opens the editor
-export default function FormatPopover({ field }: { field: Field }) {
-  const format = useWorkspace((s) => s.fieldFormats[field.name]);
+type Props = { field: Field; chartName: string | null }; // null: not a field charts can use
+
+// The Format cell of the Fields table: shows the field's format, opens the editor. Formats belong
+// to the field charts use, so a table has to be related before its fields can have one.
+export default function FormatPopover({ field, chartName }: Props) {
+  const format = useWorkspace((s) => (chartName ? s.fieldFormats[chartName] : undefined));
   const canFormat = field.type === "number" || field.type === "date";
-  if (!canFormat) return <span className="text-muted-foreground">—</span>;
+  if (!canFormat || chartName === null) {
+    const why = chartName === null ? "Relate this table to format its fields" : undefined;
+    return (
+      <span title={why} className="text-muted-foreground">
+        —
+      </span>
+    );
+  }
 
   let preview = "Automatic";
   if (format?.kind === "date") preview = formatWith(SAMPLE_DATE, format) ?? preview;
@@ -33,9 +43,9 @@ export default function FormatPopover({ field }: { field: Field }) {
       <PopoverContent side="right" className="w-64 space-y-3">
         <PopoverTitle>Format {field.name}</PopoverTitle>
         {field.type === "date" ? (
-          <DateFormatForm name={field.name} />
+          <DateFormatForm name={chartName} />
         ) : (
-          <NumberFormatForm name={field.name} />
+          <NumberFormatForm name={chartName} />
         )}
       </PopoverContent>
     </Popover>

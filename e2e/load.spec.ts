@@ -162,7 +162,7 @@ test("renaming a field renames its pills, and a taken name is refused", async ()
     .toBe("Area:text:dimension");
   // Segment exists already; DuckDB names ignore case, so "segment" clashes too
   await rename("Area", "segment");
-  await expect(page.getByText('There is already a field called "segment".')).toBeVisible();
+  await expect(page.getByText(/already has a column called "segment"/)).toBeVisible();
   expect((await fieldsGrid()).some((f) => f.startsWith("Area:"))).toBe(true);
 
   await page.getByRole("tab", { name: "Sheet 1" }).click();

@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
-import { type DataSource, type RelationshipDraft, viewChanges } from "@/lib/dataSource";
+import {
+  type DataSource,
+  type FieldRef,
+  type RelationshipDraft,
+  viewChanges,
+  viewNameOf,
+} from "@/lib/dataSource";
 import {
   changeField,
   type Opened,
@@ -82,9 +88,10 @@ type State = {
   unrelateTable: (tableId: string) => Promise<void>;
   placeTable: (tableId: string, parentId: string) => Promise<void>;
   setFieldFormat: (name: string, format: FieldFormat | null) => void;
-  updateField: (name: string, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;
+  // Fields are edited as their own table names them (the Data Source page shows one table at a time)
+  updateField: (ref: FieldRef, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;
   // Renames the column and every use of it on every sheet; throws on an empty or taken name
-  renameField: (name: string, next: string) => Promise<void>;
+  renameField: (ref: FieldRef, next: string) => Promise<void>;
   addPill: (shelf: ShelfId, field: Field) => void;
   // Pills on Rows and Columns are found by position: a date can sit there twice (YEAR, QUARTER)
   removePill: (shelf: ShelfId, index: number) => void;
@@ -451,17 +458,24 @@ export const useWorkspace = create<State>((set, get) => ({
 
   // Changing a field's type or role isn't undoable (it rewrites the data); history resets
   // A type change rewrites the column in DuckDB first; the store changes only once that worked
-  updateField: async (name, patch) => {
-    const dataset = get().dataset;
-    const current = dataset?.fields.find((f) => f.name === name);
-    if (!dataset || !current) return;
+  updateField: async (ref, patch) => {
+    const source = get().dataSource;
+    const table = source?.tables.find((t) => t.id === ref.tableId);
+    const current = table?.fields.find((f) => f.name === ref.column);
+    if (!source || !current) return;
+    // Sheets, formats and filters know the field by its chart name; a field charts can't use has none
+    const name = viewNameOf(source, ref);
 
     const type = patch.type ?? current.type;
     const role = patch.role ?? (patch.type ? defaultRole(patch.type) : current.role);
-    const updated: Field = { ...current, type, role };
-
     // Changes in load.ts run one at a time, so what it returns already includes earlier ones
-    const opened = await changeField(name, { type, role });
+    const opened = await changeField(ref, { type, role });
+    if (name === null) {
+      set({ dataSource: opened.source, dataset: opened.dataset });
+      return;
+    }
+    const updated = opened.dataset.fields.find((f) => f.name === name);
+    if (!updated) return;
 
     set((state) => {
       // A number format means nothing on text, nor a date format on a number: a new type drops it
@@ -489,19 +503,14 @@ export const useWorkspace = create<State>((set, get) => ({
   },
 
   // Like a type change, a rename rewrites the table, so undo can't reverse it: history resets
-  renameField: async (name, next) => {
+  renameField: async (ref, next) => {
     const to = next.trim();
-    const dataset = get().dataset;
-    if (!dataset || to === name) return;
+    if (!get().dataSource || to === ref.column) return;
     if (to === "") throw new Error("A field needs a name.");
-    // DuckDB column names ignore case, so "sales" clashes with "Sales" (but a field may recase itself)
-    const clash = dataset.fields.some(
-      (f) => f.name !== name && f.name.toLowerCase() === to.toLowerCase(),
-    );
-    if (clash) throw new Error(`There is already a field called "${to}".`);
 
-    // Can rename other fields too: freeing "Region" turns "Region (Facilities)" back into it
-    const opened = await renameColumn(name, to);
+    // load.ts refuses a name the table already has. Other tables may have it: the chart name
+    // becomes "<name> (<table>)", and freeing "Region" turns "Region (Facilities)" back into it.
+    const opened = await renameColumn(ref, to);
     set((state) => applySourceChange(state, opened));
   },
 

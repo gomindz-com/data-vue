@@ -2,11 +2,19 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
+import type { FieldRef } from "@/lib/dataSource";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/store/useWorkspace";
 
 // A field's name; double-click to rename it in place. Enter or leaving the box saves, Escape cancels.
-export default function FieldName({ name, className }: { name: string; className?: string }) {
+export default function FieldName({
+  fieldRef,
+  className,
+}: {
+  fieldRef: FieldRef;
+  className?: string;
+}) {
+  const name = fieldRef.column;
   const renameField = useWorkspace((s) => s.renameField);
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -15,7 +23,7 @@ export default function FieldName({ name, className }: { name: string; className
     const next = draft;
     setDraft(null);
     try {
-      await renameField(name, next);
+      await renameField(fieldRef, next);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Could not rename ${name}`);
     }

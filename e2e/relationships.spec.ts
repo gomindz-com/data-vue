@@ -135,6 +135,31 @@ test("renaming Staff's Region frees the name: the Facilities pill follows to Reg
   await expect(statusBar(page)).toContainText("2 marks");
 });
 
+test("a related table's own grid edits its fields, keys included", async () => {
+  await page.getByRole("tab", { name: "Data Source" }).click();
+  await card("Facilities").getByRole("button", { name: "Facilities", exact: true }).click();
+  const fields = page.locator("[data-fields-table]");
+  // Its key shows here too: it's Facilities' own column, though charts use Staff's
+  await expect(
+    fields.getByTitle("Double-click to rename").filter({ hasText: /^Facility_ID$/ }),
+  ).toHaveCount(1);
+  await fields
+    .getByTitle("Double-click to rename")
+    .filter({ hasText: /^Beds$/ })
+    .dblclick();
+  await page.getByRole("textbox", { name: "Rename Beds" }).fill("Bed_Count");
+  await page.keyboard.press("Enter");
+  await expect(
+    fields.getByTitle("Double-click to rename").filter({ hasText: /^Bed_Count$/ }),
+  ).toHaveCount(1);
+
+  await page.getByRole("tab", { name: "Sheet 1" }).click();
+  const facilities = page.getByRole("region", { name: "Facilities fields" });
+  await expect(facilities.getByText("Bed_Count", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Data Source" }).click();
+  await card("Staff").getByRole("button", { name: "Staff", exact: true }).click();
+});
+
 test("a dragged table connects to the closest related card, shown while dragging", async () => {
   await page.getByRole("tab", { name: "Data Source" }).click();
   // Released beside Facilities, not on it: the closest table in the tree still wins

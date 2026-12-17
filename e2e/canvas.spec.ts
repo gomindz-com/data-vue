@@ -55,7 +55,9 @@ test("selecting a table shows its own rows", async () => {
   await card("Region Summary").getByRole("button", { name: "Region Summary", exact: true }).click();
   const grid = page.getByRole("table", { name: "Region Summary rows" });
   await expect(grid.locator("tbody tr")).toHaveCount(6);
-  await expect(page.getByText("Its fields are in the worksheet's Data pane.")).toBeVisible();
+  // Only its own fields, as Tableau shows one table of the model at a time
+  await expect(grid.locator("thead th")).toHaveCount(4);
+  await expect(page.getByText("Not related yet")).toHaveCount(0);
 });
 
 test("a file added from the left pane is only listed, and dragging it in makes it a table", async () => {
