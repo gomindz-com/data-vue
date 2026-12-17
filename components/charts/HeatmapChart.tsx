@@ -1,11 +1,14 @@
 "use client";
 
 // Highlight table: dimension × Color dimension, each cell shaded by the measure, value printed if it fits.
+// Colors follow a measure on Color, as Tableau's highlight tables: diverging around 0 when the
+// values cross it, one hue otherwise.
 
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import type { Grouped } from "@/lib/query/types";
 import { textWidth, truncate } from "@/lib/charts/format";
+import { shadeScale } from "@/lib/charts/shade";
 import { axisText, pointerIn } from "./parts";
 import { ChartTooltip } from "./ChartTooltip";
 import HeatmapRamp, { RAMP_HEIGHT } from "./HeatmapRamp";
@@ -15,9 +18,6 @@ const MIN_CELL_WIDTH = 28; // px; narrower and the grid scrolls sideways instead
 const MAX_CELL_HEIGHT = 56;
 const GAP = 2;
 
-// Mix between the light and dark ends of the ramp; both ends are theme tokens
-const cellFill = (t: number) =>
-  `color-mix(in oklab, var(--seq-high) ${Math.round(t * 100)}%, var(--seq-low))`;
 type Hover = { col: string; row: string; x: number; y: number };
 
 export default function HeatmapChart({
@@ -54,10 +54,7 @@ export default function HeatmapChart({
     return data.series.find((s) => s.name === row)?.values[col];
   }
 
-  const all = data.series.flatMap((s) => Object.values(s.values));
-  const min = Math.min(...all);
-  const max = Math.max(...all);
-  const shade = (v: number) => (max === min ? 1 : (v - min) / (max - min));
+  const scale = shadeScale(data.series.flatMap((s) => Object.values(s.values)));
   const rowLabelText = horizontal ? labelText : (s: string) => s;
   const colLabelText = horizontal ? (s: string) => s : labelText;
   const left = Math.min(Math.max(...rows.map((r) => textWidth(rowLabelText(r)))) + 16, 180);
@@ -76,7 +73,7 @@ export default function HeatmapChart({
         role="img"
         aria-label={`Heatmap of ${measureLabel}`}
       >
-        <HeatmapRamp x={left} label={measureLabel} min={min} max={max} />
+        {scale && <HeatmapRamp x={left} label={measureLabel} scale={scale} />}
 
         {columns.map(
           (col, c) =>
@@ -102,8 +99,8 @@ export default function HeatmapChart({
             </text>
             {columns.map((col, c) => {
               const value = valueAt(col, row);
-              if (value === undefined) return null;
-              const t = shade(value);
+              if (value === undefined || !scale) return null;
+              const strength = scale.strengthOf(value);
               const x = left + c * cellW;
               return (
                 <g key={col} onMouseMove={(e) => setHover({ col, row, ...pointerIn(e) })}>
@@ -112,7 +109,7 @@ export default function HeatmapChart({
                     width={cellW - GAP}
                     height={cellH - GAP}
                     rx={2}
-                    fill={cellFill(t)}
+                    fill={scale.colorOf(value)}
                     data-mark
                   />
                   {cellW >= 44 && cellH >= 20 && (
@@ -122,7 +119,7 @@ export default function HeatmapChart({
                       textAnchor="middle"
                       dominantBaseline="middle"
                       fontSize={11}
-                      fill={t > inkFlip ? "var(--seq-ink-high)" : "var(--seq-ink-low)"}
+                      fill={strength > inkFlip ? "var(--seq-ink-high)" : "var(--seq-ink-low)"}
                       pointerEvents="none"
                       style={{ fontVariantNumeric: "tabular-nums" }}
                     >

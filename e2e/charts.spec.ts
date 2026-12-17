@@ -242,6 +242,22 @@ test("every Show Me type that fits builds when clicked", async () => {
   expect(await clickEveryShowMeType()).toEqual(expect.arrayContaining(["Lines (discrete)", "Lines (continuous)"]));
 });
 
+// Tableau's highlight table: Profit crosses 0, so cells diverge from gray at 0. From the CSV,
+// 12 of the 76 Region × Sub-Category cells are losses.
+test("highlight table of Profit: losses and gains on a diverging ramp", async () => {
+  await newSheet(page);
+  // Region on Color: 7 values, so none fold into Other
+  await drag(page, "Sub-Category", "Columns");
+  await drag(page, "Profit", "Rows");
+  await drag(page, "Region", "Color");
+  await page.getByRole("button", { name: "Highlight table" }).click();
+  const heatmap = page.getByRole("img", { name: "Heatmap of SUM(Profit)" });
+  await expect(heatmap.locator("[data-mark]")).toHaveCount(76);
+  await expect(heatmap.locator('[data-mark][fill*="--div-neg"]')).toHaveCount(12);
+  await expect(heatmap.locator('[data-mark][fill*="--div-pos"]')).toHaveCount(64);
+  await expect(heatmap.getByText("0", { exact: true })).toBeVisible();
+});
+
 // Acceptance view 7: Region bars labelled with Sales, sorted largest first from the axis
 test("sorted and labelled: quick sort puts Kanifing first, every bar shows its value", async () => {
   await newSheet(page);

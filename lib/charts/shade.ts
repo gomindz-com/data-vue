@@ -10,6 +10,8 @@ export type ShadeScale = {
   max: number;
   diverging: boolean;
   colorOf: (value: number) => string;
+  // 0 to 1, how far a value's color is from the scale's lightest: text on it flips ink past a point
+  strengthOf: (value: number) => number;
 };
 
 // share: 0 to 1, how far from `from` toward `to`
@@ -28,28 +30,37 @@ export function shadeScale(values: number[]): ShadeScale | null {
 
   if (min < 0 && max > 0) {
     const reach = Math.max(-min, max);
+    const strengthOf = (v: number) => {
+      if (v === 0) return 0;
+      return sideStrength(Math.abs(v) / reach);
+    };
     const colorOf = (v: number) => {
       if (v === 0) return "var(--div-mid)";
-      if (v < 0) return mix("var(--div-neg)", "var(--div-mid)", sideStrength(-v / reach));
-      return mix("var(--div-pos)", "var(--div-mid)", sideStrength(v / reach));
+      if (v < 0) return mix("var(--div-neg)", "var(--div-mid)", strengthOf(v));
+      return mix("var(--div-pos)", "var(--div-mid)", strengthOf(v));
     };
-    return { min, max, diverging: true, colorOf };
+    return { min, max, diverging: true, colorOf, strengthOf };
   }
 
   if (max <= 0) {
+    const strengthOf = (v: number) => {
+      if (v === 0) return 0;
+      return sideStrength(v / min);
+    };
     const colorOf = (v: number) => {
       if (v === 0) return "var(--div-mid)";
-      return mix("var(--div-neg)", "var(--div-mid)", sideStrength(v / min));
+      return mix("var(--div-neg)", "var(--div-mid)", strengthOf(v));
     };
-    return { min, max, diverging: false, colorOf };
+    return { min, max, diverging: false, colorOf, strengthOf };
   }
 
   const span = max - min;
-  const colorOf = (v: number) => {
-    if (span === 0) return "var(--seq-high)";
-    return mix("var(--seq-high)", "var(--seq-low)", (v - min) / span);
+  const strengthOf = (v: number) => {
+    if (span === 0) return 1;
+    return (v - min) / span;
   };
-  return { min, max, diverging: false, colorOf };
+  const colorOf = (v: number) => mix("var(--seq-high)", "var(--seq-low)", strengthOf(v));
+  return { min, max, diverging: false, colorOf, strengthOf };
 }
 
 // Every shaded mark's value: from the panes when there are any, else the single chart

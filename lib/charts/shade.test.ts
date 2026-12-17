@@ -10,6 +10,9 @@ describe("shadeScale", () => {
     expect(scale.colorOf(-50)).toBe("color-mix(in oklab, var(--div-neg) 65%, var(--div-mid))");
     expect(scale.colorOf(-1)).toBe("color-mix(in oklab, var(--div-neg) 31%, var(--div-mid))");
     expect(scale.colorOf(0)).toBe("var(--div-mid)");
+    // Text ink follows strength: equal amounts either side of 0 are equally strong
+    expect(scale.strengthOf(-50)).toBeCloseTo(scale.strengthOf(50));
+    expect(scale.strengthOf(0)).toBe(0);
   });
 
   it("runs one blue from lowest to highest when nothing is below 0", () => {
