@@ -7,16 +7,16 @@ export type Sample = {
 
 export const SAMPLES: Sample[] = [
   {
+    title: "MOH Training",
+    description: "181 staff in 15 facilities, with establishment, movements and cadres to relate",
+    file: "MOH Training Dataset.xlsx",
+    kind: "table",
+  },
+  {
     title: "Superstore (Gambia)",
     description: "1,000 orders over two years by region, segment and category",
     file: "superstore-gm.csv",
     kind: "lines",
-  },
-  {
-    title: "Sales",
-    description: "20 sales records by region, category and product",
-    file: "sales.csv",
-    kind: "bars",
   },
   {
     title: "Orders",
