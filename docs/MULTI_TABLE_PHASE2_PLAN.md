@@ -202,6 +202,12 @@ marks:  primary table's result LEFT JOIN each other table's result
 - The 1M numbers show a one-table chart unchanged and an unused lookup costing nothing.
 - `grep -n '\bdata\b' lib/query/*.ts` finds no table reference.
 
+**Results (2026-12-17, `e2e/big-related.spec.ts`, local 4-core machine, two runs):** time from dropping Sales on Rows to the repainted status bar, after an untimed warm-up chart.
+- One table, nothing related: 287 ms, 373 ms.
+- One table, three lookups related but unused: 546 ms, 345 ms (no join is built; the gap is run-to-run noise).
+- Two tables (orders, products): 350 ms, 408 ms.
+- Three tables (orders, products, customers): 479 ms, 501 ms.
+
 ## Out of scope (deliberately)
 
 Unions, physical joins and the join editor; "all records match" and other relationship performance options; LOD expressions and calculated fields across tables; changing which table is the main one; saving the model (the backend's job).

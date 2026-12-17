@@ -17,7 +17,6 @@ import {
   measureConditions,
   measureExpr,
   quoteIdent,
-  TABLE,
   where,
 } from "./sql";
 
@@ -289,12 +288,12 @@ export function compileDistinct(model: Model, field: Field, grain?: DateGrain): 
   return { sql, params: [] };
 }
 
-// Raw rows for the Data Source preview: plain numbers (not BigInt), dates and text as strings
-// from: the view by default; the Data Source page passes a table id (t_<n>) to preview one table
+// Raw rows of one table (t_<n>) for the Data Source preview: plain numbers (not BigInt), dates
+// and text as strings
 export function compileRows(
+  from: string,
   fields: Field[],
   page?: { limit: number; offset: number },
-  from: string = TABLE,
 ): Query {
   const columns = fields.map((f) => {
     const column = quoteIdent(f.name);

@@ -62,7 +62,7 @@ describe("relationFor", () => {
     expect(relationFor(model, { base: "t_1", fields: [field("Monthly_Salary")] }).sql).toBe(
       '"t_1"',
     );
-    const single = oneTableModel([field("Monthly_Salary")]);
+    const single = oneTableModel([field("Monthly_Salary")], "data");
     expect(relationFor(single, { base: "data", fields: single.source.tables[0].fields }).sql).toBe(
       '"data"',
     );

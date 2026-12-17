@@ -6,9 +6,6 @@ import type { Field } from "../types";
 import type { AggFn, DateGrain, Filter } from "../spec";
 import type { Query } from "./types";
 
-// The one table that holds the open data source
-export const TABLE = "data";
-
 // Shown for a missing value, the same text the charts and filter checklist use
 export const EMPTY_LABEL = "(empty)";
 

@@ -177,11 +177,11 @@ describe("one table", () => {
         keep: null,
         filters: [],
         fields: superstore,
-        model: oneTableModel(superstore),
+        model: oneTableModel(superstore, "data"),
       }),
     );
     const grouped = single.run<Row>(
-      groupedQuery(oneTableModel(superstore), {
+      groupedQuery(oneTableModel(superstore, "data"), {
         groups: [
           {
             alias: "label",

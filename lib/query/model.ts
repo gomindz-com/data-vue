@@ -1,6 +1,6 @@
-// The tables behind the fields a query uses, and how to join them. Charts no longer read one flat
-// "data" relation: each query joins only the tables it needs, starting from the table whose rows it
-// counts, so it can tell when a join repeats those rows (docs/MULTI_TABLE_PHASE2_PLAN.md).
+// The tables behind the fields a query uses, and how to join them. Each query joins only the
+// tables it needs, starting from the table whose rows it counts, so it can tell when a join
+// repeats those rows (docs/MULTI_TABLE_PHASE2_PLAN.md).
 
 import type { Field } from "../types";
 import {
@@ -20,8 +20,8 @@ export function modelOf(source: DataSource): Model {
   return { source, columns: viewColumns(source) };
 }
 
-// One table holding every field under its own name: the unit tests' "data" table
-export function oneTableModel(fields: Field[], table = "data"): Model {
+// One table holding every field under its own name, as the unit tests load it
+export function oneTableModel(fields: Field[], table: string): Model {
   const source: DataSource = {
     name: table,
     tables: [{ id: table, name: table, fields, rowCount: 0 }],

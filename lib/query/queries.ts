@@ -12,7 +12,6 @@ import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
 import * as compile from "./compile";
 import { relationFor, tableOf, type Model } from "./model";
-import { TABLE } from "./sql";
 import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow, ChartView, Distinct, MeasureTotal, PaneCellRow, ScatterRow, XY } from "./types";
 
@@ -68,12 +67,12 @@ export function previewOptions(
   fields: Field[],
   limit: number,
   offset: number,
-  from: string = TABLE,
+  from: string,
 ) {
   return queryOptions({
     queryKey: ["duckdb", version, "preview", from, limit, offset],
     queryFn: () =>
-      runQuery<Record<string, unknown>>(compile.compileRows(fields, { limit, offset }, from)),
+      runQuery<Record<string, unknown>>(compile.compileRows(from, fields, { limit, offset })),
     staleTime: Infinity,
     placeholderData: (previous) => previous,
   });
