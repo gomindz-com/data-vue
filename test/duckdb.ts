@@ -8,6 +8,7 @@ import type { AsyncDuckDB, AsyncDuckDBConnection } from "@duckdb/duckdb-wasm";
 import { convertGroupedNumbers, readFields } from "@/lib/duckdb/schema";
 import type { Query } from "@/lib/query/types";
 import type { Field } from "@/lib/types";
+import type { SourceTable } from "@/lib/dataSource";
 
 // The Node build ships without types; this is the part the tests use
 type ArrowRow = { toJSON(): Record<string, unknown> };
@@ -46,6 +47,16 @@ export async function createTestDb() {
     return readFields(asAsync, "data");
   }
 
+  // Loads CSV text as one table of a data source (t_1, t_2, ...), the way load.ts makes them
+  async function loadTable(id: string, name: string, csv: string): Promise<SourceTable> {
+    conn.query(`DROP TABLE IF EXISTS ${id}`);
+    db.registerFileText(`${id}.csv`, csv);
+    conn.query(`CREATE TABLE ${id} AS SELECT * FROM read_csv('${id}.csv', header = true)`);
+    const fields = await readFields(asAsync, id);
+    const count = conn.query(`SELECT count(*) AS n FROM ${id}`).toArray()[0].toJSON();
+    return { id, name, fields, rowCount: Number(count.n) };
+  }
+
   function run<T>(query: Query): T[] {
     const statement = conn.prepare(query.sql);
     try {
@@ -62,7 +73,7 @@ export async function createTestDb() {
     dropFile: async (name: string) => db.dropFile(name),
   } as unknown as AsyncDuckDB;
 
-  return { loadCsv, run, connection: asAsync, appDb };
+  return { loadCsv, loadTable, run, connection: asAsync, appDb };
 }
 
 // A field by name, failing loudly when a test names one that isn't there

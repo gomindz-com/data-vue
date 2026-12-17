@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { loadExcelSheet } from "@/lib/loaders";
 import { useWorkspace } from "@/store/useWorkspace";
-import { SHEET_DRAG_TYPE, useAddTable } from "./useAddTable";
+import { type SheetDrag, SHEET_DRAG_TYPE, useAddTable } from "./useAddTable";
 
 type Props = {
   fileName: string;
@@ -16,7 +16,7 @@ type Props = {
   onAdded: (tableId: string) => void;
 };
 
-// Every sheet of the open Excel file. Drag one onto the canvas, or click it to add it as a table
+// Every sheet of one Excel file in the data source. Drag one onto the canvas, or click it to add it as a table
 // or to start over from it (that clears the worksheets, so it says so first).
 export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: Props) {
   const openDataSource = useWorkspace((s) => s.openDataSource);
@@ -55,16 +55,19 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
                   <button
                     type="button"
                     draggable={!isOnCanvas}
-                    onDragStart={(e) => e.dataTransfer.setData(SHEET_DRAG_TYPE, name)}
+                    onDragStart={(e) => {
+                      const drag: SheetDrag = { file: fileName, sheet: name };
+                      e.dataTransfer.setData(SHEET_DRAG_TYPE, JSON.stringify(drag));
+                    }}
                     disabled={busy}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60"
+                    className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-brand/5"
                   />
                 }
               >
                 {icon}
                 <span className="truncate">{name}</span>
                 {isOnCanvas && (
-                  <IconCheck aria-label="on the canvas" className="ml-auto size-4 text-dimension" />
+                  <IconCheck aria-label="on the canvas" className="ml-auto size-4 text-brand" />
                 )}
               </PopoverTrigger>
               <PopoverContent side="right" className="w-72 space-y-3">
@@ -77,7 +80,7 @@ export default function ExcelSheetList({ fileName, names, onCanvas, onAdded }: P
                     className="w-full"
                     onClick={() => {
                       setOpen(null);
-                      addSheet(name);
+                      addSheet(fileName, name);
                     }}
                   >
                     Add to data source

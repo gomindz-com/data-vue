@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { IconChevronDown, IconFilter } from "@tabler/icons-react";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
+import { useModel } from "@/lib/query/useModel";
 import { distinctOptions } from "@/lib/query/queries";
 import type { Filter } from "@/lib/spec";
 import { formatBucket } from "@/lib/data/dates";
@@ -59,6 +60,7 @@ function badgeFor(filter: Filter, values: string[]): { text: string; title: stri
 
 function FilterPill({ filter }: { filter: Filter }) {
   const dataset = useWorkspace((s) => s.dataset);
+  const model = useModel();
   const openFilter = useWorkspace((s) => s.openFilter);
   const setOpenFilter = useWorkspace((s) => s.setOpenFilter);
   const removeFilter = useWorkspace((s) => s.removeFilter);
@@ -67,7 +69,7 @@ function FilterPill({ filter }: { filter: Filter }) {
   // Same query (and cache) the chart and the filter drop use; a measure filter lists no values
   const valuesField = filter.kind === "values" ? field : undefined;
   const grain = filter.kind === "values" ? filter.grain : undefined;
-  const distinct = useQuery(distinctOptions(dataset?.version ?? 0, valuesField, grain));
+  const distinct = useQuery(distinctOptions(dataset?.version ?? 0, model, valuesField, grain));
   const values = distinct.data?.values ?? [];
   const badge = badgeFor(filter, values);
 

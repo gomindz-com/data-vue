@@ -59,14 +59,15 @@ test("unmatched rows are reported, and keys with other names can be paired by ha
   await expect(panel()).toHaveCount(0);
 });
 
-test("a table with several rows per key is refused, and names the repeats", async () => {
+test("a table with several rows per key can relate, as in Tableau, and names the repeats", async () => {
   await sheetButton("Movements").dragTo(card("Staff"));
   await panel().getByLabel("Staff field 1").selectOption("Staff_ID");
   await panel().getByLabel("Movements field 1").selectOption("Staff_ID");
   await expect(panel().getByRole("status")).toContainText(
-    "Movements has more than one row for PS0001 (2 rows)",
+    "One Staff row can match several Movements rows (PS0001 (2 rows))",
   );
-  await expect(panel().getByRole("button", { name: "Relate" })).toBeDisabled();
+  await expect(panel().getByRole("button", { name: "Relate" })).toBeEnabled();
+  // Left unrelated for now: the next test checks the Data pane greys it
   await panel().getByRole("button", { name: "Close" }).click();
 });
 
@@ -79,6 +80,22 @@ test("the Data pane groups fields by table and greys a table that isn't related"
   const movements = page.getByRole("region", { name: "Movements fields" });
   await expect(movements).toContainText("Relate this table");
   await expect(movements.locator('[aria-disabled="true"]')).toHaveCount(3);
+  await page.getByRole("tab", { name: "Data Source" }).click();
+});
+
+test("relating Movements, with several rows per staff member, puts its fields in the Data pane", async () => {
+  await page.getByRole("button", { name: "Relationship: Staff and Movements" }).click();
+  await panel().getByLabel("Staff field 1").selectOption("Staff_ID");
+  await panel().getByLabel("Movements field 1").selectOption("Staff_ID");
+  await panel().getByRole("button", { name: "Relate" }).click();
+  await expect(panel()).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Relationship: Staff and Movements" })).toHaveText(
+    "+",
+  );
+  await page.getByRole("tab", { name: "Sheet 1" }).click();
+  const movements = page.getByRole("region", { name: "Movements fields" });
+  await expect(movements).not.toContainText("Relate this table");
+  await expect(movements.getByText("Movement_Type", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "Data Source" }).click();
 });
 
@@ -130,12 +147,37 @@ test("a dragged table connects to the closest related card, shown while dragging
   ).toBeVisible();
 });
 
-test("a facility-level table with several rows per facility is refused until phase 2", async () => {
+test("a facility-level table with several rows per facility can relate under Facilities", async () => {
   await sheetButton("Establishment").dragTo(card("Facilities"));
   await expect(panel().getByRole("status")).toContainText(
-    "Establishment has more than one row for PF001 (2 rows)",
+    "One Facilities row can match several Establishment rows (PF001 (2 rows))",
   );
+  await expect(panel().getByRole("button", { name: "Relate" })).toBeEnabled();
+  // Left unrelated here: the next test moves it as an unrelated card
   await panel().getByRole("button", { name: "Close" }).click();
+});
+
+test("a card on the canvas can be moved to hang from another card", async () => {
+  // Unrelated, so it just moves
+  await card("Establishment").dragTo(card("Staff"));
+  await expect(
+    page.getByRole("button", { name: "Relationship: Staff and Establishment" }),
+  ).toBeVisible();
+  // Staff re-centres with a slide; aim at it once it has stopped
+  await expect
+    .poll(async () => {
+      const before = await card("Staff").boundingBox();
+      await page.waitForTimeout(100);
+      return JSON.stringify(before) === JSON.stringify(await card("Staff").boundingBox());
+    })
+    .toBe(true);
+  // Related: its keys are asked for at the new parent; cancelling leaves it where it was
+  await card("Regions").dragTo(card("Staff"));
+  await expect(panel().getByRole("heading", { level: 2 })).toHaveText("Staff and Regions");
+  await panel().getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    page.getByRole("button", { name: "Relationship: Facilities and Regions" }),
+  ).toBeVisible();
 });
 
 test("removing a relationship takes its fields off the worksheet, and moves no card", async () => {

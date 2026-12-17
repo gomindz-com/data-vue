@@ -1,19 +1,21 @@
+import { elbowPath } from "./elbowPath";
 import type { DropTarget } from "./useDropTarget";
 
-// The line from the table a drop will connect to, following the pointer while dragging
+// The line from the table a drop will connect to, following the pointer while dragging. Over the
+// card itself there's no line, only the card's highlight.
 export default function DropLine({ target }: { target: DropTarget }) {
   const { from, to } = target;
-  const bend = Math.max(Math.abs(to.x - from.x) / 2, 24);
+  if (to.x <= from.x) return null;
   return (
     <svg className="pointer-events-none absolute inset-0 size-full overflow-visible">
       <path
-        d={`M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`}
+        d={elbowPath(from.x, from.y, to.x, to.y)}
         fill="none"
         strokeWidth={2}
         strokeDasharray="5 4"
-        className="stroke-dimension"
+        className="stroke-brand"
       />
-      <circle cx={to.x} cy={to.y} r={4} className="fill-dimension" />
+      <circle cx={to.x} cy={to.y} r={4} className="fill-brand" />
     </svg>
   );
 }

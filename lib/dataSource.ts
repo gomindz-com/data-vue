@@ -1,18 +1,20 @@
 // A data source: one main table plus tables related to it in a tree, as on Tableau's canvas.
-// Charts read the view "data", which LEFT JOINs each table onto its parent down the tree
-// (docs/MULTI_TABLE_IMPL_PLAN.md).
+// Charts total each table on its own and join the results (lib/query, MULTI_TABLE_PHASE2_PLAN.md).
+// The view "data" LEFT JOINs each table onto its parent down the tree for the Data Source preview.
 
 import type { Field } from "./types";
 import { quoteIdent } from "./query/sql";
 
 // id is also the DuckDB table name (t_1, t_2, ...); name is what the user sees. parentId is the
-// card it hangs from on the canvas, kept while it has no relationship, as Tableau keeps it.
+// card it hangs from on the canvas, kept while it has no relationship, as Tableau keeps it. file
+// is the file it came from, listed as a connection.
 export type SourceTable = {
   id: string;
   name: string;
   fields: Field[];
   rowCount: number;
   parentId?: string;
+  file?: string;
 };
 
 // Joins a table (the child) to one already in the tree (its parent); keys name a column on each
@@ -24,8 +26,8 @@ export type RelationshipDraft = {
 };
 
 // A saved relationship also records, measured when it was saved, whether each side has at most
-// one row per key (empty keys ignored). Phase 1 only saves childUnique: true; the phase 2 query
-// planner reads both to know which joins repeat rows.
+// one row per key (empty keys ignored). The query planner reads both to know which joins repeat
+// rows.
 export type Relationship = RelationshipDraft & { parentUnique: boolean; childUnique: boolean };
 
 // tables[0] is the main table: its rows are the view's rows
@@ -124,7 +126,14 @@ export function buildViewSql(source: DataSource): string {
     const on = relationship.keys
       .map((k) => `${parent}.${quoteIdent(k.parent)} = ${child}.${quoteIdent(k.child)}`)
       .join(" AND ");
-    sql += ` LEFT JOIN ${child} ON ${on}`;
+    // The view is a preview with the main table's rows: a table with several rows per key joins
+    // its first one. Charts don't read the view; they total each table on its own.
+    let joined = child;
+    if (!relationship.childUnique) {
+      const keys = relationship.keys.map((k) => quoteIdent(k.child)).join(", ");
+      joined = `(SELECT DISTINCT ON (${keys}) * FROM ${child} ORDER BY ${keys}) AS ${child}`;
+    }
+    sql += ` LEFT JOIN ${joined} ON ${on}`;
   }
   return sql;
 }

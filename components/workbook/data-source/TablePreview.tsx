@@ -1,12 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { IconTable } from "@tabler/icons-react";
 import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import type { SourceTable } from "@/lib/dataSource";
 import { formatCell } from "@/lib/data/format";
 import { previewOptions } from "@/lib/query/queries";
 import { cn } from "@/lib/utils";
+import PanelHeader from "./PanelHeader";
 
 const PREVIEW_ROWS = 100;
 
@@ -20,20 +20,18 @@ export default function TablePreview({ table, version, isRelated }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-4 border-b bg-pane px-4 text-sm">
-        <span className="flex items-center gap-2 rounded-md border bg-background px-2.5 py-1">
-          <IconTable className="size-4 text-muted-foreground" />
-          <span className="max-w-48 truncate">{table.name}</span>
-        </span>
-        <span className="text-muted-foreground tabular-nums">
-          {table.fields.length} fields {table.rowCount.toLocaleString()} rows
-        </span>
-        <span className="ml-auto text-xs text-muted-foreground">
+      <PanelHeader name={table.name} fields={table.fields.length} rows={table.rowCount}>
+        <span
+          className={cn(
+            "ml-auto rounded-full px-2.5 py-1 text-xs",
+            isRelated ? "bg-dimension-muted text-dimension" : "bg-muted text-muted-foreground",
+          )}
+        >
           {isRelated
             ? "Its fields are in the worksheet's Data pane."
             : "Not related yet: its fields can't be used in a worksheet."}
         </span>
-      </div>
+      </PanelHeader>
 
       <section className="min-h-0 flex-1 overflow-auto">
         <table className="text-sm" aria-label={`${table.name} rows`}>
@@ -42,7 +40,7 @@ export default function TablePreview({ table, version, isRelated }: Props) {
               {table.fields.map((f) => (
                 <th
                   key={f.name}
-                  className="min-w-32 border-r border-b px-3 py-2 text-left font-semibold"
+                  className="min-w-36 border-b px-3 py-2.5 text-left font-semibold shadow-[inset_-1px_0_0_var(--border)]"
                 >
                   <span className="flex items-center gap-1.5">
                     <FieldTypeIcon field={f} />
@@ -54,14 +52,14 @@ export default function TablePreview({ table, version, isRelated }: Props) {
           </thead>
           <tbody>
             {rows.map((row, i) => (
-              <tr key={i} className="odd:bg-pane">
+              <tr key={i} className="border-b border-border/60 hover:bg-brand/5">
                 {table.fields.map((f) => {
                   const text = formatCell(row[f.name], f.type);
                   return (
                     <td
                       key={f.name}
                       className={cn(
-                        "max-w-64 truncate border-r px-3 py-1.5 whitespace-nowrap",
+                        "max-w-64 truncate px-3 py-2 whitespace-nowrap shadow-[inset_-1px_0_0_var(--border)]",
                         f.type === "number" && "text-right tabular-nums",
                       )}
                     >

@@ -85,16 +85,18 @@ export function openRows(sourceName: string, tableName: string, rows: Row[]): Pr
 
 // Adding a file puts it in the data source as a table that isn't related to anything yet
 export function addCsv(file: File): Promise<Opened> {
-  return oneAtATime(async () => addTable(file.name, await csvInput(file)));
+  return oneAtATime(async () => addTable(file.name, file.name, await csvInput(file)));
 }
 
-export function addRows(name: string, rows: Row[]): Promise<Opened> {
-  return oneAtATime(async () => addTable(name, await rowsInput(name, rows)));
+// fileName: the file the rows came from, when the table is named otherwise (an Excel sheet)
+export function addRows(name: string, rows: Row[], fileName = name): Promise<Opened> {
+  return oneAtATime(async () => addTable(name, fileName, await rowsInput(name, rows)));
 }
 
 async function createTable(
   conn: AsyncDuckDBConnection,
   name: string,
+  file: string,
   input: Input,
 ): Promise<SourceTable> {
   tableCount += 1;
@@ -116,14 +118,14 @@ async function createTable(
   // Rewrites columns in place with ALTER, so it runs on the table, never on the view
   await convertGroupedNumbers(conn, id, await readFields(conn, id));
   const fields = await readFields(conn, id);
-  return { id, name, fields, rowCount };
+  return { id, name, fields, rowCount, file };
 }
 
 // Only once the new table loaded and its view is built are the old data source's tables dropped
 async function openSource(sourceName: string, tableName: string, input: Input): Promise<Opened> {
   const conn = await (await getDb()).connect();
   try {
-    const table = await createTable(conn, tableName, input);
+    const table = await createTable(conn, tableName, sourceName, input);
     const previous = source;
     const next: DataSource = { name: sourceName, tables: [table], relationships: [] };
     const opened = await replaceSource(conn, next);
@@ -136,11 +138,11 @@ async function openSource(sourceName: string, tableName: string, input: Input): 
   }
 }
 
-async function addTable(name: string, input: Input): Promise<Opened> {
+async function addTable(name: string, file: string, input: Input): Promise<Opened> {
   if (!source) throw new Error("Open a file before adding another table.");
   const conn = await (await getDb()).connect();
   try {
-    const table = await createTable(conn, name, input);
+    const table = await createTable(conn, name, file, input);
     return await replaceSource(conn, { ...source, tables: [...source.tables, table] });
   } finally {
     await conn.close();
@@ -268,11 +270,14 @@ export function changeField(
 }
 
 // What saving a relationship would do. problem: why it can't be saved; unmatched: parent rows
-// that find no child row (they stay, with the child's fields empty)
+// that find no child row (they stay, with the child's fields empty); repeats: child keys with
+// several rows, such as "PF001 (8 rows)". Charts total each table on its own, so repeats are fine.
 export type RelationshipCheck = {
   problem: string | null;
   unmatched: number;
   parentUnique: boolean;
+  childUnique: boolean;
+  repeats: string[];
 };
 
 export function checkRelationship(relationship: RelationshipDraft): Promise<RelationshipCheck> {
@@ -287,15 +292,16 @@ export function checkRelationship(relationship: RelationshipDraft): Promise<Rela
   });
 }
 
-// The parent can't hang below the child. Keys must have the same type, and the child at most one
-// row per key: a second row would repeat the parent's rows and inflate every total. A parent
-// that isn't related yet is allowed: the relationship waits, out of the view, until it is.
+// The parent can't hang below the child, and keys must have the same type. A child with several
+// rows per key is fine (many-to-many, as in Tableau): charts total each table on its own. A
+// parent that isn't related yet is allowed: the relationship waits, out of the view, until it is.
 async function check(
   conn: AsyncDuckDBConnection,
   current: DataSource,
   relationship: RelationshipDraft,
 ): Promise<RelationshipCheck> {
-  const pick = { problem: "Pick a field on each side.", unmatched: 0, parentUnique: false };
+  const refused = { unmatched: 0, parentUnique: false, childUnique: false, repeats: [] };
+  const pick = { ...refused, problem: "Pick a field on each side." };
   const parent = current.tables.find((t) => t.id === relationship.parentId);
   const child = current.tables.find((t) => t.id === relationship.tableId);
   if (!parent || !child) throw new Error("That table isn't in the data source any more.");
@@ -303,7 +309,7 @@ async function check(
 
   if (subtreeIds(current, child.id).has(parent.id)) {
     const problem = `${parent.name} hangs below ${child.name}, so it can't be its parent.`;
-    return { problem, unmatched: 0, parentUnique: false };
+    return { ...refused, problem };
   }
   if (relationship.keys.length === 0) return pick;
 
@@ -313,7 +319,7 @@ async function check(
     if (!parentField || !childField) return pick;
     if (parentField.type !== childField.type) {
       const problem = `${key.parent} is ${parentField.type} in ${parent.name} but ${childField.type} in ${child.name}. Change one type so they match.`;
-      return { problem, unmatched: 0, parentUnique: false };
+      return { ...refused, problem };
     }
   }
 
@@ -326,10 +332,6 @@ async function check(
      GROUP BY ALL HAVING count(*) > 1 ORDER BY n DESC, key LIMIT 3`,
   );
   const repeats = duplicates.toArray().map((row) => `${row.key} (${Number(row.n)} rows)`);
-  if (repeats.length > 0) {
-    const problem = `${child.name} has more than one row for ${repeats.join(", ")}. Each ${parent.name} row must match at most one ${child.name} row.`;
-    return { problem, unmatched: 0, parentUnique: false };
-  }
 
   const parentTable = quoteIdent(parent.id);
   const on = relationship.keys
@@ -349,6 +351,8 @@ async function check(
     problem: null,
     unmatched: Number(missing.toArray()[0].n),
     parentUnique: Number(parentRepeats.toArray()[0].n) === 0,
+    childUnique: repeats.length === 0,
+    repeats,
   };
 }
 
@@ -365,7 +369,7 @@ export function relateTable(draft: RelationshipDraft): Promise<Opened> {
       const relationship: Relationship = {
         ...draft,
         parentUnique: result.parentUnique,
-        childUnique: true,
+        childUnique: result.childUnique,
       };
 
       const wasRelated = current.relationships.some((r) => r.tableId === relationship.tableId);
@@ -452,7 +456,8 @@ async function replaceSource(conn: AsyncDuckDBConnection, next: DataSource): Pro
 async function rebuildView(conn: AsyncDuckDBConnection, next: DataSource) {
   await conn.query(`CREATE OR REPLACE VIEW ${TABLE} AS ${buildViewSql(next)}`);
 
-  // LEFT JOINs on unique lookup keys can't add rows; if they did, every total would be inflated
+  // "data" is the Data Source preview: one row per main-table row. Repeating tables join one
+  // row per key (buildViewSql), so no join can add rows; charts read the tables themselves.
   const count = await conn.query(`SELECT count(*) AS n FROM ${TABLE}`);
   const rowCount = Number(count.toArray()[0].n);
   const main = next.tables[0];

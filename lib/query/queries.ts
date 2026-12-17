@@ -11,18 +11,25 @@ import type { ChartPlan, SeriesPlan } from "../charts/pickChart";
 import { colorScale, SERIES_SLOTS } from "../charts/palette";
 import { runQuery } from "../duckdb/run";
 import * as compile from "./compile";
+import type { Model } from "./model";
 import { TABLE } from "./sql";
 import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
 import type { CellRow, ChartView, Distinct, PaneCellRow, ScatterRow, XY } from "./types";
 
-// field undefined (e.g. a filter whose field was renamed away): nothing runs.
+// field undefined (e.g. a filter whose field was renamed away) or no data source: nothing runs.
 // grain: a date filtered by a level lists its buckets.
-export function distinctOptions(version: number, field: Field | undefined, grain?: DateGrain) {
+export function distinctOptions(
+  version: number,
+  model: Model | null,
+  field: Field | undefined,
+  grain?: DateGrain,
+) {
   return queryOptions({
     queryKey: ["duckdb", version, "distinct", field?.name, field?.type, grain],
-    queryFn: field
-      ? async (): Promise<Distinct> => {
-          const rows = await runQuery<{ label: string; total: number }>(compile.compileDistinct(field, grain));
+    queryFn:
+      field && model
+        ? async (): Promise<Distinct> => {
+          const rows = await runQuery<{ label: string; total: number }>(compile.compileDistinct(model, field, grain));
           return { values: sortLabels(rows.map((r) => r.label), false), total: rows[0]?.total ?? 0 };
         }
       : skipToken,
@@ -31,12 +38,19 @@ export function distinctOptions(version: number, field: Field | undefined, grain
 }
 
 // A pie's slice colors: categories ranked by value on all rows, unfiltered
-export function pieRankingOptions(version: number, plan: SeriesPlan, fields: Field[]) {
+export function pieRankingOptions(
+  version: number,
+  plan: SeriesPlan,
+  fields: Field[],
+  model: Model | null,
+) {
   const { dimension, measure, agg, grain } = plan;
   return queryOptions({
     queryKey: ["duckdb", version, "pie-ranking", dimension.name, measure.name, agg, grain],
+    enabled: model !== null,
     queryFn: async (): Promise<string[]> => {
-      const query = compile.compileSeries({ dimension, measure, agg, grain, keep: null, filters: [], fields });
+      if (!model) return [];
+      const query = compile.compileSeries({ dimension, measure, agg, grain, keep: null, filters: [], fields, model });
       const full = shapeSeries(await runQuery<CellRow>(query), {
         isDate: dimension.type === "date",
         measureName: measure.name,
@@ -65,14 +79,22 @@ export function previewOptions(
   });
 }
 
-type ChartInput = { version: number; plan: ChartPlan; filters: Filter[]; fields: Field[] };
+type ChartInput = { version: number; plan: ChartPlan; filters: Filter[]; fields: Field[]; model: Model };
 
-// plan null: no chart yet, so nothing runs
-export function chartOptions(input: Omit<ChartInput, "plan"> & { plan: ChartPlan | null }) {
-  const { version, plan, filters, fields } = input;
+// plan or model null: no chart yet, so nothing runs. The model isn't in the key: it only
+// changes together with the version.
+export function chartOptions(
+  input: Omit<ChartInput, "plan" | "model"> & { plan: ChartPlan | null; model: Model | null },
+) {
+  const { version, plan, filters, fields, model } = input;
+  let queryFn = undefined;
+  if (plan && model) {
+    queryFn = ({ client }: { client: QueryClient }) =>
+      loadChartView(client, { version, plan, filters, fields, model });
+  }
   return queryOptions({
     queryKey: ["duckdb", version, "chart", plan, filters],
-    queryFn: plan ? ({ client }) => loadChartView(client, { version, plan, filters, fields }) : skipToken,
+    queryFn: queryFn ?? skipToken,
     staleTime: Infinity,
     // While a changed view loads, keep drawing the previous one (dimmed) instead of flashing empty
     placeholderData: (previous) => previous,
@@ -80,8 +102,8 @@ export function chartOptions(input: Omit<ChartInput, "plan"> & { plan: ChartPlan
 }
 
 async function loadChartView(client: QueryClient, input: ChartInput): Promise<ChartView> {
-  const { version, plan, filters, fields } = input;
-  const source = { filters, fields };
+  const { version, plan, filters, fields, model } = input;
+  const source = { filters, fields, model };
 
   const counted = await runQuery<{ n: number }>(compile.compileRowCount(source));
   const view: ChartView = {
@@ -101,7 +123,7 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   for (const filter of filters) {
     const field = fields.find((f) => f.name === filter.field);
     if (!field || filter.kind !== "values") continue;
-    const distinct = await client.fetchQuery(distinctOptions(version, field, filter.grain));
+    const distinct = await client.fetchQuery(distinctOptions(version, model, field, filter.grain));
     view.filterTotals[field.name] = distinct.total;
   }
 
@@ -115,7 +137,7 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   // Past SERIES_SLOTS values, the first ones keep a series and the rest fold into "Other".
   let keep: string[] | null = null;
   if (plan.color) {
-    const distinct = await client.fetchQuery(distinctOptions(version, plan.color));
+    const distinct = await client.fetchQuery(distinctOptions(version, model, plan.color));
     view.colorValues = distinct.values;
     if (distinct.values.length > SERIES_SLOTS) keep = distinct.values.slice(0, SERIES_SLOTS - 1);
   }
@@ -164,6 +186,6 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   }
 
   // Pies rank their slice colors on the full data; fetched here so the chart has it on first paint
-  if (plan.mark === "pie") await client.fetchQuery(pieRankingOptions(version, plan, fields));
+  if (plan.mark === "pie") await client.fetchQuery(pieRankingOptions(version, plan, fields, model));
   return view;
 }

@@ -1,7 +1,7 @@
 import type { Opened } from "../duckdb/load";
 import { addCsv, addRows, openCsv, openRows } from "../duckdb/load";
 import { readJsonRows } from "./json";
-import { forgetExcelWorkbook, openWorkbookSheets, readExcelRows, readOpenSheet } from "./excel";
+import { forgetExcelWorkbooks, openWorkbookSheets, readExcelRows, readOpenSheet } from "./excel";
 
 // Opens a file as a new data source; an Excel file opens its first sheet
 export async function loadFile(file: File): Promise<Opened> {
@@ -9,13 +9,14 @@ export async function loadFile(file: File): Promise<Opened> {
 
   switch (ext) {
     case "csv":
-      forgetExcelWorkbook();
+      forgetExcelWorkbooks();
       return openCsv(file);
     case "json":
-      forgetExcelWorkbook();
+      forgetExcelWorkbooks();
       return openRows(file.name, file.name, await readJsonRows(file));
     case "xlsx":
     case "xls": {
+      forgetExcelWorkbooks();
       const rows = await readExcelRows(file);
       return openRows(file.name, firstSheetName(file.name), rows);
     }
@@ -36,26 +37,26 @@ export async function addFile(file: File): Promise<Opened> {
     case "xlsx":
     case "xls": {
       const rows = await readExcelRows(file);
-      return addRows(firstSheetName(file.name), rows);
+      return addRows(firstSheetName(file.name), rows, file.name);
     }
     default:
       throw new Error(`Unsupported file type: .${ext}`);
   }
 }
 
-// Replaces the data source with another sheet of the open Excel workbook
+// Replaces the data source with another sheet of an Excel file already opened or added
 export function loadExcelSheet(fileName: string, sheetName: string): Promise<Opened> {
-  return openRows(fileName, sheetName, readOpenSheet(sheetName));
+  return openRows(fileName, sheetName, readOpenSheet(fileName, sheetName));
 }
 
-// Adds another sheet of the open Excel workbook as a table
-export function addExcelSheet(sheetName: string): Promise<Opened> {
-  return addRows(sheetName, readOpenSheet(sheetName));
+// Adds another sheet of an Excel file already opened or added as a table
+export function addExcelSheet(fileName: string, sheetName: string): Promise<Opened> {
+  return addRows(sheetName, readOpenSheet(fileName, sheetName), fileName);
 }
 
 // readExcelRows has just read this file's first sheet
 function firstSheetName(fileName: string): string {
-  const sheets = openWorkbookSheets();
-  if (!sheets || sheets.names.length === 0) throw new Error(`${fileName} has no sheets.`);
-  return sheets.names[0];
+  const names = openWorkbookSheets().get(fileName);
+  if (!names || names.length === 0) throw new Error(`${fileName} has no sheets.`);
+  return names[0];
 }

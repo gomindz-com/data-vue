@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useWorkspace } from "@/store/useWorkspace";
+import { useModel } from "@/lib/query/useModel";
 import { cn } from "@/lib/utils";
 import { pickChart } from "@/lib/charts/pickChart";
 import { colorScale, singleSeries } from "@/lib/charts/palette";
@@ -28,6 +29,7 @@ export default function ChartRenderer({
   actions?: React.ReactNode;
 }) {
   const dataset = useWorkspace((s) => s.dataset);
+  const model = useModel();
   const spec = sheet.spec;
   const isTile = variant === "tile";
 
@@ -41,6 +43,7 @@ export default function ChartRenderer({
       plan,
       filters: spec.filters,
       fields: dataset?.fields ?? [],
+      model,
     }),
   );
   const view = plan ? query.data : undefined;

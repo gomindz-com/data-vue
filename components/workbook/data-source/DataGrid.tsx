@@ -21,26 +21,33 @@ export default function DataGrid({ dataset, tableName, rows }: Props) {
             {dataset.fields.map((f) => (
               <th
                 key={f.name}
-                className={cn(
-                  "min-w-32 border-r border-b p-0 text-left align-bottom font-normal",
-                  "border-t-2",
-                  f.role === "measure" ? "border-t-measure" : "border-t-dimension",
-                )}
+                className="min-w-36 border-b p-0 text-left align-bottom font-normal shadow-[inset_-1px_0_0_var(--border)]"
               >
-                <div className="w-14 px-2 pt-1.5">
+                <div className="flex items-center gap-1.5 px-2 pt-2">
                   <FieldMenu field={f} variant="icon" />
+                  <span
+                    aria-hidden
+                    title={f.role}
+                    className={cn(
+                      "size-1.5 rounded-full",
+                      f.role === "measure" ? "bg-measure" : "bg-dimension",
+                    )}
+                  />
                 </div>
-                <p className="truncate px-3 text-[11px] text-muted-foreground">{tableName}</p>
-                <div className="px-3 pb-2 font-semibold">
+                <div className="px-3 pt-1 font-semibold">
                   <FieldName name={f.name} />
                 </div>
+                {/* The table the field comes from, so related fields read as theirs */}
+                <p className="truncate px-3 pb-2 font-mono text-[10px] text-muted-foreground">
+                  {f.table ?? tableName}
+                </p>
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="odd:bg-pane hover:bg-muted">
+            <tr key={i} className="border-b border-border/60 hover:bg-brand/5">
               {dataset.fields.map((f) => {
                 const value = row[f.name];
                 const format = fieldFormats[f.name];
@@ -50,7 +57,7 @@ export default function DataGrid({ dataset, tableName, rows }: Props) {
                   <td
                     key={f.name}
                     className={cn(
-                      "max-w-64 truncate border-r px-3 py-1.5 whitespace-nowrap",
+                      "max-w-64 truncate px-3 py-2 whitespace-nowrap shadow-[inset_-1px_0_0_var(--border)]",
                       f.type === "number" && "text-right tabular-nums",
                     )}
                   >

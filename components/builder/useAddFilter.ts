@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useWorkspace } from "@/store/useWorkspace";
+import { modelOf } from "@/lib/query/model";
 import { distinctOptions } from "@/lib/query/queries";
 import { MAX_DISTINCT } from "@/lib/query/compile";
 import type { DateGrain } from "@/lib/spec";
@@ -24,16 +25,25 @@ export function useAddFilter() {
 
     let grain: DateGrain | undefined;
     if (field.type === "date") grain = "year";
-    const version = useWorkspace.getState().dataset?.version ?? 0;
+    const { dataset, dataSource } = useWorkspace.getState();
+    if (!dataset || !dataSource) return;
     try {
-      const distinct = await queryClient.fetchQuery(distinctOptions(version, field, grain));
+      const distinct = await queryClient.fetchQuery(
+        distinctOptions(dataset.version, modelOf(dataSource), field, grain),
+      );
       if (distinct.total > MAX_DISTINCT) {
         toast.error(
-          `${field.name} has ${distinct.total.toLocaleString()} values. Filters work on fields with up to ${MAX_DISTINCT.toLocaleString()} for now.`
+          `${field.name} has ${distinct.total.toLocaleString()} values. Filters work on fields with up to ${MAX_DISTINCT.toLocaleString()} for now.`,
         );
         return;
       }
-      addFilter({ kind: "values", field: field.name, mode: "include", values: distinct.values, grain });
+      addFilter({
+        kind: "values",
+        field: field.name,
+        mode: "include",
+        values: distinct.values,
+        grain,
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Could not filter ${field.name}`);
     }

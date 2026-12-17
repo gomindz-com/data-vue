@@ -146,6 +146,8 @@ describe("relating", () => {
       problem: null,
       unmatched: 1,
       parentUnique: true,
+      childUnique: true,
+      repeats: [],
     });
     const related = await relateTable(onFacility(added));
     expect(related.dataset.rowCount).toBe(3);
@@ -164,13 +166,17 @@ describe("relating", () => {
     ]);
   });
 
-  it("refuses a lookup with repeated keys and names them, and the view stays as it was", async () => {
+  it("relates a table with several rows per key, names the repeats, and the preview keeps the rows", async () => {
     const opened = await openRows("moh.xlsx", "Staff", staff);
     const added = await addRows("Facilities", [...facilitiesWithBeds, facilitiesWithBeds[0]]);
 
     const result = await checkRelationship(onFacility(added));
-    expect(result.problem).toMatch(/Facilities has more than one row for F1 \(2 rows\)/);
-    await expect(relateTable(onFacility(added))).rejects.toThrow(/more than one row/);
+    expect(result.problem).toBeNull();
+    expect(result.childUnique).toBe(false);
+    expect(result.repeats).toEqual(["F1 (2 rows)"]);
+    const related = await relateTable(onFacility(added));
+    expect(related.source.relationships[0].childUnique).toBe(false);
+    // The preview joins one row per key, so it keeps Staff's rows
     const count = await db.connection.query("SELECT count(*) AS n FROM data");
     expect(Number(count.toArray()[0].n)).toBe(opened.dataset.rowCount);
   });

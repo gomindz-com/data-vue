@@ -3,12 +3,14 @@
 import { canvasLayout } from "@/lib/canvasLayout";
 import type { DataSource } from "@/lib/dataSource";
 import { cn } from "@/lib/utils";
+import { elbowPath } from "./elbowPath";
 import TableCard from "./TableCard";
+import { CARD_DRAG_TYPE } from "./useDropTarget";
 
-const CARD_WIDTH = 208;
-const CARD_HEIGHT = 34;
+const CARD_WIDTH = 232;
+const CARD_HEIGHT = 48;
 const COLUMN_GAP = 64;
-const ROW_HEIGHT = 50;
+const ROW_HEIGHT = 64;
 // Cards slide to their new place as the tree grows, as Tableau's do
 const MOVE = "transition-[left,top] duration-300 ease-out motion-reduce:transition-none";
 
@@ -19,6 +21,9 @@ type Props = {
   source: DataSource;
   selectedId: string;
   dropTargetId?: string;
+  movingId: string | null;
+  onMoveStart: (tableId: string) => void;
+  onMoveEnd: () => void;
   onSelect: (id: string) => void;
   onEditRelationship: (tableId: string, parentId?: string) => void;
 };
@@ -29,6 +34,9 @@ export default function RelationshipTree({
   source,
   selectedId,
   dropTargetId,
+  movingId,
+  onMoveStart,
+  onMoveEnd,
   onSelect,
   onEditRelationship,
 }: Props) {
@@ -50,17 +58,16 @@ export default function RelationshipTree({
           const x2 = leftOf(to.column);
           const y1 = middleOf(from.row);
           const y2 = middleOf(to.row);
-          const bend = (x2 - x1) / 2;
           return (
             <path
               key={line.childId}
-              d={`M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`}
+              d={elbowPath(x1, y1, x2, y2)}
               fill="none"
               strokeWidth={2}
               strokeDasharray={line.related ? undefined : "4 3"}
               className={cn(
                 "transition-[d] duration-300 ease-out motion-reduce:transition-none",
-                line.related ? "stroke-muted-foreground/70" : "stroke-dimension",
+                line.related ? "stroke-muted-foreground/50" : "stroke-brand",
               )}
             />
           );
@@ -81,7 +88,7 @@ export default function RelationshipTree({
               "absolute grid size-5 place-items-center rounded-full text-xs font-bold",
               MOVE,
               line.related
-                ? "bg-background text-transparent hover:bg-dimension hover:text-white"
+                ? "bg-transparent text-transparent hover:bg-brand hover:text-white"
                 : "border-2 border-destructive bg-background text-destructive",
             )}
             style={{ left: leftOf(to.column) - 10, top: middleOf(to.row) - 10 }}
@@ -101,10 +108,20 @@ export default function RelationshipTree({
             key={table.id}
             data-table-id={table.id}
             data-drop-target={dropTargetId === table.id || undefined}
+            // The main table stays put; any other card can be dragged to hang from another
+            draggable={!isMain}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(CARD_DRAG_TYPE, table.id);
+              e.dataTransfer.effectAllowed = "move";
+              onMoveStart(table.id);
+            }}
+            onDragEnd={onMoveEnd}
             className={cn(
               "absolute rounded-sm",
               MOVE,
-              dropTargetId === table.id && "ring-2 ring-dimension ring-offset-2",
+              !isMain && "cursor-grab active:cursor-grabbing",
+              dropTargetId === table.id && "ring-2 ring-brand ring-offset-2",
+              movingId === table.id && "opacity-40",
             )}
             style={{
               left: leftOf(card.column) + 12,

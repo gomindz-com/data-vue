@@ -6,9 +6,9 @@ import type { Row } from "../types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-// The last workbook opened. Lives only in this tab's memory: after a refresh the file has to be
-// opened again before another sheet can load.
-let openWorkbook: { fileName: string; workbook: XLSX.WorkBook } | null = null;
+// Every workbook in the data source, by file name. Lives only in this tab's memory: after a
+// refresh the file has to be opened again before another sheet can load.
+const openWorkbooks = new Map<string, XLSX.WorkBook>();
 
 function sheetRows(workbook: XLSX.WorkBook, sheetName: string): Row[] {
   const rows = XLSX.utils.sheet_to_json<Row>(workbook.Sheets[sheetName], { defval: null });
@@ -30,25 +30,27 @@ function sheetRows(workbook: XLSX.WorkBook, sheetName: string): Row[] {
 export async function readExcelRows(file: File): Promise<Row[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
-  openWorkbook = { fileName: file.name, workbook };
+  openWorkbooks.set(file.name, workbook);
   return sheetRows(workbook, workbook.SheetNames[0]);
 }
 
-// Rows of another sheet in the open workbook
-export function readOpenSheet(sheetName: string): Row[] {
-  if (!openWorkbook || !openWorkbook.workbook.SheetNames.includes(sheetName)) {
-    throw new Error(`Open the Excel file again to load the sheet "${sheetName}".`);
+// Rows of another sheet in an Excel file already opened or added
+export function readOpenSheet(fileName: string, sheetName: string): Row[] {
+  const workbook = openWorkbooks.get(fileName);
+  if (!workbook || !workbook.SheetNames.includes(sheetName)) {
+    throw new Error(`Open ${fileName} again to load the sheet "${sheetName}".`);
   }
-  return sheetRows(openWorkbook.workbook, sheetName);
+  return sheetRows(workbook, sheetName);
 }
 
-// The sheets of the last Excel file opened or added, or null when none is in memory
-export function openWorkbookSheets(): { fileName: string; names: string[] } | null {
-  if (!openWorkbook) return null;
-  return { fileName: openWorkbook.fileName, names: openWorkbook.workbook.SheetNames };
+// The sheets of every Excel file in memory, by file name
+export function openWorkbookSheets(): Map<string, string[]> {
+  const sheets = new Map<string, string[]>();
+  for (const [fileName, workbook] of openWorkbooks) sheets.set(fileName, workbook.SheetNames);
+  return sheets;
 }
 
-// A CSV or JSON opened as a new data source: let the workbook be garbage collected
-export function forgetExcelWorkbook() {
-  openWorkbook = null;
+// A new data source: the old one's workbooks can be garbage collected
+export function forgetExcelWorkbooks() {
+  openWorkbooks.clear();
 }

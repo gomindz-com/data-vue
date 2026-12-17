@@ -46,8 +46,9 @@ export default function RelationshipPanel(props: Props) {
   const parents = source.tables.filter((t) => !below.has(t.id));
 
   const [parentId, setParentId] = useState(() => {
-    if (existing) return existing.parentId;
+    // The card it was dropped or moved onto, else where it's related now
     if (props.parentId && parents.some((t) => t.id === props.parentId)) return props.parentId;
+    if (existing) return existing.parentId;
     // Otherwise the card it hangs from on the canvas
     return (child && parentOf(source, child)) ?? main.id;
   });

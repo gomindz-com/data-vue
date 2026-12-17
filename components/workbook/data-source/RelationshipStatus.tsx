@@ -46,13 +46,22 @@ export default function RelationshipStatus({ parent, child, checking, result }: 
     message = `Every ${parent.name} row matches a ${child.name} row.`;
   }
 
+  // Many rows per key is valid, as in Tableau; say so, so the repeats aren't a surprise
+  let many: string | null = null;
+  if (!checking && result && !result.problem && !result.childUnique) {
+    many = `One ${parent.name} row can match several ${child.name} rows (${result.repeats.join(", ")}). Each table is totalled on its own, so nothing is counted twice.`;
+  }
+
   return (
     <div
       role="status"
       className={cn("flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm", TONES[tone])}
     >
       {icon}
-      <p className="leading-snug">{message}</p>
+      <div className="space-y-1">
+        <p className="leading-snug">{message}</p>
+        {many && <p className="leading-snug text-muted-foreground">{many}</p>}
+      </div>
     </div>
   );
 }

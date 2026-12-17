@@ -82,11 +82,13 @@ export function aggExpr(agg: AggFn, field: Field): string {
 // What a values filter compares: the label, or for a date filtered by a level, its bucket.
 // Never NULL (a missing value is "(empty)"), so NOT IN is safe.
 export function filterExpr(field: Field, grain: DateGrain | undefined): string {
-  if (field.type === "date" && grain) return `COALESCE(${bucketExpr(field, grain)}, '${EMPTY_LABEL}')`;
+  if (field.type === "date" && grain)
+    return `COALESCE(${bucketExpr(field, grain)}, '${EMPTY_LABEL}')`;
   return labelExpr(field);
 }
 
-// Values filters, on rows: include keeps the listed values, exclude drops them. All must match.
+// Values and date filters, on rows: include keeps the listed values, exclude drops them.
+// All must match. Top N is ranked separately, over related tables (rowFilters in grouped.ts).
 export function filterWhere(filters: Filter[], fields: Field[]): Query {
   const conditions: string[] = [];
   const params: unknown[] = [];
@@ -114,22 +116,6 @@ export function filterWhere(filters: Filter[], fields: Field[]): Query {
     const operator = filter.mode === "include" ? "IN" : "NOT IN";
     conditions.push(`${filterExpr(field, filter.grain)} ${operator} (${marks})`);
     params.push(...filter.values);
-  }
-
-  // Top N ranks inside every values filter above (never inside another Top N)
-  const base = { sql: conditions.join(" AND "), params: [...params] };
-  for (const filter of filters) {
-    if (filter.kind !== "values" || !filter.top) continue;
-    const field = fields.find((f) => f.name === filter.field);
-    const by = fields.find((f) => f.name === filter.top!.by);
-    if (!field || !by) continue;
-    const label = filterExpr(field, filter.grain);
-    const order = filter.top.direction === "top" ? "DESC" : "ASC";
-    const n = Math.max(1, Math.trunc(filter.top.n));
-    // Ties at the cut-off are broken by label, so the same n values come back every time
-    conditions.push(`${label} IN (SELECT ${label} FROM ${TABLE} ${where([base.sql])}
-      GROUP BY 1 ORDER BY ${aggExpr(filter.top.agg, by)} ${order} NULLS LAST, 1 LIMIT ${n})`);
-    params.push(...base.params);
   }
   return { sql: conditions.join(" AND "), params };
 }

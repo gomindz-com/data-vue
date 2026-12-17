@@ -1,0 +1,206 @@
+// One row per mark (a combination of group values) with its measures, over related tables
+// without double counting. Each table's measures are totalled over that table's own rows: when
+// the joins to the groups repeat those rows, each row is kept once per mark before totalling.
+// Measures from other tables are then joined onto the first measure's marks.
+// See "How a query is built" in docs/MULTI_TABLE_PHASE2_PLAN.md.
+
+import type { Field } from "../types";
+import type { AggFn, Filter } from "../spec";
+import { tableOf, relationFor, type Model } from "./model";
+import { aggExpr, filterExpr, filterWhere, quoteIdent, where } from "./sql";
+import type { Query } from "./types";
+
+// A mark's group: its expression (with any parameters) and the fields that expression reads.
+// notNull leaves out rows where it's NULL (a date with no bucket can't be placed).
+export type Group = { alias: string; expr: Query; fields: Field[]; notNull?: boolean };
+export type Measure = { alias: string; field: Field; agg: AggFn };
+// A row-level condition beyond the filters, such as "pane IN (...)"
+export type Condition = { expr: Query; fields: Field[] };
+// A dimension shown per mark without splitting it (Tooltip): its one value, or * for several
+export type Label = { alias: string; expr: Query; fields: Field[] };
+
+export type GroupedInput = {
+  groups: Group[];
+  measures: Measure[]; // the first decides which marks exist
+  filters: Filter[];
+  fields: Field[]; // every field, to find the ones filters name
+  conditions?: Condition[];
+  labels?: Label[];
+};
+
+export function groupedQuery(model: Model, input: GroupedInput): Query {
+  if (input.measures.length === 0) throw new Error("A grouped query needs a measure.");
+  const conditions = input.conditions ?? [];
+  const labels = input.labels ?? [];
+
+  // Measure filters are measures too, tested once every table's totals are joined
+  const measures = [...input.measures];
+  const tests: { alias: string; field: Field; min: number | null; max: number | null }[] = [];
+  for (const filter of input.filters) {
+    if (filter.kind !== "measure") continue;
+    const field = input.fields.find((f) => f.name === filter.field);
+    if (!field) continue;
+    const alias = `mf${tests.length}`;
+    measures.push({ alias, field, agg: filter.agg });
+    tests.push({ alias, field, min: filter.min, max: filter.max });
+  }
+
+  // Groups, conditions and dimension filters read these fields, so their tables join every part
+  const rowFields = [
+    ...input.groups.flatMap((g) => g.fields),
+    ...conditions.flatMap((c) => c.fields),
+  ];
+  for (const filter of input.filters) {
+    if (filter.kind === "measure") continue;
+    const field = input.fields.find((f) => f.name === filter.field);
+    if (field) rowFields.push(field);
+  }
+
+  // The rows one part totals: groups evaluated per row, then the part's own columns.
+  // dedupe: one row per base row and mark, when a join can repeat base rows.
+  const innerRows = (base: string, fields: Field[], columns: Query[], dedupe: boolean): Query => {
+    const relation = relationFor(model, { base, fields: [...rowFields, ...fields] });
+    const select: string[] = [];
+    const params: unknown[] = [];
+    const distinct = dedupe && relation.repeats;
+    if (distinct) select.push("__row");
+    for (const group of input.groups) {
+      select.push(`${group.expr.sql} AS ${quoteIdent(group.alias)}`);
+      params.push(...group.expr.params);
+    }
+    for (const column of columns) {
+      select.push(column.sql);
+      params.push(...column.params);
+    }
+
+    const keep: string[] = [];
+    for (const group of input.groups) {
+      if (!group.notNull) continue;
+      keep.push(`${group.expr.sql} IS NOT NULL`);
+      params.push(...group.expr.params);
+    }
+    for (const condition of conditions) {
+      keep.push(condition.expr.sql);
+      params.push(...condition.expr.params);
+    }
+    const filters = rowFilters(model, input.filters, input.fields);
+    keep.push(filters.sql);
+    params.push(...filters.params);
+
+    const keyword = distinct ? "SELECT DISTINCT" : "SELECT";
+    return { sql: `${keyword} ${select.join(", ")} FROM ${relation.sql} ${where(keep)}`, params };
+  };
+
+  // Measures by table, the first measure's table first
+  const byTable = new Map<string, Measure[]>();
+  for (const measure of measures) {
+    const table = tableOf(model, measure.field);
+    byTable.set(table, [...(byTable.get(table) ?? []), measure]);
+  }
+  const tables = [...byTable.keys()];
+
+  const aliases = input.groups.map((g) => quoteIdent(g.alias));
+  const groupBy = aliases.length > 0 ? " GROUP BY ALL" : "";
+  const parts: Query[] = [];
+  for (const [table, tableMeasures] of byTable) {
+    const measureFields = tableMeasures.map((m) => m.field);
+    const names = new Set(measureFields.map((f) => f.name));
+    const columns = [...names].map((name) => ({ sql: quoteIdent(name), params: [] }));
+    const inner = innerRows(table, measureFields, columns, true);
+
+    // Per table: its measures totalled per mark
+    const totals = tableMeasures.map((m) => `${aggExpr(m.agg, m.field)} AS ${quoteIdent(m.alias)}`);
+    const sql = `SELECT ${[...aliases, ...totals].join(", ")} FROM (${inner.sql})${groupBy}`;
+    parts.push({ sql, params: inner.params });
+  }
+
+  // Labels: over the first measure's rows, not deduplicated (COUNT DISTINCT and MIN can't be
+  // changed by repeats), so a label from a table that repeats rows can't inflate a measure
+  if (labels.length > 0) {
+    const columns = labels.map((l, i) => ({
+      sql: `${l.expr.sql} AS __l${i}`,
+      params: l.expr.params,
+    }));
+    const inner = innerRows(
+      tables[0],
+      labels.flatMap((l) => l.fields),
+      columns,
+      false,
+    );
+    const values = labels.map(
+      (l, i) =>
+        `CASE WHEN COUNT(DISTINCT __l${i}) = 1 THEN MIN(__l${i}) ELSE '*' END AS ${quoteIdent(l.alias)}`,
+    );
+    const sql = `SELECT ${[...aliases, ...values].join(", ")} FROM (${inner.sql})${groupBy}`;
+    parts.push({ sql, params: inner.params });
+  }
+
+  // The first part's marks, with every other part's columns on the same mark
+  const select = input.groups.map((g) => `p0.${quoteIdent(g.alias)}`);
+  for (const measure of input.measures) {
+    select.push(`p${tables.indexOf(tableOf(model, measure.field))}.${quoteIdent(measure.alias)}`);
+  }
+  for (const label of labels) select.push(`p${tables.length}.${quoteIdent(label.alias)}`);
+
+  let from = `(${parts[0].sql}) p0`;
+  const params = [...parts[0].params];
+  for (let i = 1; i < parts.length; i++) {
+    let on = "TRUE";
+    if (aliases.length > 0) {
+      on = aliases.map((a) => `p0.${a} IS NOT DISTINCT FROM p${i}.${a}`).join(" AND ");
+    }
+    from += ` LEFT JOIN (${parts[i].sql}) p${i} ON ${on}`;
+    params.push(...parts[i].params);
+  }
+
+  const checks: string[] = [];
+  for (const test of tests) {
+    const column = `p${tables.indexOf(tableOf(model, test.field))}.${test.alias}`;
+    if (test.min !== null) {
+      checks.push(`${column} >= ?`);
+      params.push(test.min);
+    }
+    if (test.max !== null) {
+      checks.push(`${column} <= ?`);
+      params.push(test.max);
+    }
+  }
+  return { sql: `SELECT ${select.join(", ")} FROM ${from} ${where(checks)}`, params };
+}
+
+// Every row filter: values and dates, then Top N. Top N ranks its field's values by a measure
+// that may sit in another table, inside every other values and date filter (never another Top N).
+export function rowFilters(model: Model, filters: Filter[], fields: Field[]): Query {
+  const rows = filterWhere(filters, fields);
+  const conditions = [rows.sql];
+  const params = [...rows.params];
+
+  const others: Filter[] = [];
+  for (const filter of filters) {
+    if (filter.kind === "dates") others.push(filter);
+    if (filter.kind === "values") others.push({ ...filter, top: undefined });
+  }
+
+  for (const filter of filters) {
+    if (filter.kind !== "values" || !filter.top) continue;
+    const top = filter.top;
+    const field = fields.find((f) => f.name === filter.field);
+    const by = fields.find((f) => f.name === top.by);
+    if (!field || !by) continue;
+    const label = filterExpr(field, filter.grain);
+    const ranking = groupedQuery(model, {
+      groups: [{ alias: "g", expr: { sql: label, params: [] }, fields: [field] }],
+      measures: [{ alias: "m", field: by, agg: top.agg }],
+      filters: others,
+      fields,
+    });
+    const order = top.direction === "top" ? "DESC" : "ASC";
+    const n = Math.max(1, Math.trunc(top.n));
+    // Ties at the cut-off are broken by label, so the same n values come back every time
+    conditions.push(
+      `${label} IN (SELECT g FROM (${ranking.sql}) ORDER BY m ${order} NULLS LAST, g LIMIT ${n})`,
+    );
+    params.push(...ranking.params);
+  }
+  return { sql: conditions.filter((c) => c !== "").join(" AND "), params };
+}

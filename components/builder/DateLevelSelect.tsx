@@ -6,6 +6,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useWorkspace } from "@/store/useWorkspace";
+import { modelOf } from "@/lib/query/model";
 import { distinctOptions } from "@/lib/query/queries";
 import type { DateGrain, DateRangeFilter, ValuesFilter } from "@/lib/spec";
 import { DATE_PARTS, DATE_VALUES } from "./PillMenu";
@@ -21,12 +22,14 @@ export default function DateLevelSelect({ filter }: { filter: ValuesFilter | Dat
       replaceFilter({ kind: "dates", field: filter.field, from: null, to: null });
       return;
     }
-    const dataset = useWorkspace.getState().dataset;
+    const { dataset, dataSource } = useWorkspace.getState();
     const field = dataset?.fields.find((f) => f.name === filter.field);
-    if (!dataset || !field) return;
+    if (!dataset || !dataSource || !field) return;
     const grain = choice as DateGrain;
     try {
-      const distinct = await queryClient.fetchQuery(distinctOptions(dataset.version, field, grain));
+      const distinct = await queryClient.fetchQuery(
+        distinctOptions(dataset.version, modelOf(dataSource), field, grain),
+      );
       replaceFilter({
         kind: "values",
         field: filter.field,

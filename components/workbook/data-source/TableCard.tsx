@@ -46,7 +46,7 @@ export default function TableCard(props: Props) {
         data-table-card={table.name}
         role="alertdialog"
         aria-label={`Remove ${table.name}?`}
-        className="w-80 space-y-2 rounded-sm border border-destructive/50 bg-background px-3 py-2 text-sm"
+        className="w-80 space-y-2 rounded-lg border border-destructive/40 bg-background px-3 py-2.5 text-sm shadow-md"
       >
         <p className="font-medium">Remove {table.name}?</p>
         <p className="text-xs text-muted-foreground">{warning}</p>
@@ -66,19 +66,43 @@ export default function TableCard(props: Props) {
     <div
       data-table-card={table.name}
       className={cn(
-        "flex w-full items-center rounded-sm border bg-background text-sm shadow-xs",
-        isMain || isRelated ? "border-dimension/50" : "border-dashed border-muted-foreground/50",
-        selected && "ring-2 ring-dimension/60",
+        "flex h-12 w-full items-center rounded-lg border bg-background text-sm shadow-sm transition-shadow hover:shadow-md",
+        !isMain && !isRelated && "border-dashed border-muted-foreground/40 bg-background/70",
+        selected && "border-brand ring-2 ring-brand/25",
       )}
     >
       <button
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left font-medium"
+        className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-2.5 text-left"
       >
-        <IconTable className="size-4 shrink-0 text-dimension" />
-        <span className="truncate">{table.name}</span>
+        <span
+          className={cn(
+            "grid size-7 shrink-0 place-items-center rounded-md",
+            isMain ? "bg-brand text-brand-foreground" : "bg-brand/10 text-brand",
+            !isMain && !isRelated && "bg-muted text-muted-foreground",
+          )}
+        >
+          <IconTable className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate font-medium">{table.name}</span>
+            {isMain && (
+              <span
+                aria-hidden
+                className="rounded bg-brand/10 px-1 font-mono text-[9px] tracking-wide text-brand uppercase"
+              >
+                Main
+              </span>
+            )}
+          </span>
+          {/* Hidden from the button's name, which stays the table's name */}
+          <span aria-hidden className="block font-mono text-[10px] text-muted-foreground">
+            {table.fields.length} fields · {table.rowCount.toLocaleString()} rows
+          </span>
+        </span>
       </button>
       {!isMain && (
         <DropdownMenu>

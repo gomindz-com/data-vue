@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspace } from "@/store/useWorkspace";
+import { useModel } from "@/lib/query/useModel";
 import type { SeriesPlan } from "@/lib/charts/pickChart";
 import type { Grouped } from "@/lib/query/types";
 import { colorScale } from "@/lib/charts/palette";
@@ -33,6 +34,7 @@ export default function PieChart({
 }) {
   const format = useFormats().value;
   const dataset = useWorkspace((s) => s.dataset);
+  const model = useModel();
   const [hover, setHover] = useState<{
     name: string;
     x: number;
@@ -41,7 +43,7 @@ export default function PieChart({
 
   // Categories ranked by value on all rows: the 7 largest keep a color, the rest fold into Other.
   // The chart query fetched this already, so it's there on first paint.
-  const ranking = useQuery(pieRankingOptions(dataset?.version ?? 0, plan, dataset?.fields ?? []));
+  const ranking = useQuery(pieRankingOptions(dataset?.version ?? 0, plan, dataset?.fields ?? [], model));
   const scale = colorScale(ranking.data ?? []);
   const { dimension } = plan;
 

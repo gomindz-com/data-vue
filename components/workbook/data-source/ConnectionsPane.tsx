@@ -1,96 +1,60 @@
 "use client";
 
 import { useRef } from "react";
-import Link from "next/link";
-import { IconFilePlus, IconPlus } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DataSource } from "@/lib/dataSource";
+import { cn } from "@/lib/utils";
+import ConnectionRow, { isExcel } from "./ConnectionRow";
 import ExcelSheetList from "./ExcelSheetList";
 import { useAddTable } from "./useAddTable";
 
-const SOURCE_LABEL: Record<string, string> = {
-  csv: "Text file",
-  json: "JSON file",
-  xlsx: "Microsoft Excel",
-  xls: "Microsoft Excel",
-};
-
-function PaneHeading({
-  children,
-  action,
-}: {
-  children: React.ReactNode;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between px-3 pt-3 pb-2">
-      <h2 className="text-sm font-semibold">{children}</h2>
-      {action}
-    </div>
-  );
-}
-
 type Props = {
   source: DataSource;
-  workbook: { fileName: string; names: string[] } | null;
+  workbooks: Map<string, string[]>; // each Excel file in memory, and its sheets
   style: React.CSSProperties;
   paneKey: string;
+  className?: string;
   onAdded: (tableId: string) => void;
 };
 
-// The left pane: the connection, the open Excel file's sheets, and a way to add another file
-export default function ConnectionsPane({ source, workbook, style, paneKey, onAdded }: Props) {
+// The left pane, as Tableau's: every file in the data source as a connection, with each Excel
+// file's sheets under it, and an Add link to bring in another file
+export default function ConnectionsPane(props: Props) {
+  const { source, workbooks, style, paneKey, className, onAdded } = props;
   const fileInput = useRef<HTMLInputElement>(null);
-  const { adding, addFile } = useAddTable(onAdded);
-  const ext = source.name.split(".").pop()?.toLowerCase() ?? "";
-  const onCanvas = new Set(source.tables.map((t) => t.name));
+  const { adding, failed, dismissFailed, addFile } = useAddTable(onAdded, { inlineErrors: true });
+  // One row per file, in the order the files were added; the main table's file first
+  const files: string[] = [];
+  for (const table of source.tables) {
+    const file = table.file ?? source.name;
+    if (!files.includes(file)) files.push(file);
+  }
 
   return (
     <aside
       data-pane={paneKey}
-      className="hidden shrink-0 flex-col border-r bg-pane md:flex"
+      className={cn("hidden shrink-0 flex-col overflow-y-auto md:flex", className)}
       style={style}
     >
-      <PaneHeading
-        action={
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Link
-                  href="/"
-                  aria-label="Add a connection"
-                  className="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                />
-              }
-            >
-              <IconPlus className="size-4" />
-            </TooltipTrigger>
-            <TooltipContent>Add a connection</TooltipContent>
-          </Tooltip>
-        }
-      >
-        Connections
-      </PaneHeading>
-      <div className="px-3">
-        <div className="rounded-md border bg-background px-3 py-2">
-          <p className="truncate text-sm font-medium">{source.name.replace(/\.[^.]+$/, "")}</p>
-          <p className="text-xs text-muted-foreground">{SOURCE_LABEL[ext] ?? "File"}</p>
-        </div>
-      </div>
-
-      {workbook && (
-        <div className="mt-4 border-t">
-          <PaneHeading>Sheets</PaneHeading>
-          <ExcelSheetList
-            fileName={workbook.fileName}
-            names={workbook.names}
-            onCanvas={onCanvas}
-            onAdded={onAdded}
-          />
-        </div>
-      )}
-
-      <div className="mt-4 border-t px-3 pt-3">
+      <div className="flex items-center justify-between px-3 pt-4 pb-2.5">
+        <h2 className="font-mono text-[11px] tracking-widest text-brand uppercase">Sources</h2>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                disabled={adding !== null}
+                onClick={() => fileInput.current?.click()}
+                className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-brand hover:bg-brand/10 disabled:opacity-50"
+              />
+            }
+          >
+            <IconPlus className="size-3.5" />
+            Add
+          </TooltipTrigger>
+          <TooltipContent>Add a CSV, JSON or Excel file</TooltipContent>
+        </Tooltip>
         <input
           ref={fileInput}
           type="file"
@@ -103,19 +67,35 @@ export default function ConnectionsPane({ source, workbook, style, paneKey, onAd
             if (file) addFile(file);
           }}
         />
-        <button
-          type="button"
-          disabled={adding !== null}
-          onClick={() => fileInput.current?.click()}
-          className="flex w-full items-center gap-2 rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <IconFilePlus className="size-4" />
-          {adding ? `Adding ${adding}…` : "Add a file"}
-        </button>
-        <p className="pt-2 text-xs text-muted-foreground">
-          CSV, JSON or Excel. Drag a sheet or file onto the canvas to add it too.
-        </p>
       </div>
+
+      <ul className="space-y-2 px-3 pb-3">
+        {files.map((file) => {
+          const sheets = workbooks.get(file);
+          const onCanvas = new Set(
+            source.tables.filter((t) => (t.file ?? source.name) === file).map((t) => t.name),
+          );
+          return (
+            <ConnectionRow key={file} fileName={file}>
+              {isExcel(file) && sheets && (
+                <ExcelSheetList
+                  fileName={file}
+                  names={sheets}
+                  onCanvas={onCanvas}
+                  onAdded={onAdded}
+                />
+              )}
+            </ConnectionRow>
+          );
+        })}
+        {adding && <ConnectionRow fileName={adding} state="adding" />}
+        {failed && (
+          <ConnectionRow
+            fileName={failed.name}
+            state={{ error: failed.message, onDismiss: dismissFailed }}
+          />
+        )}
+      </ul>
     </aside>
   );
 }
