@@ -9,6 +9,8 @@ const CARD_WIDTH = 208;
 const CARD_HEIGHT = 34;
 const COLUMN_GAP = 64;
 const ROW_HEIGHT = 50;
+// Cards slide to their new place as the tree grows, as Tableau's do
+const MOVE = "transition-[left,top] duration-300 ease-out motion-reduce:transition-none";
 
 const leftOf = (column: number) => column * (CARD_WIDTH + COLUMN_GAP);
 const middleOf = (row: number) => row * ROW_HEIGHT + CARD_HEIGHT / 2;
@@ -16,6 +18,7 @@ const middleOf = (row: number) => row * ROW_HEIGHT + CARD_HEIGHT / 2;
 type Props = {
   source: DataSource;
   selectedId: string;
+  dropTargetId?: string;
   onSelect: (id: string) => void;
   onEditRelationship: (tableId: string, parentId?: string) => void;
 };
@@ -25,6 +28,7 @@ type Props = {
 export default function RelationshipTree({
   source,
   selectedId,
+  dropTargetId,
   onSelect,
   onEditRelationship,
 }: Props) {
@@ -54,7 +58,10 @@ export default function RelationshipTree({
               fill="none"
               strokeWidth={2}
               strokeDasharray={line.related ? undefined : "4 3"}
-              className={line.related ? "stroke-muted-foreground/70" : "stroke-dimension"}
+              className={cn(
+                "transition-[d] duration-300 ease-out motion-reduce:transition-none",
+                line.related ? "stroke-muted-foreground/70" : "stroke-dimension",
+              )}
             />
           );
         })}
@@ -72,6 +79,7 @@ export default function RelationshipTree({
             onClick={() => onEditRelationship(line.childId, line.parentId)}
             className={cn(
               "absolute grid size-5 place-items-center rounded-full text-xs font-bold",
+              MOVE,
               line.related
                 ? "bg-background text-transparent hover:bg-dimension hover:text-white"
                 : "border-2 border-destructive bg-background text-destructive",
@@ -92,7 +100,12 @@ export default function RelationshipTree({
           <div
             key={table.id}
             data-table-id={table.id}
-            className="absolute"
+            data-drop-target={dropTargetId === table.id || undefined}
+            className={cn(
+              "absolute rounded-sm",
+              MOVE,
+              dropTargetId === table.id && "ring-2 ring-dimension ring-offset-2",
+            )}
             style={{
               left: leftOf(card.column) + 12,
               top: card.row * ROW_HEIGHT,

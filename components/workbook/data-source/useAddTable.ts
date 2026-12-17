@@ -10,7 +10,7 @@ export const SHEET_DRAG_TYPE = "application/x-datavue-excel-sheet";
 
 // Adds a sheet or a file to the data source as a new table. `adding` names the one loading;
 // onAdded gets the new table's id, so the canvas can open its relationship straight away.
-export function useAddTable(onAdded?: (tableId: string) => void) {
+export function useAddTable(onAdded?: (tableId: string) => void | Promise<void>) {
   const addTable = useWorkspace((s) => s.addTable);
   const [adding, setAdding] = useState<string | null>(null);
 
@@ -20,7 +20,7 @@ export function useAddTable(onAdded?: (tableId: string) => void) {
       const opened = await load();
       addTable(opened);
       const added = opened.source.tables[opened.source.tables.length - 1];
-      if (onAdded) onAdded(added.id);
+      if (onAdded) await onAdded(added.id);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Could not add ${name}`);
     } finally {

@@ -24,6 +24,7 @@ test.afterAll(async () => {
 const canvas = () => page.getByLabel("Data source canvas");
 const sheetButton = (name: string) =>
   page.locator("aside").getByRole("list").getByRole("button", { name });
+const card = (name: string) => page.locator(`[data-table-card="${name}"]`);
 const panel = () => page.getByRole("region", { name: "Edit relationship" });
 const columns = () => page.locator('[data-shelf="Columns"]');
 
@@ -48,7 +49,7 @@ test("a lookup's fields chart without repeating staff rows; a clashing name is s
 
 test("unmatched rows are reported, and keys with other names can be paired by hand", async () => {
   await page.getByRole("tab", { name: "Data Source" }).click();
-  await sheetButton("Cadres").dragTo(canvas());
+  await sheetButton("Cadres").dragTo(card("Staff"));
   await panel().getByLabel("Staff field 1").selectOption("Cadre");
   await panel().getByLabel("Cadres field 1").selectOption("Cadre_Name");
   await expect(panel().getByRole("status")).toContainText(
@@ -59,7 +60,7 @@ test("unmatched rows are reported, and keys with other names can be paired by ha
 });
 
 test("a table with several rows per key is refused, and names the repeats", async () => {
-  await sheetButton("Movements").dragTo(canvas());
+  await sheetButton("Movements").dragTo(card("Staff"));
   await panel().getByLabel("Staff field 1").selectOption("Staff_ID");
   await panel().getByLabel("Movements field 1").selectOption("Staff_ID");
   await expect(panel().getByRole("status")).toContainText(
@@ -102,9 +103,22 @@ test("renaming Staff's Region frees the name: the Facilities pill follows to Reg
   await expect(statusBar(page)).toContainText("2 marks");
 });
 
-test("a table dropped on a related card hangs from it, as in Tableau", async () => {
+test("a dragged table connects to the closest related card, shown while dragging", async () => {
   await page.getByRole("tab", { name: "Data Source" }).click();
-  await sheetButton("Regions").dragTo(page.locator('[data-table-card="Facilities"]'));
+  // Released beside Facilities, not on it: the closest table in the tree still wins
+  const facilities = await card("Facilities").boundingBox();
+  if (!facilities) throw new Error("Facilities card not drawn");
+  await sheetButton("Regions").hover();
+  await page.mouse.down();
+  // A small move starts the browser's drag; the next moves are dragover events on the canvas
+  const start = await sheetButton("Regions").boundingBox();
+  if (!start) throw new Error("Regions sheet not listed");
+  await page.mouse.move(start.x + 20, start.y + 20);
+  const target = { x: facilities.x + facilities.width + 40, y: facilities.y + 10 };
+  await page.mouse.move(target.x, target.y, { steps: 8 });
+  await page.mouse.move(target.x + 1, target.y);
+  await expect(page.locator('[data-drop-target] [data-table-card="Facilities"]')).toBeVisible();
+  await page.mouse.up();
   await expect(panel().getByLabel("Relate Regions to")).toHaveValue(/t_/);
   await expect(panel().getByRole("heading")).toHaveText("Facilities and Regions");
   await expect(panel().getByLabel("Facilities field 1")).toHaveValue("Region");
@@ -117,15 +131,16 @@ test("a table dropped on a related card hangs from it, as in Tableau", async () 
 });
 
 test("a facility-level table with several rows per facility is refused until phase 2", async () => {
-  await sheetButton("Establishment").dragTo(page.locator('[data-table-card="Facilities"]'));
+  await sheetButton("Establishment").dragTo(card("Facilities"));
   await expect(panel().getByRole("status")).toContainText(
     "Establishment has more than one row for PF001 (2 rows)",
   );
   await panel().getByRole("button", { name: "Close" }).click();
 });
 
-test("removing a relationship takes its fields off the worksheet", async () => {
+test("removing a relationship takes its fields off the worksheet, and moves no card", async () => {
   await page.getByRole("tab", { name: "Data Source" }).click();
+  const regionsBefore = await card("Regions").boundingBox();
   await page.getByRole("button", { name: "Relationship: Staff and Facilities" }).click();
   await panel().getByRole("button", { name: "Remove relationship" }).click();
   await expect(panel().getByRole("alert")).toContainText(
@@ -134,7 +149,13 @@ test("removing a relationship takes its fields off the worksheet", async () => {
   await panel().getByRole("alert").getByRole("button", { name: "Remove relationship" }).click();
   await page.getByRole("tab", { name: "Sheet 1" }).click();
   await expect(columns().getByText("Region", { exact: true })).toHaveCount(0);
-  // Regions hung from Facilities, so it left the view too
+  // Facilities keeps its place with a "!"; Regions stays under it, still related to it
   await page.getByRole("tab", { name: "Data Source" }).click();
-  await expect(page.getByRole("button", { name: "Relationship: Staff and Regions" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Relationship: Staff and Facilities" })).toHaveText(
+    "!",
+  );
+  await expect(
+    page.getByRole("button", { name: "Relationship: Facilities and Regions" }),
+  ).toHaveText("+");
+  await expect.poll(() => card("Regions").boundingBox()).toEqual(regionsBefore);
 });

@@ -5,8 +5,15 @@
 import type { Field } from "./types";
 import { quoteIdent } from "./query/sql";
 
-// id is also the DuckDB table name (t_1, t_2, ...); name is what the user sees
-export type SourceTable = { id: string; name: string; fields: Field[]; rowCount: number };
+// id is also the DuckDB table name (t_1, t_2, ...); name is what the user sees. parentId is the
+// card it hangs from on the canvas, kept while it has no relationship, as Tableau keeps it.
+export type SourceTable = {
+  id: string;
+  name: string;
+  fields: Field[];
+  rowCount: number;
+  parentId?: string;
+};
 
 // Joins a table (the child) to one already in the tree (its parent); keys name a column on each
 // side. A table has at most one parent, so the relationships form a tree under the main table.
@@ -25,7 +32,8 @@ export type Relationship = RelationshipDraft & { parentUnique: boolean; childUni
 export type DataSource = { name: string; tables: SourceTable[]; relationships: Relationship[] };
 
 // Relationships parent before child, walking down from the main table, so every join's parent
-// is already in the query. Siblings keep the order they were related in.
+// is already in the query. Siblings keep the order they were related in. A relationship below
+// a table that isn't related isn't reached, so it stays saved but out of the view.
 export function treeOrder(source: DataSource): Relationship[] {
   const ordered: Relationship[] = [];
   const queue = [source.tables[0].id];
@@ -40,11 +48,28 @@ export function treeOrder(source: DataSource): Relationship[] {
   return ordered;
 }
 
-// A table and every table below it in the tree
+// The card a table hangs from on the canvas, related or not. The main table hangs from nothing.
+export function parentOf(source: DataSource, table: SourceTable): string | undefined {
+  const main = source.tables[0];
+  if (table.id === main.id) return undefined;
+  const relationship = source.relationships.find((r) => r.tableId === table.id);
+  const parentId = relationship?.parentId ?? table.parentId;
+  if (parentId && source.tables.some((t) => t.id === parentId)) return parentId;
+  return main.id;
+}
+
+// A table and every table hanging below it on the canvas, related or not
 export function subtreeIds(source: DataSource, tableId: string): Set<string> {
   const ids = new Set([tableId]);
-  for (const relationship of treeOrder(source)) {
-    if (ids.has(relationship.parentId)) ids.add(relationship.tableId);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const table of source.tables) {
+      const parentId = parentOf(source, table);
+      if (ids.has(table.id) || !parentId || !ids.has(parentId)) continue;
+      ids.add(table.id);
+      grew = true;
+    }
   }
   return ids;
 }

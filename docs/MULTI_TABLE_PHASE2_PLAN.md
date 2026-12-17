@@ -66,7 +66,8 @@ marks:  primary table's result LEFT JOIN each other table's result
 - `type Model = { source: DataSource; columns: ViewColumn[] }`. `modelOf(source)` builds it once, and `oneTableModel(fields, table = "data")` serves tests and the single-table case.
 - `relationFor(model, { base: tableId | null, fields: Field[] }): { sql: string; repeats: boolean }`. It finds every table the fields live in, takes the union of their tree paths from `base`, and LEFT JOINs outward from `base` in path order. It projects `base.rowid AS __row` and each field under its view name. `base: null` (dimension-only use) roots the join at the tables' lowest common ancestor.
 - `repeats` is true when any edge on the path repeats rows, per "How a query is built".
-- `tableOf(model, field)` gives a field's table id, and fails loudly for a field not in the model.
+- Paths use only `treeOrder(source)`, the relationships reachable from the main table, never `source.relationships` directly. A relationship left behind by unrelating a parent stays saved but isn't reachable, so it isn't joined. `SourceTable.parentId` is the canvas layout and isn't read here.
+- `tableOf(model, field)` gives a field's table id, and fails loudly for a field not in the model or in a table that isn't reachable.
 - Tests on MOH-shaped tables:
   - Staff + Facilities joins those two only.
   - Staff + Cadres + Movements joins three, with `repeats` true.

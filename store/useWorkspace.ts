@@ -8,6 +8,7 @@ import {
   relateTable,
   removeTable,
   renameColumn,
+  placeTable,
   unrelateTable,
 } from "@/lib/duckdb/load";
 import {
@@ -79,6 +80,7 @@ type State = {
   // Relating adds the table's fields; changing or removing a relationship can rename or drop them
   relateTable: (relationship: RelationshipDraft) => Promise<void>;
   unrelateTable: (tableId: string) => Promise<void>;
+  placeTable: (tableId: string, parentId: string) => Promise<void>;
   setFieldFormat: (name: string, format: FieldFormat | null) => void;
   updateField: (name: string, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;
   // Renames the column and every use of it on every sheet; throws on an empty or taken name
@@ -441,6 +443,12 @@ export const useWorkspace = create<State>((set, get) => ({
     set((state) => applySourceChange(state, opened));
   },
 
+  // Only where the card sits: no field changes, so nothing else to update
+  placeTable: async (tableId, parentId) => {
+    const opened = await placeTable(tableId, parentId);
+    set({ dataSource: opened.source });
+  },
+
   // Changing a field's type or role isn't undoable (it rewrites the data); history resets
   // A type change rewrites the column in DuckDB first; the store changes only once that worked
   updateField: async (name, patch) => {
@@ -731,7 +739,8 @@ export const useWorkspace = create<State>((set, get) => ({
 
       // Hiding the sheet on screen opens a dashboard that shows it, so a tab stays selected
       let activeDashboardId = state.activeDashboardId;
-      const hidesOpenSheet = hidden && activeDashboardId === null && targets.includes(state.activeSheetId);
+      const hidesOpenSheet =
+        hidden && activeDashboardId === null && targets.includes(state.activeSheetId);
       if (hidesOpenSheet) {
         const showing = state.dashboards.find((d) => sheetIdsOf(d).includes(state.activeSheetId));
         if (showing) activeDashboardId = showing.id;

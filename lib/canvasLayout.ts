@@ -1,8 +1,8 @@
 // Where each table sits on the canvas, laid out like Tableau's: the main table on the left, each
-// table one column right of its parent, a parent centred on its children. Tables that aren't
-// related come last, hanging from the main table.
+// table one column right of the card it hangs from, a parent centred on its children. A table
+// without a relationship stays where it was dropped; its line is dashed.
 
-import { type DataSource, treeOrder } from "./dataSource";
+import { type DataSource, parentOf } from "./dataSource";
 
 export type CardPlace = { tableId: string; column: number; row: number };
 export type CanvasLine = { parentId: string; childId: string; related: boolean };
@@ -10,10 +10,16 @@ export type CanvasLine = { parentId: string; childId: string; related: boolean }
 export function canvasLayout(source: DataSource) {
   const main = source.tables[0];
   const children = new Map<string, string[]>();
-  for (const relationship of treeOrder(source)) {
-    const list = children.get(relationship.parentId) ?? [];
-    list.push(relationship.tableId);
-    children.set(relationship.parentId, list);
+  const lines: CanvasLine[] = [];
+  // Siblings in the order they were added, so relating or unrelating never moves a card
+  for (const table of source.tables) {
+    const parentId = parentOf(source, table);
+    if (!parentId) continue;
+    const list = children.get(parentId) ?? [];
+    list.push(table.id);
+    children.set(parentId, list);
+    const related = source.relationships.some((r) => r.tableId === table.id);
+    lines.push({ parentId, childId: table.id, related });
   }
 
   const cards: CardPlace[] = [];
@@ -33,19 +39,6 @@ export function canvasLayout(source: DataSource) {
     return row;
   };
   place(main.id, 0);
-
-  const lines: CanvasLine[] = treeOrder(source).map((r) => ({
-    parentId: r.parentId,
-    childId: r.tableId,
-    related: true,
-  }));
-  const placed = new Set(cards.map((c) => c.tableId));
-  for (const table of source.tables) {
-    if (placed.has(table.id)) continue;
-    cards.push({ tableId: table.id, column: 1, row: nextRow });
-    nextRow += 1;
-    lines.push({ parentId: main.id, childId: table.id, related: false });
-  }
 
   const columns = Math.max(...cards.map((c) => c.column)) + 1;
   return { cards, lines, rows: nextRow, columns };

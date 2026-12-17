@@ -7,6 +7,7 @@ import {
   buildViewSql,
   columnOf,
   type DataSource,
+  parentOf,
   type Relationship,
   type RelationshipDraft,
   type SourceTable,
@@ -156,14 +157,18 @@ export function removeTable(id: string): Promise<Opened> {
         `${current.tables[0].name} is the main table: remove the other tables first.`,
       );
     }
-    // Tables below it lose their way to the main table, so they stay but aren't related
-    const below = subtreeIds(current, id);
+    // Tables hanging from it move up to its own parent, unrelated; the rest keep their place
+    const removed = current.tables.find((t) => t.id === id);
+    const newParent = removed ? parentOf(current, removed) : undefined;
+    const tables = current.tables
+      .filter((t) => t.id !== id)
+      .map((t) => (parentOf(current, t) === id ? { ...t, parentId: newParent } : t));
     const conn = await (await getDb()).connect();
     try {
       const opened = await replaceSource(conn, {
         ...current,
-        tables: current.tables.filter((t) => t.id !== id),
-        relationships: current.relationships.filter((r) => !below.has(r.tableId)),
+        tables,
+        relationships: current.relationships.filter((r) => r.tableId !== id && r.parentId !== id),
       });
       await conn.query(`DROP TABLE ${quoteIdent(id)}`);
       return opened;
@@ -282,9 +287,9 @@ export function checkRelationship(relationship: RelationshipDraft): Promise<Rela
   });
 }
 
-// The parent must already hang from the main table, and not from the child itself. Keys must
-// have the same type, and the child at most one row per key: a second row would repeat the
-// parent's rows and inflate every total.
+// The parent can't hang below the child. Keys must have the same type, and the child at most one
+// row per key: a second row would repeat the parent's rows and inflate every total. A parent
+// that isn't related yet is allowed: the relationship waits, out of the view, until it is.
 async function check(
   conn: AsyncDuckDBConnection,
   current: DataSource,
@@ -296,12 +301,8 @@ async function check(
   if (!parent || !child) throw new Error("That table isn't in the data source any more.");
   if (child.id === current.tables[0].id) throw new Error("The main table can't hang from another.");
 
-  // Without the child's own relationship, its subtree is what can't become its parent
-  const withoutChild = current.relationships.filter((r) => r.tableId !== child.id);
-  const inTree = new Set([current.tables[0].id, ...withoutChild.map((r) => r.tableId)]);
-  const below = subtreeIds(current, child.id);
-  if (!inTree.has(parent.id) || below.has(parent.id)) {
-    const problem = `${parent.name} isn't related to ${current.tables[0].name} yet. Relate it first.`;
+  if (subtreeIds(current, child.id).has(parent.id)) {
+    const problem = `${parent.name} hangs below ${child.name}, so it can't be its parent.`;
     return { problem, unmatched: 0, parentUnique: false };
   }
   if (relationship.keys.length === 0) return pick;
@@ -369,12 +370,13 @@ export function relateTable(draft: RelationshipDraft): Promise<Opened> {
 
       const wasRelated = current.relationships.some((r) => r.tableId === relationship.tableId);
       const tables = current.tables.map((table) => {
-        if (wasRelated || table.id !== relationship.tableId) return table;
+        if (table.id !== relationship.tableId) return table;
+        if (wasRelated) return { ...table, parentId: draft.parentId };
         const fields = table.fields.map((f) => {
           if (f.type === "number") return { ...f, role: "dimension" as const };
           return f;
         });
-        return { ...table, fields };
+        return { ...table, fields, parentId: draft.parentId };
       });
       // Editing keeps the relationship's place, so the other tables' field names don't move
       let relationships = current.relationships.map((r) =>
@@ -394,13 +396,35 @@ export function unrelateTable(tableId: string): Promise<Opened> {
     const current = source;
     const conn = await (await getDb()).connect();
     try {
-      // Tables below it lose their way to the main table too
-      const below = subtreeIds(current, tableId);
-      const relationships = current.relationships.filter((r) => !below.has(r.tableId));
-      return await replaceSource(conn, { ...current, relationships });
+      // The card stays where it hangs, and so do the tables below it with their relationships:
+      // they leave the view until this one is related again, or the user removes them
+      const relationship = current.relationships.find((r) => r.tableId === tableId);
+      const tables = current.tables.map((t) =>
+        t.id === tableId && relationship ? { ...t, parentId: relationship.parentId } : t,
+      );
+      const relationships = current.relationships.filter((r) => r.tableId !== tableId);
+      return await replaceSource(conn, { ...current, tables, relationships });
     } finally {
       await conn.close();
     }
+  });
+}
+
+// Hangs a table that has no relationship from another card, where it was dropped. Only the
+// canvas changes: the view and its version stay as they are.
+export function placeTable(tableId: string, parentId: string): Promise<Opened> {
+  return oneAtATime(async () => {
+    if (!source) throw new Error("No data source is open.");
+    const current = source;
+    const related = current.relationships.some((r) => r.tableId === tableId);
+    const ownCard = subtreeIds(current, tableId).has(parentId);
+    if (related || ownCard || tableId === current.tables[0].id) {
+      return { source: current, dataset: datasetOf(current) };
+    }
+    const tables = current.tables.map((t) => (t.id === tableId ? { ...t, parentId } : t));
+    const next = { ...current, tables };
+    source = next;
+    return { source: next, dataset: datasetOf(next) };
   });
 }
 

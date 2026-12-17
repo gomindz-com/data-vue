@@ -35,7 +35,8 @@ describe("canvasLayout", () => {
     expect(at("cadres")).toEqual({ tableId: "cadres", column: 1, row: 0 });
     expect(at("facilities")).toEqual({ tableId: "facilities", column: 1, row: 1 });
     expect(at("establishment")).toEqual({ tableId: "establishment", column: 2, row: 1 });
-    expect(at("staff")).toEqual({ tableId: "staff", column: 0, row: 0.5 });
+    // Staff centres on all three cards hanging from it, the unrelated one included
+    expect(at("staff")).toEqual({ tableId: "staff", column: 0, row: 1 });
     expect(at("movements")).toEqual({ tableId: "movements", column: 1, row: 2 });
     expect(lines.find((l) => l.childId === "movements")).toEqual({
       parentId: "staff",
@@ -43,5 +44,24 @@ describe("canvasLayout", () => {
       related: false,
     });
     expect({ rows, columns }).toEqual({ rows: 3, columns: 3 });
+  });
+
+  it("keeps an unrelated table under the card it was dropped by, in the order tables were added", () => {
+    const establishment = { ...table("establishment", "Establishment"), parentId: "facilities" };
+    const source: DataSource = {
+      name: "MOH",
+      tables: [table("staff", "Staff"), table("facilities", "Facilities"), establishment],
+      relationships: [],
+    };
+    const { cards, lines } = canvasLayout(source);
+    expect(cards.find((c) => c.tableId === "establishment")).toEqual({
+      tableId: "establishment",
+      column: 2,
+      row: 0,
+    });
+    expect(lines.map((l) => `${l.parentId}>${l.childId}:${l.related}`)).toEqual([
+      "staff>facilities:false",
+      "facilities>establishment:false",
+    ]);
   });
 });

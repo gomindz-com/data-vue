@@ -3,12 +3,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
 import { createTestDb } from "@/test/duckdb";
+import { type DataSource, parentOf } from "@/lib/dataSource";
 import {
   type Opened,
   addRows,
   changeField,
   checkRelationship,
   openRows,
+  placeTable,
   relateTable,
   removeTable,
   renameColumn,
@@ -236,24 +238,68 @@ describe("a tree of relationships", () => {
     expect(chained.source.relationships[0].parentUnique).toBe(false);
   });
 
-  it("unrelating a table takes the tables below it out of the view too", async () => {
-    const { facilitiesId } = await openChain();
+  const parentIdOf = (source: DataSource, id: string) => {
+    const table = source.tables.find((t) => t.id === id);
+    return table ? parentOf(source, table) : undefined;
+  };
+
+  it("unrelating a table keeps it and the tables below it in place; they leave the view until it's related again", async () => {
+    const { staffId, facilitiesId, districtsId } = await openChain();
     const unrelated = await unrelateTable(facilitiesId);
-    expect(unrelated.source.relationships).toHaveLength(0);
+    expect(unrelated.source.relationships.map((r) => r.tableId)).toEqual([districtsId]);
+    expect(parentIdOf(unrelated.source, facilitiesId)).toBe(staffId);
+    expect(parentIdOf(unrelated.source, districtsId)).toBe(facilitiesId);
     expect(unrelated.dataset.fields.map((f) => f.name)).not.toContain("Region");
+
+    const related = await relateTable({
+      parentId: staffId,
+      tableId: facilitiesId,
+      keys: [{ parent: "Facility_ID", child: "Facility_ID" }],
+    });
+    expect(related.dataset.fields.map((f) => f.name)).toContain("Region");
   });
 
-  it("refuses a parent that isn't related yet", async () => {
+  it("relates to a parent that isn't related yet; it waits out of the view", async () => {
     await openRows("moh.xlsx", "Staff", staffWithKeys);
     await addRows("Facilities", facilities);
     const opened = await addRows("Districts", districts);
-    const [, facilitiesId, districtsId] = opened.source.tables.map((t) => t.id);
-    const result = await checkRelationship({
+    const [staffId, facilitiesId, districtsId] = opened.source.tables.map((t) => t.id);
+    const waiting = await relateTable({
       parentId: facilitiesId,
       tableId: districtsId,
       keys: [{ parent: "District", child: "District" }],
     });
-    expect(result.problem).toMatch(/Facilities isn't related to Staff yet/);
+    expect(waiting.dataset.fields.map((f) => f.name)).not.toContain("Region");
+    const joined = await relateTable({
+      parentId: staffId,
+      tableId: facilitiesId,
+      keys: [{ parent: "Facility_ID", child: "Facility_ID" }],
+    });
+    expect(joined.dataset.fields.map((f) => f.name)).toContain("Region");
+    expect(joined.dataset.rowCount).toBe(3);
+  });
+
+  it("refuses a parent that hangs below the table", async () => {
+    const { facilitiesId, districtsId } = await openChain();
+    const result = await checkRelationship({
+      parentId: districtsId,
+      tableId: facilitiesId,
+      keys: [{ parent: "District", child: "District" }],
+    });
+    expect(result.problem).toMatch(/Districts hangs below Facilities/);
+  });
+
+  it("a dropped table hangs from its card unrelated; removing that card moves it up a level", async () => {
+    await openRows("moh.xlsx", "Staff", staffWithKeys);
+    await addRows("Facilities", facilities);
+    const opened = await addRows("Districts", districts);
+    const [staffId, facilitiesId, districtsId] = opened.source.tables.map((t) => t.id);
+    const placed = await placeTable(districtsId, facilitiesId);
+    expect(parentIdOf(placed.source, districtsId)).toBe(facilitiesId);
+    expect(placed.source.relationships).toHaveLength(0);
+
+    const removed = await removeTable(facilitiesId);
+    expect(parentIdOf(removed.source, districtsId)).toBe(staffId);
   });
 
   it("refuses a new type for a key: '01' and '1' would both become 1 and repeat rows", async () => {

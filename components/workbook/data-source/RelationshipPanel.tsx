@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { IconLink, IconX } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { type DataSource, type SourceTable, subtreeIds } from "@/lib/dataSource";
+import { type DataSource, parentOf, type SourceTable, subtreeIds } from "@/lib/dataSource";
 import { checkRelationship } from "@/lib/duckdb/load";
 import { useWorkspace } from "@/store/useWorkspace";
 import RelationshipKeys, { type KeyPair } from "./RelationshipKeys";
@@ -40,15 +40,15 @@ export default function RelationshipPanel(props: Props) {
   const child = source.tables.find((t) => t.id === tableId);
   const existing = source.relationships.find((r) => r.tableId === tableId);
 
-  // Any table already hanging from the main table, except this one and the tables below it
+  // Any other card, except the tables hanging below this one
   const below = subtreeIds(source, tableId);
-  const inTree = new Set([main.id, ...source.relationships.map((r) => r.tableId)]);
-  const parents = source.tables.filter((t) => inTree.has(t.id) && !below.has(t.id));
+  const parents = source.tables.filter((t) => !below.has(t.id));
 
   const [parentId, setParentId] = useState(() => {
     if (existing) return existing.parentId;
     if (props.parentId && parents.some((t) => t.id === props.parentId)) return props.parentId;
-    return main.id;
+    // Otherwise the card it hangs from on the canvas
+    return (child && parentOf(source, child)) ?? main.id;
   });
   const parent = parents.find((t) => t.id === parentId) ?? main;
   const [pairs, setPairs] = useState<KeyPair[]>(() => {
