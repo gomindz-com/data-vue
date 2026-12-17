@@ -203,7 +203,9 @@ async function clickEveryShowMeType() {
   const buttons = showMe.locator("button[aria-pressed]");
   const names: string[] = [];
   for (const button of await buttons.all()) {
-    if (await button.isEnabled()) names.push((await button.getAttribute("aria-label")) ?? "");
+    if ((await button.getAttribute("aria-disabled")) !== "true") {
+      names.push((await button.getAttribute("aria-label")) ?? "");
+    }
   }
   // Pie and treemap keep one dimension and the card none, dropping the rest, so they go last
   const dropped = (name: string) => {
@@ -256,6 +258,16 @@ test("highlight table of Profit: losses and gains on a diverging ramp", async ()
   await expect(heatmap.locator('[data-mark][fill*="--div-neg"]')).toHaveCount(12);
   await expect(heatmap.locator('[data-mark][fill*="--div-pos"]')).toHaveCount(64);
   await expect(heatmap.getByText("0", { exact: true })).toBeVisible();
+});
+
+test("Show Me names what each type needs, by field kind", async () => {
+  await page.getByRole("button", { name: "Highlight table" }).hover();
+  await expect(page.getByText("For Highlight table try:")).toBeVisible();
+  const hint = page.getByRole("list").filter({ hasText: "Dimensions" });
+  await expect(hint).toContainText("2Dimensions");
+  await expect(hint).toContainText("1Measure");
+  await page.getByRole("button", { name: "Lines (continuous)" }).hover();
+  await expect(page.getByText("Date", { exact: true })).toBeVisible();
 });
 
 // Acceptance view 7: Region bars labelled with Sales, sorted largest first from the axis

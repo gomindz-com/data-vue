@@ -79,3 +79,17 @@ test("Salary bars labelled with Movements (Count)", async () => {
   await expect(statusBar(page)).toContainText("SUM(Monthly_Salary): 136,000");
   await expect(page.locator("[data-mark-label]")).toHaveText(["1", "1", "2"]);
 });
+
+test("a measure filter on shared marks: the total counts each staff member once", async () => {
+  await newSheet(page);
+  await drag(page, "Movement_Type", "Columns");
+  await drag(page, "Monthly_Salary", "Rows");
+  await drag(page, "Movements (Count)", "Filters");
+  await expect(page.getByText("Filter SUM(Movements (Count))")).toBeVisible();
+  await page.getByLabel("At least").fill("1");
+  await page.keyboard.press("Escape");
+  // The no-movement mark drops. Transfer In 26,000, Transfer Out 12,000 and Exit 11,000 add up
+  // to 49,000, but PS0001 is in both transfers: 12,000 + 14,000 + 11,000
+  await expect(statusBar(page)).toContainText("3 marks");
+  await expect(statusBar(page)).toContainText("SUM(Monthly_Salary): 37,000");
+});

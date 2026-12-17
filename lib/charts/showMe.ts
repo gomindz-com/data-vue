@@ -31,22 +31,87 @@ export type ShowMeType =
   | "heatmap"
   | "scatter";
 
-export const SHOW_ME: { type: ShowMeType; name: string; needs: string }[] = [
-  { type: "text", name: "Text table", needs: "1 or more dimensions, 1 or more measures" },
-  { type: "bar", name: "Vertical bars", needs: "1 or more dimensions, 1 or more measures" },
-  { type: "hbar", name: "Horizontal bars", needs: "1 or more dimensions, 1 or more measures" },
-  { type: "stacked", name: "Stacked bars", needs: "2 or more dimensions, 1 or more measures" },
-  { type: "sidebyside", name: "Side-by-side bars", needs: "2 or more dimensions, 1 or more measures" },
-  { type: "circles", name: "Circle view", needs: "1 or more dimensions, 1 or more measures" },
-  { type: "sidecircles", name: "Side-by-side circles", needs: "2 or more dimensions, 1 or more measures" },
-  { type: "line", name: "Lines (continuous)", needs: "1 date, 1 or more measures" },
-  { type: "line-discrete", name: "Lines (discrete)", needs: "1 date, 1 or more measures" },
-  { type: "area", name: "Area (continuous)", needs: "1 date, 1 or more measures" },
-  { type: "pie", name: "Pie chart", needs: "1 dimension (not a date), 1 measure as SUM or COUNT" },
-  { type: "treemap", name: "Treemap", needs: "1 dimension (not a date), 1 measure as SUM or COUNT" },
-  { type: "heatmap", name: "Highlight table", needs: "2 dimensions, 1 measure" },
-  { type: "scatter", name: "Scatter plot", needs: "2 or more measures" },
-  { type: "card", name: "Card (one number)", needs: "1 measure on Label, no dimensions" },
+// What a type needs, as Tableau's Show Me words it: "1 or more Dimensions", each kind in its color.
+// Dates count as dimensions in Tableau's hint too, but are named so a line chart's need is clear.
+export type ShowMeNeed = { count: string; kind: "dimension" | "measure" | "date" };
+
+const need = (count: string, kind: ShowMeNeed["kind"]): ShowMeNeed => ({ count, kind });
+
+export const SHOW_ME: { type: ShowMeType; name: string; needs: ShowMeNeed[]; note?: string }[] = [
+  {
+    type: "text",
+    name: "Text table",
+    needs: [need("1 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "bar",
+    name: "Vertical bars",
+    needs: [need("1 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "hbar",
+    name: "Horizontal bars",
+    needs: [need("1 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "stacked",
+    name: "Stacked bars",
+    needs: [need("2 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "sidebyside",
+    name: "Side-by-side bars",
+    needs: [need("2 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "circles",
+    name: "Circle view",
+    needs: [need("1 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "sidecircles",
+    name: "Side-by-side circles",
+    needs: [need("2 or more", "dimension"), need("1 or more", "measure")],
+  },
+  {
+    type: "line",
+    name: "Lines (continuous)",
+    needs: [need("1", "date"), need("1 or more", "measure")],
+  },
+  {
+    type: "line-discrete",
+    name: "Lines (discrete)",
+    needs: [need("1", "date"), need("1 or more", "measure")],
+  },
+  {
+    type: "area",
+    name: "Area (continuous)",
+    needs: [need("1", "date"), need("1 or more", "measure")],
+  },
+  {
+    type: "pie",
+    name: "Pie chart",
+    needs: [need("1", "dimension"), need("1", "measure")],
+    note: "The dimension can't be a date; the measure is a SUM or COUNT.",
+  },
+  {
+    type: "treemap",
+    name: "Treemap",
+    needs: [need("1", "dimension"), need("1", "measure")],
+    note: "The dimension can't be a date; the measure is a SUM or COUNT.",
+  },
+  {
+    type: "heatmap",
+    name: "Highlight table",
+    needs: [need("2", "dimension"), need("1", "measure")],
+  },
+  { type: "scatter", name: "Scatter plot", needs: [need("2 or more", "measure")] },
+  {
+    type: "card",
+    name: "Card (one number)",
+    needs: [need("1", "measure")],
+    note: "On Label, with no dimensions.",
+  },
 ];
 
 type Used = { pill: Pill; field: Field };

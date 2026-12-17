@@ -56,8 +56,8 @@ export type PaneCellRow = CellRow & { pane: string };
 
 // How the status bar totals a measure. "marks": add up what's drawn. "data": a related table
 // splits the measure's rows across marks, so adding them up would overcount; the total is read
-// from the data instead. "none": that split plus a measure filter has no total to read.
-export type MeasureTotal = { from: "marks" } | { from: "data"; value: number } | { from: "none" };
+// from the data instead, over the marks that pass any measure filter.
+export type MeasureTotal = { from: "marks" } | { from: "data"; value: number };
 
 // Everything one chart needs, computed together so a stale result never mixes with a new one
 export type ChartView = {

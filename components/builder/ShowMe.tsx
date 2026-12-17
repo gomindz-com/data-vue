@@ -10,10 +10,28 @@ import {
   available,
   currentType,
   layout,
+  type ShowMeNeed,
   type ShowMeType,
 } from "@/lib/charts/showMe";
 import { cn } from "@/lib/utils";
 import ShowMeThumb from "./ShowMeThumb";
+
+// Dates are dimensions, so they wear the dimension color, as in Tableau's Data pane
+const KIND_STYLE: Record<ShowMeNeed["kind"], string> = {
+  dimension: "bg-dimension text-dimension-foreground",
+  date: "bg-dimension text-dimension-foreground",
+  measure: "bg-measure text-measure-foreground",
+};
+const KIND_NAME: Record<ShowMeNeed["kind"], string> = {
+  dimension: "Dimension",
+  date: "Date",
+  measure: "Measure",
+};
+// "1 Measure", "2 or more Dimensions"
+function kindName(n: ShowMeNeed): string {
+  if (n.count === "1") return KIND_NAME[n.kind];
+  return `${KIND_NAME[n.kind]}s`;
+}
 
 export default function ShowMe() {
   const spec = useWorkspace(selectSpec);
@@ -36,10 +54,13 @@ export default function ShowMe() {
             <button
               key={type}
               type="button"
-              disabled={!ok}
+              // aria-disabled, not disabled: a type that doesn't fit still shows its needs on hover
+              aria-disabled={!ok}
               aria-label={name}
               aria-pressed={current === type}
-              onClick={() => setSpec(layout(type, spec, dataset.fields))}
+              onClick={() => {
+                if (ok) setSpec(layout(type, spec, dataset.fields));
+              }}
               onMouseEnter={() => setHovered(type)}
               onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered(type)}
@@ -59,17 +80,21 @@ export default function ShowMe() {
 
       <div className="space-y-2 border-t px-3 py-3 text-[13px]">
         <p>
-          For <span className="font-medium text-brand">{focus.name}</span> use:
+          For <span className="font-medium text-brand">{focus.name}</span> try:
         </p>
-        <p className="text-muted-foreground">{focus.needs}</p>
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          <span className="rounded-full bg-dimension px-2.5 py-0.5 text-xs font-medium text-dimension-foreground">
-            Dimension
-          </span>
-          <span className="rounded-full bg-measure px-2.5 py-0.5 text-xs font-medium text-measure-foreground">
-            Measure
-          </span>
-        </div>
+        <ul className="space-y-1.5">
+          {focus.needs.map((n) => (
+            <li key={n.kind} className="flex items-center gap-2">
+              <span className="w-16 text-muted-foreground">{n.count}</span>
+              <span
+                className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", KIND_STYLE[n.kind])}
+              >
+                {kindName(n)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {focus.note && <p className="text-xs text-muted-foreground">{focus.note}</p>}
       </div>
     </div>
   );

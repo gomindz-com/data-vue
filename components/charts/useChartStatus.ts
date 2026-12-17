@@ -52,7 +52,7 @@ function statusOf(view: ChartView, formats: ChartFormats): ViewStatus | null {
   // Added up from the marks drawn: in panes those are the pane marks, which a measure filter
   // tests per pane, so the un-paned totals could differ.
   let total = "";
-  if (addsUp(plan.agg) && view.total.from !== "none") {
+  if (addsUp(plan.agg)) {
     let drawn = [grouped];
     if (plan.pane && panes) drawn = panes.panes.map((p) => p.data);
     let sum = 0;
@@ -85,7 +85,7 @@ function measureChartsStatus(
       for (const value of Object.values(s.values)) sum += value;
     }
     if (chart.total.from === "data") sum = chart.total.value;
-    if (addsUp(chart.agg) && chart.total.from !== "none") {
+    if (addsUp(chart.agg)) {
       const format = formats.measure(chart.field.name, chart.agg);
       totals.push(`${chart.agg.toUpperCase()}(${chart.field.name}): ${format.full(sum)}`);
     }

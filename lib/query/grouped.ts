@@ -28,9 +28,58 @@ export type GroupedInput = {
   labels?: Label[];
 };
 
+// The rows one part of a grouped query totals, from the base table joined to every table the
+// groups, conditions and dimension filters read: groups evaluated per row, then the part's own
+// columns. dedupe: one row per base row and mark (with its __row), when a join can repeat base rows.
+type RowsPart = { base: string; fields: Field[]; columns: Query[]; dedupe: boolean };
+
+function rowsOf(model: Model, input: GroupedInput, part: RowsPart): Query & { deduped: boolean } {
+  const conditions = input.conditions ?? [];
+  const rowFields = [
+    ...input.groups.flatMap((g) => g.fields),
+    ...conditions.flatMap((c) => c.fields),
+  ];
+  for (const filter of input.filters) {
+    if (filter.kind === "measure") continue;
+    const field = input.fields.find((f) => f.name === filter.field);
+    if (field) rowFields.push(field);
+  }
+
+  const relation = relationFor(model, { base: part.base, fields: [...rowFields, ...part.fields] });
+  const select: string[] = [];
+  const params: unknown[] = [];
+  const deduped = part.dedupe && relation.repeats;
+  if (deduped) select.push("__row");
+  for (const group of input.groups) {
+    select.push(`${group.expr.sql} AS ${quoteIdent(group.alias)}`);
+    params.push(...group.expr.params);
+  }
+  for (const column of part.columns) {
+    select.push(column.sql);
+    params.push(...column.params);
+  }
+
+  const keep: string[] = [];
+  for (const group of input.groups) {
+    if (!group.notNull) continue;
+    keep.push(`${group.expr.sql} IS NOT NULL`);
+    params.push(...group.expr.params);
+  }
+  for (const condition of conditions) {
+    keep.push(condition.expr.sql);
+    params.push(...condition.expr.params);
+  }
+  const filters = rowFilters(model, input.filters, input.fields);
+  keep.push(filters.sql);
+  params.push(...filters.params);
+
+  const keyword = deduped ? "SELECT DISTINCT" : "SELECT";
+  const sql = `${keyword} ${select.join(", ")} FROM ${relation.sql} ${where(keep)}`;
+  return { sql, params, deduped };
+}
+
 export function groupedQuery(model: Model, input: GroupedInput): Query {
   if (input.measures.length === 0) throw new Error("A grouped query needs a measure.");
-  const conditions = input.conditions ?? [];
   const labels = input.labels ?? [];
 
   // Measure filters are measures too, tested once every table's totals are joined
@@ -44,52 +93,6 @@ export function groupedQuery(model: Model, input: GroupedInput): Query {
     measures.push({ alias, field, agg: filter.agg });
     tests.push({ alias, field, min: filter.min, max: filter.max });
   }
-
-  // Groups, conditions and dimension filters read these fields, so their tables join every part
-  const rowFields = [
-    ...input.groups.flatMap((g) => g.fields),
-    ...conditions.flatMap((c) => c.fields),
-  ];
-  for (const filter of input.filters) {
-    if (filter.kind === "measure") continue;
-    const field = input.fields.find((f) => f.name === filter.field);
-    if (field) rowFields.push(field);
-  }
-
-  // The rows one part totals: groups evaluated per row, then the part's own columns.
-  // dedupe: one row per base row and mark, when a join can repeat base rows.
-  const innerRows = (base: string, fields: Field[], columns: Query[], dedupe: boolean): Query => {
-    const relation = relationFor(model, { base, fields: [...rowFields, ...fields] });
-    const select: string[] = [];
-    const params: unknown[] = [];
-    const distinct = dedupe && relation.repeats;
-    if (distinct) select.push("__row");
-    for (const group of input.groups) {
-      select.push(`${group.expr.sql} AS ${quoteIdent(group.alias)}`);
-      params.push(...group.expr.params);
-    }
-    for (const column of columns) {
-      select.push(column.sql);
-      params.push(...column.params);
-    }
-
-    const keep: string[] = [];
-    for (const group of input.groups) {
-      if (!group.notNull) continue;
-      keep.push(`${group.expr.sql} IS NOT NULL`);
-      params.push(...group.expr.params);
-    }
-    for (const condition of conditions) {
-      keep.push(condition.expr.sql);
-      params.push(...condition.expr.params);
-    }
-    const filters = rowFilters(model, input.filters, input.fields);
-    keep.push(filters.sql);
-    params.push(...filters.params);
-
-    const keyword = distinct ? "SELECT DISTINCT" : "SELECT";
-    return { sql: `${keyword} ${select.join(", ")} FROM ${relation.sql} ${where(keep)}`, params };
-  };
 
   // Measures by table, the first measure's table first
   const byTable = new Map<string, Measure[]>();
@@ -106,7 +109,12 @@ export function groupedQuery(model: Model, input: GroupedInput): Query {
     const measureFields = tableMeasures.map((m) => m.field);
     const names = new Set(measureFields.map((f) => f.name));
     const columns = [...names].map((name) => ({ sql: quoteIdent(name), params: [] }));
-    const inner = innerRows(table, measureFields, columns, true);
+    const inner = rowsOf(model, input, {
+      base: table,
+      fields: measureFields,
+      columns,
+      dedupe: true,
+    });
 
     // Per table: its measures totalled per mark
     const totals = tableMeasures.map((m) => `${aggExpr(m.agg, m.field)} AS ${quoteIdent(m.alias)}`);
@@ -121,12 +129,12 @@ export function groupedQuery(model: Model, input: GroupedInput): Query {
       sql: `${l.expr.sql} AS __l${i}`,
       params: l.expr.params,
     }));
-    const inner = innerRows(
-      tables[0],
-      labels.flatMap((l) => l.fields),
+    const inner = rowsOf(model, input, {
+      base: tables[0],
+      fields: labels.flatMap((l) => l.fields),
       columns,
-      false,
-    );
+      dedupe: false,
+    });
     const values = labels.map(
       (l, i) =>
         `CASE WHEN COUNT(DISTINCT __l${i}) = 1 THEN MIN(__l${i}) ELSE '*' END AS ${quoteIdent(l.alias)}`,
@@ -203,4 +211,39 @@ export function rowFilters(model: Model, filters: Filter[], fields: Field[]): Qu
     params.push(...ranking.params);
   }
   return { sql: conditions.filter((c) => c !== "").join(" AND "), params };
+}
+
+// One measure's total over the marks that pass every measure filter. Each row of the measure's
+// table counts once, however many of those marks it falls in: the status bar's total when marks
+// share rows (a staff member in two movement types).
+export function markTotalQuery(model: Model, input: GroupedInput & { measure: Measure }): Query {
+  const marks = groupedQuery(model, { ...input, measures: [input.measure], labels: [] });
+  const { field, agg } = input.measure;
+  const rows = rowsOf(model, input, {
+    base: tableOf(model, field),
+    fields: [field],
+    columns: [{ sql: quoteIdent(field.name), params: [] }],
+    dedupe: true,
+  });
+
+  // A row belongs to a passing mark when every group value matches one of the marks
+  let match = "";
+  if (input.groups.length > 0) {
+    const same = input.groups.map((g) => {
+      const alias = quoteIdent(g.alias);
+      return `m.${alias} IS NOT DISTINCT FROM r.${alias}`;
+    });
+    match = ` WHERE ${same.join(" AND ")}`;
+  }
+  const inMarks = `EXISTS (SELECT 1 FROM (${marks.sql}) m${match})`;
+
+  // Deduplicated rows repeat once per mark: keep each base row once before totalling
+  let counted = `SELECT r.${quoteIdent(field.name)} FROM (${rows.sql}) r WHERE ${inMarks}`;
+  if (rows.deduped) {
+    counted = `SELECT DISTINCT r.__row, r.${quoteIdent(field.name)} FROM (${rows.sql}) r WHERE ${inMarks}`;
+  }
+  return {
+    sql: `SELECT COALESCE(${aggExpr(agg, field)}, 0) AS value FROM (${counted})`,
+    params: [...rows.params, ...marks.params],
+  };
 }

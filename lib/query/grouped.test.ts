@@ -355,3 +355,23 @@ describe("Count measures", () => {
     expect(count([transfers])).toBe(2);
   });
 });
+
+describe("mark totals under a measure filter", () => {
+  it("Salary by Movement_Type with COUNT(Days) >= 1: each staff row once", () => {
+    const query = compile.compileMarkTotal({
+      dimension: field("Movement_Type"),
+      measure: field("Monthly_Salary"),
+      agg: "sum",
+      grain: "month",
+      keep: null,
+      filters: [{ kind: "measure", field: "Days", agg: "count", min: 1, max: null }],
+      fields,
+      model,
+      total: { field: field("Monthly_Salary"), agg: "sum" },
+    });
+    // Transfer In, Transfer Out and Exit pass; the no-movement mark has no Days. Their staff:
+    // PS0001 12000 (in two marks, once), PS0003 14000, PS0004's two rows 12500 each.
+    // The marks themselves add up to 63,000.
+    expect(db.run<Row>(query)[0].value).toBe(51000);
+  });
+});

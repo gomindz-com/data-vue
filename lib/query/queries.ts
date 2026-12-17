@@ -174,11 +174,16 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
   if (plan.color) markFields.push(plan.color);
   if (plan.pane) markFields.push(plan.pane.field);
   const hasMeasureFilter = filters.some((f) => f.kind === "measure");
+  let pane: { pane: Field; paneGrain: DateGrain } | undefined;
+  if (plan.pane) pane = { pane: plan.pane.field, paneGrain: plan.pane.grain };
   const totalOf = async (measure: Field, agg: AggFn): Promise<MeasureTotal> => {
     if (!addsUp(agg) || !splits(measure, markFields)) return { from: "marks" };
-    // The plain total ignores which marks a measure filter dropped
-    if (hasMeasureFilter) return { from: "none" };
-    const rows = await runQuery<{ value: number }>(compile.compileTotal({ ...source, measure, agg }));
+    // A measure filter drops marks, so the total is over the rows of the marks that pass
+    let query = compile.compileTotal({ ...source, measure, agg });
+    if (hasMeasureFilter) {
+      query = compile.compileMarkTotal({ ...series, pane, total: { field: measure, agg } });
+    }
+    const rows = await runQuery<{ value: number }>(query);
     return { from: "data", value: rows[0]?.value ?? 0 };
   };
   view.total = await totalOf(plan.measure, plan.agg);
