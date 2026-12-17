@@ -9,16 +9,19 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import ThemeToggle from "@/components/app/ThemeToggle";
 import Workspace from "@/components/builder/Workspace";
 import DashboardView from "@/components/dashboard/DashboardView";
 import { useWorkspace } from "@/store/useWorkspace";
 import DashboardTabs from "./DashboardTabs";
 import DataSourceTab from "./DataSourceTab";
+import HomeTabButton from "./HomeTabButton";
 import NewDashboardButton from "./NewDashboardButton";
 import NewSheetButton from "./NewSheetButton";
 import SheetTabs from "./SheetTabs";
 import StatusBar from "./StatusBar";
 import Toolbar from "./Toolbar";
+import { useUndoShortcuts } from "./useUndoShortcuts";
 
 const DATA_TAB = "data";
 
@@ -58,6 +61,8 @@ export default function WorkbookShell() {
   );
   // Which sheet or dashboard is open lives in the store; this only says whether the Data Source page covers it
   const [onDataSource, setOnDataSource] = useState(true);
+  // Here, not in the toolbar, so Ctrl+Z still works on the Data Source page where the toolbar is hidden
+  useUndoShortcuts();
 
   useEffect(() => {
     if (!dataset) router.replace("/");
@@ -88,7 +93,8 @@ export default function WorkbookShell() {
 
   return (
     <div className="flex h-screen flex-col bg-background">
-      <Toolbar view={view} onOpenSheet={() => setOnDataSource(false)} />
+      {/* The Data Source page has no use for sheet tools; undo and redo stay on the keyboard */}
+      {view !== "data" && <Toolbar view={view} onOpenSheet={() => setOnDataSource(false)} />}
 
       <Tabs
         value={tabValue}
@@ -112,6 +118,7 @@ export default function WorkbookShell() {
 
         {/* Sheet tabs along the bottom, like Tableau. The strip scrolls when there are many. */}
         <div className="flex h-8 shrink-0 items-stretch border-t bg-pane">
+          <HomeTabButton />
           <TabsList className="h-full min-w-0 justify-start overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0">
             <TabsTrigger value={DATA_TAB} className={tabClass}>
               <IconDatabase />
@@ -123,6 +130,9 @@ export default function WorkbookShell() {
           <NewSheetButton onOpenSheet={() => setOnDataSource(false)} />
           <NewDashboardButton onOpen={() => setOnDataSource(false)} />
           <SoonTabButton icon={IconPresentation} label="New story" />
+          <div className="ml-auto flex shrink-0 items-center border-l">
+            <ThemeToggle />
+          </div>
         </div>
       </Tabs>
 
