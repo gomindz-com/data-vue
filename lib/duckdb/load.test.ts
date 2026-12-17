@@ -9,11 +9,13 @@ import {
   addRows,
   changeField,
   checkRelationship,
+  exportTable,
   openRows,
   placeTable,
   relateTable,
   removeTable,
   renameColumn,
+  restoreSource,
   unrelateTable,
 } from "./load";
 
@@ -358,5 +360,84 @@ describe("a tree of relationships", () => {
     await expect(renameColumn(region, "District")).rejects.toThrow(
       /Districts already has a column called "District"/,
     );
+  });
+});
+
+describe("saving and restoring", () => {
+  const people = [
+    { Staff_ID: "S1", Hired: "2025-01-05", Active: true, Salary: 100.5 },
+    { Staff_ID: "S2", Hired: "2024-07-30", Active: false, Salary: 300 },
+  ];
+
+  // Every table of the current source as Parquet, as autosave keeps them
+  async function exportAll(source: DataSource) {
+    const saved = new Map<string, Uint8Array>();
+    for (const table of source.tables) saved.set(table.id, await exportTable(table.id));
+    return saved;
+  }
+
+  async function columnTypes(tableId: string) {
+    const described = await db.connection.query(`DESCRIBE ${tableId}`);
+    const types: Record<string, string> = {};
+    for (const row of described.toArray()) types[String(row.column_name)] = String(row.column_type);
+    return types;
+  }
+
+  it("brings tables back with their renamed columns, types and rows", async () => {
+    const opened = await openRows("people.json", "People", people);
+    const peopleId = opened.source.tables[0].id;
+    const renamed = await renameColumn({ tableId: peopleId, column: "Salary" }, "Pay");
+    const typesBefore = await columnTypes(peopleId);
+    const saved = await exportAll(renamed.source);
+
+    // Another workbook opens in between, as a fresh tab or a new file would leave DuckDB
+    await openRows("other.json", "Other", cadres);
+    const restored = await restoreSource(renamed.source, saved);
+
+    expect(restored.dataset.fields).toEqual(renamed.dataset.fields);
+    expect(await columnTypes(peopleId)).toEqual(typesBefore);
+    expect(typesBefore.Hired).toBe("DATE");
+    expect(typesBefore.Active).toBe("BOOLEAN");
+    const rows = await db.connection.query(`SELECT sum("Pay") AS total FROM ${peopleId}`);
+    expect(Number(rows.toArray()[0].total)).toBe(400.5);
+    // Only the restored tables are left: the other workbook's are gone, no temporary ones stay
+    const ids = restored.source.tables.map((t) => `${t.id}:BASE TABLE`);
+    expect(await tablesInDb()).toEqual(ids);
+  });
+
+  it("refuses a table that doesn't come back whole, and keeps the open data source", async () => {
+    const opened = await openRows("people.json", "People", people);
+    const saved = await exportAll(opened.source);
+    const tables = opened.source.tables.map((t) => ({ ...t, rowCount: t.rowCount + 1 }));
+
+    await expect(restoreSource({ ...opened.source, tables }, saved)).rejects.toThrow(
+      /didn't come back whole/,
+    );
+    const ids = opened.source.tables.map((t) => `${t.id}:BASE TABLE`);
+    expect(await tablesInDb()).toEqual(ids);
+    const salary = { tableId: opened.source.tables[0].id, column: "Salary" };
+    const after = await changeField(salary, { type: "number", role: "measure" });
+    expect(after.source.tables).toHaveLength(1);
+  });
+
+  it("refuses a table id that isn't ours before it names a file", async () => {
+    const opened = await openRows("people.json", "People", people);
+    const table = { ...opened.source.tables[0], id: "t_1'; DROP TABLE x; --" };
+    const saved = new Map([[table.id, new Uint8Array()]]);
+    await expect(restoreSource({ ...opened.source, tables: [table] }, saved)).rejects.toThrow(
+      /bad table id/,
+    );
+  });
+
+  it("numbers a table added after a restore past the restored ones", async () => {
+    const opened = await openRows("people.json", "People", people);
+    const added = await addRows("Facilities", facilities);
+    const saved = await exportAll(added.source);
+    const highest = Math.max(...added.source.tables.map((t) => Number(t.id.slice(2))));
+
+    await restoreSource(added.source, saved);
+    const more = await addRows("Cadres", cadres);
+    expect(more.source.tables.at(-1)?.id).toBe(`t_${highest + 1}`);
+    expect(opened.source.tables[0].id).toBe(more.source.tables[0].id);
   });
 });

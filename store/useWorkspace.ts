@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
+import type { SavedWorkbook } from "@/lib/persist/saved";
 import {
   type DataSource,
   type FieldRef,
@@ -61,6 +62,8 @@ type Snapshot = {
 type HistoryEntry = { before: Snapshot; after: Snapshot };
 
 type State = {
+  // One per opened workbook: autosave keys its saved tables and files by it
+  workbookId: string;
   // What lib/duckdb/load.ts last returned: the tables, and the view the charts read
   dataSource: DataSource | null;
   dataset: Dataset | null;
@@ -80,6 +83,8 @@ type State = {
   // A file opened from the start page (or another Excel sheet) starts a fresh workbook
   openDataSource: (opened: Opened) => void;
   // A table added to the data source; no field changes, so sheets and undo stay as they are
+  // The autosaved workbook, back as it was; undo starts empty
+  restoreWorkbook: (saved: SavedWorkbook, opened: Opened) => void;
   addTable: (opened: Opened) => void;
   // Its fields leave every sheet. Throws for the main table while other tables remain.
   removeTable: (id: string) => Promise<void>;
@@ -400,6 +405,7 @@ export function newPill(field: Field): Pill {
 const firstSheet = newSheet("Sheet 1");
 
 export const useWorkspace = create<State>((set, get) => ({
+  workbookId: "",
   dataSource: null,
   dataset: null,
   fieldFormats: {},
@@ -418,6 +424,7 @@ export const useWorkspace = create<State>((set, get) => ({
   openDataSource: (opened) => {
     const sheet = newSheet("Sheet 1");
     set({
+      workbookId: crypto.randomUUID(),
       dataSource: opened.source,
       dataset: opened.dataset,
       fieldFormats: {},
@@ -432,6 +439,23 @@ export const useWorkspace = create<State>((set, get) => ({
       lastEdit: null,
     });
   },
+
+  restoreWorkbook: (saved, opened) =>
+    set({
+      workbookId: saved.id,
+      dataSource: opened.source,
+      dataset: opened.dataset,
+      fieldFormats: saved.fieldFormats,
+      sheets: saved.sheets,
+      dashboards: saved.dashboards,
+      activeSheetId: saved.activeSheetId,
+      activeDashboardId: saved.activeDashboardId,
+      past: [],
+      future: [],
+      openFilter: null,
+      status: null,
+      lastEdit: null,
+    }),
 
   addTable: (opened) => set({ dataSource: opened.source, dataset: opened.dataset }),
 

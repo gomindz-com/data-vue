@@ -9,9 +9,9 @@ import {
   readOpenSheet,
 } from "./excel";
 
-// The data source's connections, as in Tableau: every file brought in, on the canvas or not.
-// Excel workbooks are kept by excel.ts; CSV and JSON files are kept here as the File itself.
-// Both live only in this tab's memory.
+// The data source's connections, as in Tableau: every file brought in, on the canvas or not, in
+// the order it came. Each is kept as the File itself, which autosave stores; an Excel file's
+// parsed workbook is kept by excel.ts as well. All of it lives in this tab's memory.
 const keptFiles = new Map<string, File>();
 
 function extensionOf(fileName: string) {
@@ -36,11 +36,11 @@ export async function loadFile(file: File): Promise<Opened> {
     throw new Error(`Unsupported file type: .${ext}`);
   }
   forgetConnections();
+  keptFiles.set(file.name, file);
   if (isExcelName(file.name)) {
     const rows = await readExcelRows(file);
     return openRows(file.name, firstSheetName(file.name), rows);
   }
-  keptFiles.set(file.name, file);
   return openPlainFile(file);
 }
 
@@ -72,16 +72,37 @@ export async function connectFile(picked: File): Promise<{ fileName: string; tab
   const fileName = freeFileName(picked.name);
   // The name travels with the File: it names the CSV or JSON table and keys the workbook
   const file = fileName === picked.name ? picked : new File([picked], fileName);
-  if (isExcelName(fileName)) return { fileName, tables: await openExcelWorkbook(file) };
+  if (isExcelName(fileName)) {
+    const sheets = await openExcelWorkbook(file);
+    keptFiles.set(fileName, file);
+    return { fileName, tables: sheets };
+  }
   keptFiles.set(fileName, file);
   return { fileName, tables: [fileName] };
 }
 
+// Brings back the Sources pane of a saved workbook: each file under its saved name, no numbering
+export async function restoreConnections(files: File[]): Promise<void> {
+  forgetConnections();
+  for (const file of files) {
+    if (isExcelName(file.name)) await openExcelWorkbook(file);
+    keptFiles.set(file.name, file);
+  }
+}
+
 // Every connection and its tables, in the order they were brought in
 export function connectionTables(): Map<string, string[]> {
-  const tables = openWorkbookSheets();
-  for (const fileName of keptFiles.keys()) tables.set(fileName, [fileName]);
+  const sheets = openWorkbookSheets();
+  const tables = new Map<string, string[]>();
+  for (const fileName of keptFiles.keys()) {
+    tables.set(fileName, sheets.get(fileName) ?? [fileName]);
+  }
   return tables;
+}
+
+// The connections' files, in order, for autosave to store
+export function connectionFiles(): File[] {
+  return [...keptFiles.values()];
 }
 
 // Adds a file to the open data source as another table; an Excel file adds its first sheet.

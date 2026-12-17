@@ -1,15 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { IconDatabase, IconPresentation, type Icon } from "@tabler/icons-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import ThemeToggle from "@/components/app/ThemeToggle";
+import OpenProgress from "@/components/home/OpenProgress";
 import Workspace from "@/components/builder/Workspace";
 import DashboardView from "@/components/dashboard/DashboardView";
 import { useWorkspace } from "@/store/useWorkspace";
@@ -21,6 +17,8 @@ import NewSheetButton from "./NewSheetButton";
 import SheetTabs from "./SheetTabs";
 import StatusBar from "./StatusBar";
 import Toolbar from "./Toolbar";
+import { useAutosave } from "./useAutosave";
+import { useRestoreWorkbook } from "./useRestoreWorkbook";
 import { useUndoShortcuts } from "./useUndoShortcuts";
 
 const DATA_TAB = "data";
@@ -51,24 +49,30 @@ function SoonTabButton({ icon: Icon, label }: { icon: Icon; label: string }) {
 }
 
 export default function WorkbookShell() {
-  const router = useRouter();
   const dataset = useWorkspace((s) => s.dataset);
   const activeSheetId = useWorkspace((s) => s.activeSheetId);
   const setActiveSheet = useWorkspace((s) => s.setActiveSheet);
   const setActiveDashboard = useWorkspace((s) => s.setActiveDashboard);
   const activeDashboard = useWorkspace(
-    (s) => s.dashboards.find((d) => d.id === s.activeDashboardId) ?? null
+    (s) => s.dashboards.find((d) => d.id === s.activeDashboardId) ?? null,
   );
   // Which sheet or dashboard is open lives in the store; this only says whether the Data Source page covers it
   const [onDataSource, setOnDataSource] = useState(true);
   // Here, not in the toolbar, so Ctrl+Z still works on the Data Source page where the toolbar is hidden
   useUndoShortcuts();
+  useAutosave();
 
-  useEffect(() => {
-    if (!dataset) router.replace("/");
-  }, [dataset, router]);
+  // A restored workbook opens on the sheet it was saved on, not the Data Source page
+  const restoring = useRestoreWorkbook(!dataset, () => setOnDataSource(false));
 
-  if (!dataset) return null;
+  if (!dataset) {
+    if (!restoring) return null;
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background p-6">
+        <OpenProgress progress={restoring} />
+      </div>
+    );
+  }
 
   let view: WorkbookView = "sheet";
   let tabValue = activeSheetId;

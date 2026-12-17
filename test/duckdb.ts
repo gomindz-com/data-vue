@@ -19,6 +19,8 @@ type NodeDuckDB = {
   instantiate(): Promise<void>;
   connect(): Connection;
   registerFileText(name: string, text: string): void;
+  registerFileBuffer(name: string, buffer: Uint8Array): void;
+  copyFileToBuffer(name: string): Uint8Array;
   dropFile(name: string): void;
 };
 
@@ -71,6 +73,9 @@ export async function createTestDb() {
     connect: async () => ({ query: async (sql: string) => conn.query(sql), close: async () => {} }),
     registerFileText: async (name: string, text: string) => db.registerFileText(name, text),
     dropFile: async (name: string) => db.dropFile(name),
+    registerFileBuffer: async (name: string, buffer: Uint8Array) =>
+      db.registerFileBuffer(name, buffer),
+    copyFileToBuffer: async (name: string) => db.copyFileToBuffer(name),
   } as unknown as AsyncDuckDB;
 
   return { loadCsv, loadTable, run, connection: asAsync, appDb };

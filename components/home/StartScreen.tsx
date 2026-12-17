@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { getDb } from "@/lib/duckdb/db";
 import { useImportFile } from "@/lib/useImportFile";
+import ContinueCard from "./ContinueCard";
 import DropZone from "./DropZone";
 import HomeHeader from "./HomeHeader";
 import OpenProgress from "./OpenProgress";
@@ -38,6 +39,7 @@ export default function StartScreen() {
         </section>
 
         <aside className="flex min-h-0 flex-col gap-6 border-t bg-muted/40 p-4 sm:p-6 lg:border-t-0 lg:border-l">
+          {!loading && <ContinueCard />}
           <SampleList onPick={importSample} disabled={loading} />
           <ServerList />
         </aside>

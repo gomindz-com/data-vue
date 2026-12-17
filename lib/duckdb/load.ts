@@ -436,6 +436,85 @@ export function placeTable(tableId: string, parentId: string): Promise<Opened> {
   });
 }
 
+// Table ids come back from browser storage, so they're checked before they name a file
+const TABLE_ID = /^t_(\d+)$/;
+
+// A table's rows as Parquet, for autosave. Queued like every change, so it never reads a table
+// halfway through a rename or a type change.
+export function exportTable(tableId: string): Promise<Uint8Array> {
+  return oneAtATime(async () => {
+    if (!source?.tables.some((t) => t.id === tableId)) {
+      throw new Error(`No table ${tableId} to save.`);
+    }
+    const db = await getDb();
+    const fileName = `export_${tableId}.parquet`;
+    const conn = await db.connect();
+    try {
+      await conn.query(`COPY ${quoteIdent(tableId)} TO '${fileName}' (FORMAT parquet)`);
+      return await db.copyFileToBuffer(fileName);
+    } finally {
+      await conn.close();
+      await db.dropFile(fileName);
+    }
+  });
+}
+
+// Brings back a saved data source from its tables' Parquet. Each table loads under a temporary
+// name first; only once all of them loaded with the saved row counts do they replace the
+// current tables, so a failed restore leaves the open data source as it was.
+export function restoreSource(next: DataSource, saved: Map<string, Uint8Array>): Promise<Opened> {
+  return oneAtATime(async () => {
+    let highest = 0;
+    for (const table of next.tables) {
+      const match = TABLE_ID.exec(table.id);
+      if (!match) throw new Error(`The saved workbook has a bad table id "${table.id}".`);
+      if (!saved.has(table.id)) throw new Error(`The saved workbook is missing ${table.name}.`);
+      highest = Math.max(highest, Number(match[1]));
+    }
+
+    const db = await getDb();
+    const conn = await db.connect();
+    const loaded: string[] = [];
+    try {
+      for (const table of next.tables) {
+        const bytes = saved.get(table.id);
+        if (!bytes) continue;
+        const fileName = `restore_${table.id}.parquet`;
+        const temporary = quoteIdent(`restore_${table.id}`);
+        await db.registerFileBuffer(fileName, bytes);
+        try {
+          await conn.query(
+            `CREATE TABLE ${temporary} AS SELECT * FROM read_parquet('${fileName}')`,
+          );
+          loaded.push(table.id);
+        } finally {
+          await db.dropFile(fileName);
+        }
+        const count = await conn.query(`SELECT count(*) AS n FROM ${temporary}`);
+        if (Number(count.toArray()[0].n) !== table.rowCount) {
+          throw new Error(`${table.name} didn't come back whole from the saved workbook.`);
+        }
+      }
+
+      for (const old of source?.tables ?? []) {
+        await conn.query(`DROP TABLE IF EXISTS ${quoteIdent(old.id)}`);
+      }
+      for (const id of loaded) {
+        await conn.query(`ALTER TABLE ${quoteIdent(`restore_${id}`)} RENAME TO ${quoteIdent(id)}`);
+      }
+      loaded.length = 0;
+      // New tables continue after the restored ids, never reusing one
+      tableCount = highest;
+      return commitSource(next);
+    } finally {
+      // Anything still under a temporary name belongs to a restore that failed
+      for (const id of loaded)
+        await conn.query(`DROP TABLE IF EXISTS ${quoteIdent(`restore_${id}`)}`);
+      await conn.close();
+    }
+  });
+}
+
 // Makes next the current source. A new version tells cached queries the tables changed.
 function commitSource(next: DataSource): Opened {
   source = next;
