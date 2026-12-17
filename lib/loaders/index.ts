@@ -49,14 +49,32 @@ function openPlainFile(file: File): Promise<Opened> {
   return readJsonRows(file).then((rows) => openRows(file.name, file.name, rows));
 }
 
-// Lists a file as a connection without putting anything on the canvas. Returns its tables: an
-// Excel file's sheets, or the file itself for CSV and JSON.
-export async function connectFile(file: File): Promise<string[]> {
-  const ext = extensionOf(file.name);
-  if (isExcelName(file.name)) return openExcelWorkbook(file);
-  if (ext !== "csv" && ext !== "json") throw new Error(`Unsupported file type: .${ext}`);
-  keptFiles.set(file.name, file);
-  return [file.name];
+// A name no connection has yet: "sales.csv", then "sales (1).csv", "sales (2).csv"…
+function freeFileName(fileName: string): string {
+  const taken = connectionTables();
+  if (!taken.has(fileName)) return fileName;
+  const dot = fileName.lastIndexOf(".");
+  const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+  const ext = dot > 0 ? fileName.slice(dot) : "";
+  let copy = 1;
+  while (taken.has(`${base} (${copy})${ext}`)) copy += 1;
+  return `${base} (${copy})${ext}`;
+}
+
+// Lists a file as a connection without putting anything on the canvas, renamed if another
+// connection has its name. Returns the name it's listed under and its tables: an Excel file's
+// sheets, or the file itself for CSV and JSON.
+export async function connectFile(picked: File): Promise<{ fileName: string; tables: string[] }> {
+  const ext = extensionOf(picked.name);
+  if (ext !== "csv" && ext !== "json" && !isExcelName(picked.name)) {
+    throw new Error(`Unsupported file type: .${ext}`);
+  }
+  const fileName = freeFileName(picked.name);
+  // The name travels with the File: it names the CSV or JSON table and keys the workbook
+  const file = fileName === picked.name ? picked : new File([picked], fileName);
+  if (isExcelName(fileName)) return { fileName, tables: await openExcelWorkbook(file) };
+  keptFiles.set(fileName, file);
+  return { fileName, tables: [fileName] };
 }
 
 // Every connection and its tables, in the order they were brought in
@@ -69,8 +87,8 @@ export function connectionTables(): Map<string, string[]> {
 // Adds a file to the open data source as another table; an Excel file adds its first sheet.
 // The file becomes a connection, so it stays listed after its table leaves the canvas.
 export async function addFile(file: File): Promise<Opened> {
-  const [first] = await connectFile(file);
-  return addConnectedTable(file.name, first);
+  const { fileName, tables } = await connectFile(file);
+  return addConnectedTable(fileName, tables[0]);
 }
 
 // Adds one table of a connection: a sheet of an Excel file, or a CSV or JSON file

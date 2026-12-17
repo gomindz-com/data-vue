@@ -20,6 +20,7 @@ type Props = {
   selectedId: string;
   onSelect: (id: string) => void;
   onEditRelationship: (tableId: string, parentId?: string) => void;
+  onTableAdded: (tableId: string, parentId?: string) => void; // relates it, or asks how
   style: React.CSSProperties;
   paneKey: string;
   className?: string;
@@ -29,8 +30,9 @@ type Props = {
 // a table, and its relationship opens straight away, to the table the drag line points at. A card
 // already here can be dragged to hang from another one.
 export default function ModelCanvas(props: Props) {
-  const { source, selectedId, onSelect, onEditRelationship, style, paneKey, className } = props;
-  const drop = useCanvasDrop({ source, onEditRelationship });
+  const { source, selectedId, onSelect, onEditRelationship, onTableAdded } = props;
+  const { style, paneKey, className } = props;
+  const drop = useCanvasDrop({ source, onEditRelationship, onTableAdded });
   const { treeRef, lineRef, dotRef, targetId, dragOver, movingId, adding, landing } = drop;
 
   return (

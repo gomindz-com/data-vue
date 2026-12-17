@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { type DataSource, parentOf, type SourceTable, subtreeIds } from "@/lib/dataSource";
+import { type DataSource, parentOf, subtreeIds, suggestKey } from "@/lib/dataSource";
 import { checkRelationship } from "@/lib/duckdb/load";
 import { useWorkspace } from "@/store/useWorkspace";
 import RelationshipKeys, { type KeyPair } from "./RelationshipKeys";
@@ -22,14 +22,7 @@ type Props = {
   onClose: () => void;
 };
 
-// A field with the same name on both sides is the likely key, as in Tableau
-function suggestKeys(parent: SourceTable, child: SourceTable): KeyPair[] {
-  for (const field of child.fields) {
-    const match = parent.fields.find((f) => f.name.toLowerCase() === field.name.toLowerCase());
-    if (match) return [{ parent: match.name, child: field.name }];
-  }
-  return [{ parent: "", child: "" }];
-}
+const NO_KEY: KeyPair = { parent: "", child: "" };
 
 // Tableau's "Edit relationship", in a dialog over the canvas: which table this one hangs from
 // and which fields match, checked against the data before it's saved
@@ -56,7 +49,7 @@ export default function RelationshipPanel(props: Props) {
   const [pairs, setPairs] = useState<KeyPair[]>(() => {
     if (existing && existing.parentId === parentId) return existing.keys;
     if (!child) return [];
-    return suggestKeys(parent, child);
+    return [suggestKey(parent, child) ?? NO_KEY];
   });
   const [saving, setSaving] = useState(false);
 
@@ -105,7 +98,7 @@ export default function RelationshipPanel(props: Props) {
             value={parent}
             onChange={(next) => {
               setParentId(next.id);
-              setPairs(suggestKeys(next, child));
+              setPairs([suggestKey(next, child) ?? NO_KEY]);
             }}
           />
           <RelationshipKeys parent={parent} child={child} pairs={pairs} onChange={setPairs} />

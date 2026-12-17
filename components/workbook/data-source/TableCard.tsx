@@ -49,7 +49,7 @@ export default function TableCard(props: Props) {
         className="w-80 space-y-2 rounded-lg border border-destructive/40 bg-background px-3 py-2.5 text-sm shadow-md"
       >
         <p className="font-medium">Remove {table.name}?</p>
-        <p className="text-xs text-muted-foreground">{warning}</p>
+        <p className="text-xs text-muted-foreground">{warning.text}</p>
         <div className="flex justify-end gap-2">
           <Button size="xs" variant="ghost" onClick={() => setConfirming(false)}>
             Cancel
@@ -120,7 +120,8 @@ export default function TableCard(props: Props) {
             <DropdownMenuItem
               variant="destructive"
               onClick={() => {
-                if (isRelated) setConfirming(true);
+                // As when dragged off the canvas: it asks only if a sheet would lose fields
+                if (warning.inUse) setConfirming(true);
                 else remove();
               }}
             >

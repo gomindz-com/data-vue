@@ -10,7 +10,7 @@ type Props = { tableId: string; disabled: boolean; onRemove: () => void };
 // Unrelating takes the table's fields (and its children's) off every sheet, so it warns first
 export default function RemoveRelationship({ tableId, disabled, onRemove }: Props) {
   const [confirming, setConfirming] = useState(false);
-  const warning = useRemovalWarning(tableId);
+  const warning = useRemovalWarning(tableId).text;
 
   if (!confirming) {
     return (

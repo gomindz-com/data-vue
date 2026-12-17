@@ -28,13 +28,27 @@ const card = (name: string) => page.locator(`[data-table-card="${name}"]`);
 const panel = () => page.getByRole("dialog");
 const columns = () => page.locator('[data-shelf="Columns"]');
 
-test("a dropped table opens its relationship, with the matching field suggested", async () => {
+// Relates the table straight away (no dialog), then opens the line to check how
+const relatedOnDrop = async (line: string) => {
+  await expect(page.getByRole("button", { name: line })).toHaveText("+");
+  await expect(panel()).toHaveCount(0);
+  await page.getByRole("button", { name: line }).click();
+};
+
+// Leaves a related table on the canvas, unrelated, for a later test
+const unrelateInPanel = async () => {
+  await panel().getByRole("button", { name: "Remove relationship" }).click();
+  await panel().getByRole("alert").getByRole("button", { name: "Remove relationship" }).click();
+  await expect(panel()).toHaveCount(0);
+};
+
+test("a dropped table with a matching field is related on it straight away, as in Tableau", async () => {
   await sheetButton("Facilities").dragTo(canvas());
-  await expect(panel()).toBeVisible();
+  await relatedOnDrop("Relationship: Staff and Facilities");
   await expect(panel().getByLabel("Staff field 1")).toHaveValue("Facility_ID");
   await expect(panel().getByLabel("Facilities field 1")).toHaveValue("Facility_ID");
   await expect(panel().getByRole("status")).toContainText("Every Staff row matches");
-  await panel().getByRole("button", { name: "Relate" }).click();
+  await panel().getByRole("button", { name: "Close" }).click();
   await expect(panel()).toHaveCount(0);
 });
 
@@ -47,9 +61,10 @@ test("a lookup's fields chart without repeating staff rows; a clashing name is s
   await expect(statusBar(page)).toContainText("136,000");
 });
 
-test("unmatched rows are reported, and keys with other names can be paired by hand", async () => {
+test("a table with no matching field opens its relationship; keys with other names pair by hand", async () => {
   await page.getByRole("tab", { name: "Data Source" }).click();
   await sheetButton("Cadres").dragTo(card("Staff"));
+  await expect(panel()).toBeVisible();
   await panel().getByLabel("Staff field 1").selectOption("Cadre");
   await panel().getByLabel("Cadres field 1").selectOption("Cadre_Name");
   await expect(panel().getByRole("status")).toContainText(
@@ -61,14 +76,14 @@ test("unmatched rows are reported, and keys with other names can be paired by ha
 
 test("a table with several rows per key can relate, as in Tableau, and names the repeats", async () => {
   await sheetButton("Movements").dragTo(card("Staff"));
-  await panel().getByLabel("Staff field 1").selectOption("Staff_ID");
-  await panel().getByLabel("Movements field 1").selectOption("Staff_ID");
+  await relatedOnDrop("Relationship: Staff and Movements");
+  await expect(panel().getByLabel("Movements field 1")).toHaveValue("Staff_ID");
   await expect(panel().getByRole("status")).toContainText(
     "One Staff row can match several Movements rows (PS0001 (2 rows))",
   );
-  await expect(panel().getByRole("button", { name: "Relate" })).toBeEnabled();
-  // Left unrelated for now: the next test checks the Data pane greys it
-  await panel().getByRole("button", { name: "Close" }).click();
+  await expect(panel().getByRole("button", { name: "Save" })).toBeEnabled();
+  // Unrelated for now: the next test checks the Data pane greys it
+  await unrelateInPanel();
 });
 
 test("the Data pane groups fields by table and greys a table that isn't related", async () => {
@@ -136,25 +151,21 @@ test("a dragged table connects to the closest related card, shown while dragging
   await page.mouse.move(target.x + 1, target.y);
   await expect(page.locator('[data-drop-target] [data-table-card="Facilities"]')).toBeVisible();
   await page.mouse.up();
-  await expect(panel().getByLabel("Relate Regions to")).toHaveValue(/t_/);
-  await expect(panel().getByRole("heading", { level: 2 })).toHaveText("Facilities and Regions");
+  await relatedOnDrop("Relationship: Facilities and Regions");
   await expect(panel().getByLabel("Facilities field 1")).toHaveValue("Region");
   await expect(panel().getByRole("status")).toContainText("Every Facilities row matches");
-  await panel().getByRole("button", { name: "Relate" }).click();
-  await expect(panel()).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Relationship: Facilities and Regions" }),
-  ).toBeVisible();
+  await panel().getByRole("button", { name: "Close" }).click();
 });
 
 test("a facility-level table with several rows per facility can relate under Facilities", async () => {
   await sheetButton("Establishment").dragTo(card("Facilities"));
+  await relatedOnDrop("Relationship: Facilities and Establishment");
   await expect(panel().getByRole("status")).toContainText(
     "One Facilities row can match several Establishment rows (PF001 (2 rows))",
   );
-  await expect(panel().getByRole("button", { name: "Relate" })).toBeEnabled();
-  // Left unrelated here: the next test moves it as an unrelated card
-  await panel().getByRole("button", { name: "Close" }).click();
+  await expect(panel().getByRole("button", { name: "Save" })).toBeEnabled();
+  // Unrelated here: the next test moves it as an unrelated card
+  await unrelateInPanel();
 });
 
 test("a card on the canvas can be moved to hang from another card", async () => {

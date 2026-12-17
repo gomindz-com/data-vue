@@ -33,9 +33,9 @@ export function removalWarning(workbook: Workbook, tableId: string) {
   return { text, inUse: true };
 }
 
-export function useRemovalWarning(tableId: string): string {
+export function useRemovalWarning(tableId: string) {
   const dataset = useWorkspace((s) => s.dataset);
   const dataSource = useWorkspace((s) => s.dataSource);
   const sheets = useWorkspace((s) => s.sheets);
-  return removalWarning({ dataset, dataSource, sheets }, tableId).text;
+  return removalWarning({ dataset, dataSource, sheets }, tableId);
 }

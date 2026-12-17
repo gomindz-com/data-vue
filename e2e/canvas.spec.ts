@@ -36,8 +36,11 @@ test("a sheet dragged onto the canvas becomes a table, and the worksheet keeps i
 
   await sheetList().getByRole("button", { name: "Region Summary" }).dragTo(canvas());
   await expect(card("Region Summary")).toBeVisible();
-  // The relationship dialog opens over the page; closing it leaves the table unrelated
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  // Region is on both sheets, so it's related on it straight away, with no dialog
+  await expect(
+    page.getByRole("button", { name: "Relationship: Sales and Region Summary" }),
+  ).toHaveText("+");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(sheetList().getByLabel("on the canvas")).toHaveCount(2);
 
   await page.getByRole("tab", { name: "Sheet 1" }).click();
@@ -52,7 +55,7 @@ test("selecting a table shows its own rows", async () => {
   await card("Region Summary").getByRole("button", { name: "Region Summary", exact: true }).click();
   const grid = page.getByRole("table", { name: "Region Summary rows" });
   await expect(grid.locator("tbody tr")).toHaveCount(6);
-  await expect(page.getByText("Not related yet")).toBeVisible();
+  await expect(page.getByText("Its fields are in the worksheet's Data pane.")).toBeVisible();
 });
 
 test("a file added from the left pane is only listed, and dragging it in makes it a table", async () => {
@@ -63,10 +66,10 @@ test("a file added from the left pane is only listed, and dragging it in makes i
 
   await listed.getByRole("button", { name: "sales.csv" }).dragTo(canvas());
   await expect(card("sales.csv")).toBeVisible();
-  // A new table opens its relationship straight away, as in Tableau
-  const panel = page.getByRole("dialog");
-  await expect(panel).toBeVisible();
-  await panel.getByRole("button", { name: "Close" }).click();
+  // Released nearest Region Summary, it relates to it on their shared Region field
+  await expect(
+    page.getByRole("button", { name: "Relationship: Region Summary and sales.csv" }),
+  ).toHaveText("+");
 });
 
 test("removing a table takes it off the canvas and the grid goes back to the main table", async () => {
@@ -88,4 +91,13 @@ test("a card dragged off the canvas onto the Sources pane is removed, as in Tabl
   await expect(card("Sales")).toBeVisible();
   // Its file stays in the Sources pane, ready to drag back in
   await expect(page.getByRole("listitem", { name: "sales.csv connection" })).toBeVisible();
+});
+
+test("a file added under a name already listed is numbered (1), (2)…", async () => {
+  const add = page.getByLabel("Add a file to this data source");
+  await add.setInputFiles("public/samples/sales.csv");
+  await expect(page.getByRole("listitem", { name: "sales (1).csv connection" })).toBeVisible();
+  await add.setInputFiles("public/samples/sales.csv");
+  await expect(page.getByRole("listitem", { name: "sales (2).csv connection" })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "sales.csv connection" })).toHaveCount(1);
 });

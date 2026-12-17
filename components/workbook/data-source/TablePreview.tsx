@@ -10,17 +10,30 @@ import PanelHeader from "./PanelHeader";
 
 const PREVIEW_ROWS = 100;
 
-type Props = { table: SourceTable; version: number; isRelated: boolean };
+type Props = {
+  table: SourceTable;
+  version: number;
+  isRelated: boolean;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+};
 
 // A table that isn't the main one, as it is in its own file. Its fields are edited through the
 // view once it's related, so this grid only shows them.
-export default function TablePreview({ table, version, isRelated }: Props) {
+export default function TablePreview(props: Props) {
+  const { table, version, isRelated, collapsed, onToggleCollapsed } = props;
   const preview = useQuery(previewOptions(version, table.fields, PREVIEW_ROWS, 0, table.id));
   const rows = preview.data ?? [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PanelHeader name={table.name} fields={table.fields.length} rows={table.rowCount}>
+      <PanelHeader
+        name={table.name}
+        fields={table.fields.length}
+        rows={table.rowCount}
+        collapsed={collapsed}
+        onToggleCollapsed={onToggleCollapsed}
+      >
         <span
           className={cn(
             "ml-auto rounded-full px-2.5 py-1 text-xs",
@@ -33,7 +46,7 @@ export default function TablePreview({ table, version, isRelated }: Props) {
         </span>
       </PanelHeader>
 
-      <section className="min-h-0 flex-1 overflow-auto">
+      <section className={cn("min-h-0 flex-1 overflow-auto", collapsed && "hidden")}>
         <table className="text-sm" aria-label={`${table.name} rows`}>
           <thead className="sticky top-0 z-10 bg-background">
             <tr>

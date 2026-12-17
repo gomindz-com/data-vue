@@ -76,6 +76,18 @@ export function subtreeIds(source: DataSource, tableId: string): Set<string> {
   return ids;
 }
 
+// A field with the same name on both sides (case aside) is the likely key, as in Tableau
+export function suggestKey(
+  parent: SourceTable,
+  child: SourceTable,
+): { parent: string; child: string } | null {
+  for (const field of child.fields) {
+    const match = parent.fields.find((f) => f.name.toLowerCase() === field.name.toLowerCase());
+    if (match) return { parent: match.name, child: field.name };
+  }
+  return null;
+}
+
 // One column of the view: its name there, and the table column it comes from. column is null for
 // a table's Count measure, which has no column behind it.
 export type ViewColumn = { name: string; tableId: string; column: string | null; field: Field };

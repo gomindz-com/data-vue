@@ -9,11 +9,12 @@ import { CARD_DRAG_TYPE, type DropTarget, useDropTarget } from "./useDropTarget"
 type Options = {
   source: DataSource;
   onEditRelationship: (tableId: string, parentId?: string) => void;
+  onTableAdded: (tableId: string, parentId?: string) => void;
 };
 
 // Everything dropped on the canvas: a sheet or file becomes a table under the card the drag line
 // points at, and a card already here moves to hang from another one
-export function useCanvasDrop({ source, onEditRelationship }: Options) {
+export function useCanvasDrop({ source, onEditRelationship, onTableAdded }: Options) {
   const placeTable = useWorkspace((s) => s.placeTable);
   const { treeRef, lineRef, dotRef, targetId, current, track, clear } = useDropTarget();
   const [dragOver, setDragOver] = useState(false);
@@ -23,7 +24,7 @@ export function useCanvasDrop({ source, onEditRelationship }: Options) {
   const skip = useRef<Set<string>>(new Set());
   // Where a new table was dropped, shown loading there until it's added
   const [landing, setLanding] = useState<DropTarget | null>(null);
-  const { adding, addSheet, addFile } = useAddTable(onEditRelationship);
+  const { adding, addSheet, addFile } = useAddTable(onTableAdded);
 
   // An unrelated card just moves. A related one needs new keys for its new parent, so its
   // relationship opens there; cancelling leaves it where it was.

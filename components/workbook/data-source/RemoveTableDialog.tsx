@@ -18,7 +18,7 @@ type Props = { table: SourceTable; onClose: () => void };
 // Asked when a table dragged off the canvas has fields some sheet uses
 export default function RemoveTableDialog({ table, onClose }: Props) {
   const removeTable = useWorkspace((s) => s.removeTable);
-  const warning = useRemovalWarning(table.id);
+  const warning = useRemovalWarning(table.id).text;
 
   async function remove() {
     onClose();
