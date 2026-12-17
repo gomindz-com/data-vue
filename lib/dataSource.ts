@@ -1,5 +1,6 @@
-// A data source: one main table plus lookup tables related to it. Charts read the view "data",
-// which LEFT JOINs each related lookup onto the main table (docs/MULTI_TABLE_IMPL_PLAN.md).
+// A data source: one main table plus tables related to it in a tree, as on Tableau's canvas.
+// Charts read the view "data", which LEFT JOINs each table onto its parent down the tree
+// (docs/MULTI_TABLE_IMPL_PLAN.md).
 
 import type { Field } from "./types";
 import { quoteIdent } from "./query/sql";
@@ -7,16 +8,51 @@ import { quoteIdent } from "./query/sql";
 // id is also the DuckDB table name (t_1, t_2, ...); name is what the user sees
 export type SourceTable = { id: string; name: string; fields: Field[]; rowCount: number };
 
-// Joins a lookup table to the main table; keys name the columns on each side
-export type Relationship = { tableId: string; keys: { main: string; lookup: string }[] };
+// Joins a table (the child) to one already in the tree (its parent); keys name a column on each
+// side. A table has at most one parent, so the relationships form a tree under the main table.
+export type RelationshipDraft = {
+  parentId: string;
+  tableId: string;
+  keys: { parent: string; child: string }[];
+};
+
+// A saved relationship also records, measured when it was saved, whether each side has at most
+// one row per key (empty keys ignored). Phase 1 only saves childUnique: true; the phase 2 query
+// planner reads both to know which joins repeat rows.
+export type Relationship = RelationshipDraft & { parentUnique: boolean; childUnique: boolean };
 
 // tables[0] is the main table: its rows are the view's rows
 export type DataSource = { name: string; tables: SourceTable[]; relationships: Relationship[] };
 
+// Relationships parent before child, walking down from the main table, so every join's parent
+// is already in the query. Siblings keep the order they were related in.
+export function treeOrder(source: DataSource): Relationship[] {
+  const ordered: Relationship[] = [];
+  const queue = [source.tables[0].id];
+  while (queue.length > 0) {
+    const parentId = queue.shift();
+    for (const relationship of source.relationships) {
+      if (relationship.parentId !== parentId) continue;
+      ordered.push(relationship);
+      queue.push(relationship.tableId);
+    }
+  }
+  return ordered;
+}
+
+// A table and every table below it in the tree
+export function subtreeIds(source: DataSource, tableId: string): Set<string> {
+  const ids = new Set([tableId]);
+  for (const relationship of treeOrder(source)) {
+    if (ids.has(relationship.parentId)) ids.add(relationship.tableId);
+  }
+  return ids;
+}
+
 // One column of the view: its name there, and the table column it comes from
 export type ViewColumn = { name: string; tableId: string; column: string; field: Field };
 
-// Main-table columns, then each related lookup's columns except its keys (the main side already
+// Main-table columns, then each related table's columns except its keys (the parent side already
 // has them). A name already taken, ignoring case as DuckDB does, becomes "<name> (<table>)".
 export function viewColumns(source: DataSource): ViewColumn[] {
   const columns: ViewColumn[] = [];
@@ -37,12 +73,12 @@ export function viewColumns(source: DataSource): ViewColumn[] {
   const main = source.tables[0];
   for (const field of main.fields) addColumn(main, field, false);
 
-  for (const relationship of source.relationships) {
-    const lookup = source.tables.find((t) => t.id === relationship.tableId);
-    if (!lookup) throw new Error(`Relationship to a missing table ${relationship.tableId}`);
-    const keys = new Set(relationship.keys.map((k) => k.lookup));
-    for (const field of lookup.fields) {
-      if (!keys.has(field.name)) addColumn(lookup, field, true);
+  for (const relationship of treeOrder(source)) {
+    const child = source.tables.find((t) => t.id === relationship.tableId);
+    if (!child) throw new Error(`Relationship to a missing table ${relationship.tableId}`);
+    const keys = new Set(relationship.keys.map((k) => k.child));
+    for (const field of child.fields) {
+      if (!keys.has(field.name)) addColumn(child, field, true);
     }
   }
   return columns;
@@ -57,14 +93,13 @@ export function buildViewSql(source: DataSource): string {
     .join(", ");
 
   let sql = `SELECT ${select} FROM ${quoteIdent(main.id)}`;
-  for (const relationship of source.relationships) {
-    const lookup = quoteIdent(relationship.tableId);
+  for (const relationship of treeOrder(source)) {
+    const parent = quoteIdent(relationship.parentId);
+    const child = quoteIdent(relationship.tableId);
     const on = relationship.keys
-      .map(
-        (k) => `${quoteIdent(main.id)}.${quoteIdent(k.main)} = ${lookup}.${quoteIdent(k.lookup)}`,
-      )
+      .map((k) => `${parent}.${quoteIdent(k.parent)} = ${child}.${quoteIdent(k.child)}`)
       .join(" AND ");
-    sql += ` LEFT JOIN ${lookup} ON ${on}`;
+    sql += ` LEFT JOIN ${child} ON ${on}`;
   }
   return sql;
 }

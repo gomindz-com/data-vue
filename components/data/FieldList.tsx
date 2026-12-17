@@ -7,14 +7,11 @@ import { useState } from "react";
 import { IconDatabase, IconSearch } from "@tabler/icons-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useWorkspace } from "@/store/useWorkspace";
 import FieldItem from "./FieldItem";
 import TableGroup from "./TableGroup";
+import { treeOrder } from "@/lib/dataSource";
 
 export default function FieldList() {
   const dataset = useWorkspace((s) => s.dataset);
@@ -29,6 +26,12 @@ export default function FieldList() {
   const main = source.tables[0];
   const relatedIds = new Set(source.relationships.map((r) => r.tableId));
   const unrelated = source.tables.filter((t) => t !== main && !relatedIds.has(t.id));
+  // Parents before children, the way the canvas reads left to right
+  const related = [main];
+  for (const relationship of treeOrder(source)) {
+    const table = source.tables.find((t) => t.id === relationship.tableId);
+    if (table) related.push(table);
+  }
   const fieldsOf = (tableName: string) => matches.filter((f) => f.table === tableName);
 
   return (
@@ -38,7 +41,12 @@ export default function FieldList() {
         <span className="flex items-center border-r bg-background px-3 font-medium">Data</span>
         <Tooltip>
           <TooltipTrigger
-            render={<span tabIndex={0} className="flex cursor-not-allowed items-center px-3 text-muted-foreground/70" />}
+            render={
+              <span
+                tabIndex={0}
+                className="flex cursor-not-allowed items-center px-3 text-muted-foreground/70"
+              />
+            }
           >
             Analytics
           </TooltipTrigger>
@@ -81,17 +89,15 @@ export default function FieldList() {
           )}
 
           {source.tables.length > 1 &&
-            source.tables
-              .filter((t) => t === main || relatedIds.has(t.id))
-              .map((t) => (
-                <TableGroup
-                  key={t.id}
-                  name={t.name}
-                  fields={fieldsOf(t.name)}
-                  kind={t === main ? "main" : "lookup"}
-                  mainName={main.name}
-                />
-              ))}
+            related.map((t) => (
+              <TableGroup
+                key={t.id}
+                name={t.name}
+                fields={fieldsOf(t.name)}
+                kind={t === main ? "main" : "lookup"}
+                mainName={main.name}
+              />
+            ))}
           {source.tables.length > 1 &&
             unrelated.map((t) => (
               <TableGroup

@@ -3,11 +3,11 @@
 import { IconPlus, IconX } from "@tabler/icons-react";
 import type { SourceTable } from "@/lib/dataSource";
 
-export type KeyPair = { main: string; lookup: string };
+export type KeyPair = { parent: string; child: string };
 
 type Props = {
-  main: SourceTable;
-  lookup: SourceTable;
+  parent: SourceTable;
+  child: SourceTable;
   pairs: KeyPair[];
   onChange: (pairs: KeyPair[]) => void;
 };
@@ -16,7 +16,7 @@ const selectClass =
   "h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
 // The matching fields, one pair per row: "Staff.Facility_ID = Facilities.Facility_ID"
-export default function RelationshipKeys({ main, lookup, pairs, onChange }: Props) {
+export default function RelationshipKeys({ parent, child, pairs, onChange }: Props) {
   function setPair(index: number, pair: KeyPair) {
     onChange(pairs.map((p, i) => (i === index ? pair : p)));
   }
@@ -24,21 +24,21 @@ export default function RelationshipKeys({ main, lookup, pairs, onChange }: Prop
   return (
     <div className="space-y-2">
       <div className="flex gap-2 text-xs font-medium text-muted-foreground">
-        <span className="flex-1">{main.name}</span>
+        <span className="flex-1">{parent.name}</span>
         <span className="w-4" />
-        <span className="flex-1">{lookup.name}</span>
+        <span className="flex-1">{child.name}</span>
         <span className="w-7" />
       </div>
       {pairs.map((pair, index) => (
         <div key={index} className="flex items-center gap-2">
           <select
-            aria-label={`${main.name} field ${index + 1}`}
-            value={pair.main}
-            onChange={(e) => setPair(index, { ...pair, main: e.target.value })}
+            aria-label={`${parent.name} field ${index + 1}`}
+            value={pair.parent}
+            onChange={(e) => setPair(index, { ...pair, parent: e.target.value })}
             className={selectClass}
           >
             <option value="">Pick a field</option>
-            {main.fields.map((f) => (
+            {parent.fields.map((f) => (
               <option key={f.name} value={f.name}>
                 {f.name}
               </option>
@@ -46,13 +46,13 @@ export default function RelationshipKeys({ main, lookup, pairs, onChange }: Prop
           </select>
           <span className="w-4 text-center text-muted-foreground">=</span>
           <select
-            aria-label={`${lookup.name} field ${index + 1}`}
-            value={pair.lookup}
-            onChange={(e) => setPair(index, { ...pair, lookup: e.target.value })}
+            aria-label={`${child.name} field ${index + 1}`}
+            value={pair.child}
+            onChange={(e) => setPair(index, { ...pair, child: e.target.value })}
             className={selectClass}
           >
             <option value="">Pick a field</option>
-            {lookup.fields.map((f) => (
+            {child.fields.map((f) => (
               <option key={f.name} value={f.name}>
                 {f.name}
               </option>
@@ -71,7 +71,7 @@ export default function RelationshipKeys({ main, lookup, pairs, onChange }: Prop
       ))}
       <button
         type="button"
-        onClick={() => onChange([...pairs, { main: "", lookup: "" }])}
+        onClick={() => onChange([...pairs, { parent: "", child: "" }])}
         className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <IconPlus className="size-4" />

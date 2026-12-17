@@ -24,11 +24,13 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // The table whose relationship is open in the lower half, as in Tableau
   const [editingId, setEditingId] = useState<string | null>(null);
+  // The card a table was dropped on, or the line clicked: its parent in the relationship panel
+  const [editingParent, setEditingParent] = useState<string | undefined>(undefined);
   const [limit, setLimit] = useState("100");
   const [page, setPage] = useState(0);
   const [showMeta, setShowMeta] = useState(true);
   const connPane = usePaneSize("ds-connections", { initial: 240, min: 180, max: 400 });
-  const canvasPane = usePaneSize("ds-canvas", { initial: 176, min: 120, max: 420 });
+  const canvasPane = usePaneSize("ds-canvas", { initial: 272, min: 120, max: 520 });
   const metaPane = usePaneSize("ds-fields", { initial: 380, min: 260, max: 640 });
   // The preview reads one page at a time from DuckDB, never the whole table
   const size = Number(limit);
@@ -44,6 +46,10 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
   // A removed table, or one from a data source that was replaced, falls back to the main table
   const selected = source.tables.find((t) => t.id === selectedId) ?? main;
   const tableName = main.name;
+  function editRelationship(tableId: string, parentId?: string) {
+    setEditingId(tableId);
+    setEditingParent(parentId);
+  }
   const editing = source.tables.find((t) => t.id === editingId && t.id !== main.id);
   // Not React state: read on each render, and every add or replace re-renders this tab
   const workbook = openWorkbookSheets();
@@ -53,7 +59,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
       <ConnectionsPane
         source={source}
         workbook={workbook}
-        onAdded={setEditingId}
+        onAdded={(tableId) => editRelationship(tableId)}
         paneKey={connPane.key}
         style={{ width: connPane.size }}
       />
@@ -67,7 +73,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
             setSelectedId(id);
             setEditingId(null);
           }}
-          onEditRelationship={setEditingId}
+          onEditRelationship={editRelationship}
           paneKey={canvasPane.key}
           style={{ height: canvasPane.size }}
         />
@@ -79,6 +85,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
             key={editing.id}
             source={source}
             tableId={editing.id}
+            parentId={editingParent}
             version={dataset.version}
             onClose={() => setEditingId(null)}
           />

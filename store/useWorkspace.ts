@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
-import { type DataSource, type Relationship, viewChanges } from "@/lib/dataSource";
+import { type DataSource, type RelationshipDraft, viewChanges } from "@/lib/dataSource";
 import {
   changeField,
   type Opened,
@@ -77,7 +77,7 @@ type State = {
   // Its fields leave every sheet. Throws for the main table while other tables remain.
   removeTable: (id: string) => Promise<void>;
   // Relating adds the table's fields; changing or removing a relationship can rename or drop them
-  relateTable: (relationship: Relationship) => Promise<void>;
+  relateTable: (relationship: RelationshipDraft) => Promise<void>;
   unrelateTable: (tableId: string) => Promise<void>;
   setFieldFormat: (name: string, format: FieldFormat | null) => void;
   updateField: (name: string, patch: Partial<Pick<Field, "type" | "role">>) => Promise<void>;

@@ -4,6 +4,8 @@
 //   Facilities  3 rows: Facility_ID -> name, Region, Beds
 //   Cadres      3 rows: Cadre_Name -> group; two staff spell their cadre differently ("NURSE", "Mid wife")
 //   Movements   4 rows: several per staff member, so it can't be a lookup on Staff_ID
+//   Regions     2 rows: Region -> director, one per region, so it can hang from Facilities
+//   Establishment 3 rows: approved posts per facility and cadre, several per facility
 // Run: node scripts/gen-moh-small.mjs
 
 import * as XLSX from "xlsx";
@@ -45,9 +47,22 @@ const movements = [
   { Movement_ID: "PM04", Staff_ID: "PS0005", Movement_Type: "Exit" },
 ];
 
+const regions = [
+  { Region: "Western", Director: "Demo Director West" },
+  { Region: "Central River", Director: "Demo Director Central" },
+];
+
+const establishment = [
+  { Facility_ID: "PF001", Cadre: "Nurse", Approved_Posts: 5 },
+  { Facility_ID: "PF001", Cadre: "Doctor", Approved_Posts: 2 },
+  { Facility_ID: "PF002", Cadre: "Nurse", Approved_Posts: 3 },
+];
+
 const workbook = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(staff), "Staff");
 XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(facilities), "Facilities");
 XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(cadres), "Cadres");
 XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(movements), "Movements");
+XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(regions), "Regions");
+XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(establishment), "Establishment");
 XLSX.writeFile(workbook, "e2e/fixtures/moh-small.xlsx");

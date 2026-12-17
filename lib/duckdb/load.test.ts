@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AsyncDuckDB } from "@duckdb/duckdb-wasm";
 import { createTestDb } from "@/test/duckdb";
 import {
+  type Opened,
   addRows,
   changeField,
   checkRelationship,
@@ -121,10 +122,15 @@ describe("relating", () => {
     { Facility_ID: "F1", Region: "Banjul", Beds: 40 },
     { Facility_ID: "F2", Region: "CRR", Beds: 10 },
   ];
-  const onFacility = (tableId: string) => ({
-    tableId,
-    keys: [{ main: "Facility_ID", lookup: "Facility_ID" }],
-  });
+  // The table just added, related to the main table on Facility_ID
+  const onFacility = (added: Opened) => {
+    const tables = added.source.tables;
+    return {
+      parentId: tables[0].id,
+      tableId: tables[tables.length - 1].id,
+      keys: [{ parent: "Facility_ID", child: "Facility_ID" }],
+    };
+  };
 
   it("adds the lookup's fields without its key, keeps the rows, and makes its numbers dimensions", async () => {
     await openRows("moh.xlsx", "Staff", [
@@ -134,8 +140,12 @@ describe("relating", () => {
     const added = await addRows("Facilities", facilitiesWithBeds);
     const id = added.source.tables[1].id;
 
-    expect(await checkRelationship(onFacility(id))).toEqual({ problem: null, unmatched: 1 });
-    const related = await relateTable(onFacility(id));
+    expect(await checkRelationship(onFacility(added))).toEqual({
+      problem: null,
+      unmatched: 1,
+      parentUnique: true,
+    });
+    const related = await relateTable(onFacility(added));
     expect(related.dataset.rowCount).toBe(3);
     const names = related.dataset.fields.map((f) => f.name);
     expect(names).toEqual(["Staff_ID", "Facility_ID", "Salary", "Region", "Beds"]);
@@ -155,11 +165,10 @@ describe("relating", () => {
   it("refuses a lookup with repeated keys and names them, and the view stays as it was", async () => {
     const opened = await openRows("moh.xlsx", "Staff", staff);
     const added = await addRows("Facilities", [...facilitiesWithBeds, facilitiesWithBeds[0]]);
-    const id = added.source.tables[1].id;
 
-    const result = await checkRelationship(onFacility(id));
+    const result = await checkRelationship(onFacility(added));
     expect(result.problem).toMatch(/Facilities has more than one row for F1 \(2 rows\)/);
-    await expect(relateTable(onFacility(id))).rejects.toThrow(/more than one row/);
+    await expect(relateTable(onFacility(added))).rejects.toThrow(/more than one row/);
     const count = await db.connection.query("SELECT count(*) AS n FROM data");
     expect(Number(count.toArray()[0].n)).toBe(opened.dataset.rowCount);
   });
@@ -167,7 +176,107 @@ describe("relating", () => {
   it("refuses keys of different types", async () => {
     await openRows("moh.xlsx", "Staff", staff);
     const added = await addRows("Numbers", [{ Facility_ID: 1 }]);
-    const result = await checkRelationship(onFacility(added.source.tables[1].id));
+    const result = await checkRelationship(onFacility(added));
     expect(result.problem).toMatch(/Facility_ID is text in Staff but number in Numbers/);
+  });
+});
+
+describe("a tree of relationships", () => {
+  const staffWithKeys = [
+    { Staff_ID: "S1", Facility_ID: "F1", Code: "01", Salary: 100 },
+    { Staff_ID: "S2", Facility_ID: "F2", Code: "1", Salary: 300 },
+    { Staff_ID: "S3", Facility_ID: "F1", Code: "X", Salary: 50 },
+  ];
+  const facilities = [
+    { Facility_ID: "F1", District: "D1" },
+    { Facility_ID: "F2", District: "D2" },
+  ];
+  const districts = [
+    { District: "D1", Region: "Western" },
+    { District: "D2", Region: "Central" },
+  ];
+  // "X" keeps Code text: a column of only number-like text is read as numbers on load
+  const codes = [
+    { Code: "01", Label: "A" },
+    { Code: "1", Label: "B" },
+    { Code: "X", Label: "C" },
+  ];
+
+  async function openChain() {
+    await openRows("moh.xlsx", "Staff", staffWithKeys);
+    await addRows("Facilities", facilities);
+    const opened = await addRows("Districts", districts);
+    const [staffId, facilitiesId, districtsId] = opened.source.tables.map((t) => t.id);
+    await relateTable({
+      parentId: staffId,
+      tableId: facilitiesId,
+      keys: [{ parent: "Facility_ID", child: "Facility_ID" }],
+    });
+    const chained = await relateTable({
+      parentId: facilitiesId,
+      tableId: districtsId,
+      keys: [{ parent: "District", child: "District" }],
+    });
+    return { chained, staffId, facilitiesId, districtsId };
+  }
+
+  it("joins a table to a related table, not only to the main one, and keeps the rows", async () => {
+    const { chained } = await openChain();
+    expect(chained.dataset.rowCount).toBe(3);
+    expect(chained.dataset.fields.map((f) => f.name)).toEqual([
+      "Staff_ID",
+      "Facility_ID",
+      "Code",
+      "Salary",
+      "District",
+      "Region",
+    ]);
+    const rows = await db.connection.query('SELECT "Region" FROM data ORDER BY "Staff_ID"');
+    expect(rows.toArray().map((r) => r.Region)).toEqual(["Western", "Central", "Western"]);
+    expect(chained.source.relationships[0].parentUnique).toBe(false);
+  });
+
+  it("unrelating a table takes the tables below it out of the view too", async () => {
+    const { facilitiesId } = await openChain();
+    const unrelated = await unrelateTable(facilitiesId);
+    expect(unrelated.source.relationships).toHaveLength(0);
+    expect(unrelated.dataset.fields.map((f) => f.name)).not.toContain("Region");
+  });
+
+  it("refuses a parent that isn't related yet", async () => {
+    await openRows("moh.xlsx", "Staff", staffWithKeys);
+    await addRows("Facilities", facilities);
+    const opened = await addRows("Districts", districts);
+    const [, facilitiesId, districtsId] = opened.source.tables.map((t) => t.id);
+    const result = await checkRelationship({
+      parentId: facilitiesId,
+      tableId: districtsId,
+      keys: [{ parent: "District", child: "District" }],
+    });
+    expect(result.problem).toMatch(/Facilities isn't related to Staff yet/);
+  });
+
+  it("refuses a new type for a key: '01' and '1' would both become 1 and repeat rows", async () => {
+    await openRows("moh.xlsx", "Staff", staffWithKeys);
+    const opened = await addRows("Codes", codes);
+    await relateTable({
+      parentId: opened.source.tables[0].id,
+      tableId: opened.source.tables[1].id,
+      keys: [{ parent: "Code", child: "Code" }],
+    });
+    await expect(changeField("Code", { type: "number", role: "measure" })).rejects.toThrow(
+      /Code relates Staff to Codes/,
+    );
+    const described = await db.connection.query("DESCRIBE data");
+    const code = described.toArray().find((row) => row.column_name === "Code");
+    expect(code?.column_type).toBe("VARCHAR");
+  });
+
+  it("refuses a rename to a hidden key column's name, with a plain message", async () => {
+    await openChain();
+    // Districts' own District column is its key, so it isn't in the view
+    await expect(renameColumn("Region", "District")).rejects.toThrow(
+      /Districts already has a column called "District"/,
+    );
   });
 });

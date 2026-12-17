@@ -7,7 +7,7 @@ Test case: the MOH Training Dataset (Staff, Facilities, Establishment, Movements
 ## Agreed decisions (do not relitigate)
 
 - The user said go ahead before spec v2. The lead reviews the built result.
-- **Star only:** every relationship goes from the main table to a lookup table. No chains, no many-to-many, no relationships between two lookups.
+- ~~Star only~~ Replaced by step 7 (user, 2026-12-17, from a Tableau screenshot): a table can relate to any table already in the tree, not just the main one. Many-to-many still waits for phase 2.
 - **The main table is the first table added.** It can't be removed while other tables are there. Changing the main table is out of scope.
 - **Keys:** one or more field pairs. Names that match are suggested; the user confirms or picks other fields (`Cadre` ↔ `Cadre_Name`).
 - **Duplicate keys refuse the relationship**, with up to 3 repeating keys and their counts named ("Staff has 2 rows for PS0026"). There's no "remove duplicates" option in phase 1. Null keys are ignored in the check, because they never match in a join.
@@ -155,6 +155,25 @@ Works like Tableau's Data Source page (user, 2026-12-16): tables are dragged ont
 **Review checkpoint:**
 - The full vitest and Playwright suites pass, including the other session's charts.spec.
 - The run is announced to the other session before and after.
+
+## Step 7 — A tree of relationships, drawn like Tableau
+
+**Rules (check before reporting):** write straightforward code someone else can read and debug at 3 AM · no clever shortcuts: no one-liners, chained ternaries, conditional spreads or type gymnastics · no hunting: each service function reads top to bottom in place, single-use helpers inlined, no chains of nested helpers across the file · comments one line, two at most, explaining why, never narrating · reply in 3–8 lines: judgment calls, risks, jump list, next step; no recap of the diff.
+
+**Files:** `lib/dataSource.ts` (+ test), `lib/duckdb/load.ts` (+ test), `components/workbook/data-source/ModelCanvas.tsx`, `TableCard.tsx`, `RelationshipPanel.tsx`, `RelationshipKeys.tsx`, new `components/workbook/data-source/canvasLayout.ts`.
+
+- `Relationship` gains `parentId`: the table it hangs from (the main table or any related table). `keys.main` is renamed `keys.parent`. Every table has at most one parent, so the relationships form a tree rooted at the main table.
+- The view joins down the tree, parent before child: `LEFT JOIN t_child ON t_parent.k = t_child.k`. The rule that keeps totals right stays the same at every level: a child has at most one row per key. So Staff → Facilities → Regions works; Facilities → Establishment (many rows per facility) is refused until phase 2.
+- Removing or unrelating a table takes its whole subtree out of the view, and the warning names the sheets that use any field in it. The main table can still not be removed.
+- The relate dialog gets a "Relate to" choice: any table already in the tree. Dropping a table onto a card on the canvas preselects that card as the parent.
+- **The canvas is drawn as a tree, like Tableau:** each level is a column, and children are stacked to the right of their parent. Curved lines run from parent to child. A table that isn't related hangs from the main table on a dashed blue line, with a red "!" ("Relate this table to use its fields"). The layout is computed in `canvasLayout.ts` (pure, unit-tested) and drawn with one SVG behind absolutely placed cards; there's no free dragging of cards.
+- The Data pane lists tables in tree order (parents before children).
+
+**Review checkpoint:**
+- MOH: Staff → Facilities, Staff → Cadres, and Facilities → a facility-level table relate. The canvas matches the shape of the Tableau screenshot.
+- Facilities → Establishment is refused with "Establishment has more than one row for PF001 …", which phase 2 lifts.
+- Unrelating Facilities takes its children's fields out too, after a warning that names the sheets.
+- Renaming a key field in the middle of the chain keeps every join working.
 
 ## Out of scope (deliberately)
 

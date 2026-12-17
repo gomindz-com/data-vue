@@ -8,7 +8,9 @@ import {
   columnOf,
   type DataSource,
   type Relationship,
+  type RelationshipDraft,
   type SourceTable,
+  subtreeIds,
   viewFields,
 } from "../dataSource";
 import { quoteIdent, TABLE } from "../query/sql";
@@ -154,12 +156,14 @@ export function removeTable(id: string): Promise<Opened> {
         `${current.tables[0].name} is the main table: remove the other tables first.`,
       );
     }
+    // Tables below it lose their way to the main table, so they stay but aren't related
+    const below = subtreeIds(current, id);
     const conn = await (await getDb()).connect();
     try {
       const opened = await replaceSource(conn, {
         ...current,
         tables: current.tables.filter((t) => t.id !== id),
-        relationships: current.relationships.filter((r) => r.tableId !== id),
+        relationships: current.relationships.filter((r) => !below.has(r.tableId)),
       });
       await conn.query(`DROP TABLE ${quoteIdent(id)}`);
       return opened;
@@ -175,6 +179,12 @@ export function renameColumn(from: string, to: string): Promise<Opened> {
     if (!source) throw new Error("No data source is open.");
     const current = source;
     const { tableId, column } = columnOf(current, from);
+    // A table's keys can be hidden from the view, so check its own columns, not just the view's
+    const owner = current.tables.find((t) => t.id === tableId);
+    const taken = owner?.fields.some(
+      (f) => f.name !== column && f.name.toLowerCase() === to.toLowerCase(),
+    );
+    if (owner && taken) throw new Error(`${owner.name} already has a column called "${to}".`);
     const conn = await (await getDb()).connect();
     try {
       await conn.query(
@@ -185,11 +195,18 @@ export function renameColumn(from: string, to: string): Promise<Opened> {
         const fields = table.fields.map((f) => (f.name === column ? { ...f, name: to } : f));
         return { ...table, fields };
       });
-      // Only main-table columns can be keys in the view (a lookup's keys aren't in it)
-      const isMain = tableId === current.tables[0].id;
+      // The column may be a key on either side of a relationship: as a parent, or as a child
       const relationships = current.relationships.map((relationship) => {
-        if (!isMain) return relationship;
-        const keys = relationship.keys.map((k) => (k.main === column ? { ...k, main: to } : k));
+        const keys = relationship.keys.map((k) => {
+          let key = k;
+          if (relationship.parentId === tableId && key.parent === column) {
+            key = { ...key, parent: to };
+          }
+          if (relationship.tableId === tableId && key.child === column) {
+            key = { ...key, child: to };
+          }
+          return key;
+        });
         return { ...relationship, keys };
       });
       return await replaceSource(conn, { ...current, tables, relationships });
@@ -209,6 +226,20 @@ export function changeField(
     if (!source) throw new Error("No data source is open.");
     const current = source;
     const { tableId, column, field } = columnOf(current, name);
+    // A key's type must match the other side, and a converted key ("01" and "1" both become 1)
+    // could match two rows and repeat the main table's rows
+    const keyOf = current.relationships.find((r) => {
+      const asParent = r.parentId === tableId && r.keys.some((k) => k.parent === column);
+      const asChild = r.tableId === tableId && r.keys.some((k) => k.child === column);
+      return asParent || asChild;
+    });
+    if (keyOf && patch.type !== field.type) {
+      const parent = current.tables.find((t) => t.id === keyOf.parentId);
+      const child = current.tables.find((t) => t.id === keyOf.tableId);
+      throw new Error(
+        `${name} relates ${parent?.name} to ${child?.name}. Remove or change the relationship first.`,
+      );
+    }
     const tables = current.tables.map((table) => {
       if (table.id !== tableId) return table;
       const fields = table.fields.map((f) => (f.name === column ? { ...f, ...patch } : f));
@@ -231,11 +262,15 @@ export function changeField(
   });
 }
 
-// What saving a relationship would do. problem: why it can't be saved; unmatched: main rows
-// that find no lookup row (they stay, with empty lookup fields)
-export type RelationshipCheck = { problem: string | null; unmatched: number };
+// What saving a relationship would do. problem: why it can't be saved; unmatched: parent rows
+// that find no child row (they stay, with the child's fields empty)
+export type RelationshipCheck = {
+  problem: string | null;
+  unmatched: number;
+  parentUnique: boolean;
+};
 
-export function checkRelationship(relationship: Relationship): Promise<RelationshipCheck> {
+export function checkRelationship(relationship: RelationshipDraft): Promise<RelationshipCheck> {
   return oneAtATime(async () => {
     if (!source) throw new Error("No data source is open.");
     const conn = await (await getDb()).connect();
@@ -247,64 +282,90 @@ export function checkRelationship(relationship: Relationship): Promise<Relations
   });
 }
 
-// Keys must have the same type, and the lookup at most one row per key: a second row would
-// repeat main rows and inflate every total
+// The parent must already hang from the main table, and not from the child itself. Keys must
+// have the same type, and the child at most one row per key: a second row would repeat the
+// parent's rows and inflate every total.
 async function check(
   conn: AsyncDuckDBConnection,
   current: DataSource,
-  relationship: Relationship,
+  relationship: RelationshipDraft,
 ): Promise<RelationshipCheck> {
-  const main = current.tables[0];
-  const lookup = current.tables.find((t) => t.id === relationship.tableId);
-  if (!lookup) throw new Error("That table isn't in the data source any more.");
-  if (relationship.keys.length === 0)
-    return { problem: "Pick a field on each side.", unmatched: 0 };
+  const pick = { problem: "Pick a field on each side.", unmatched: 0, parentUnique: false };
+  const parent = current.tables.find((t) => t.id === relationship.parentId);
+  const child = current.tables.find((t) => t.id === relationship.tableId);
+  if (!parent || !child) throw new Error("That table isn't in the data source any more.");
+  if (child.id === current.tables[0].id) throw new Error("The main table can't hang from another.");
+
+  // Without the child's own relationship, its subtree is what can't become its parent
+  const withoutChild = current.relationships.filter((r) => r.tableId !== child.id);
+  const inTree = new Set([current.tables[0].id, ...withoutChild.map((r) => r.tableId)]);
+  const below = subtreeIds(current, child.id);
+  if (!inTree.has(parent.id) || below.has(parent.id)) {
+    const problem = `${parent.name} isn't related to ${current.tables[0].name} yet. Relate it first.`;
+    return { problem, unmatched: 0, parentUnique: false };
+  }
+  if (relationship.keys.length === 0) return pick;
 
   for (const key of relationship.keys) {
-    const mainField = main.fields.find((f) => f.name === key.main);
-    const lookupField = lookup.fields.find((f) => f.name === key.lookup);
-    if (!mainField || !lookupField) return { problem: "Pick a field on each side.", unmatched: 0 };
-    if (mainField.type !== lookupField.type) {
-      const problem = `${key.main} is ${mainField.type} in ${main.name} but ${lookupField.type} in ${lookup.name}. Change one type so they match.`;
-      return { problem, unmatched: 0 };
+    const parentField = parent.fields.find((f) => f.name === key.parent);
+    const childField = child.fields.find((f) => f.name === key.child);
+    if (!parentField || !childField) return pick;
+    if (parentField.type !== childField.type) {
+      const problem = `${key.parent} is ${parentField.type} in ${parent.name} but ${childField.type} in ${child.name}. Change one type so they match.`;
+      return { problem, unmatched: 0, parentUnique: false };
     }
   }
 
-  const lookupTable = quoteIdent(lookup.id);
-  const lookupKeys = relationship.keys.map((k) => `${lookupTable}.${quoteIdent(k.lookup)}`);
-  const keyText = lookupKeys.map((k) => `CAST(${k} AS VARCHAR)`).join(" || ' / ' || ");
+  const childTable = quoteIdent(child.id);
+  const childKeys = relationship.keys.map((k) => `${childTable}.${quoteIdent(k.child)}`);
+  const keyText = childKeys.map((k) => `CAST(${k} AS VARCHAR)`).join(" || ' / ' || ");
   const duplicates = await conn.query(
-    `SELECT ${keyText} AS key, count(*) AS n FROM ${lookupTable}
-     WHERE ${lookupKeys.map((k) => `${k} IS NOT NULL`).join(" AND ")}
+    `SELECT ${keyText} AS key, count(*) AS n FROM ${childTable}
+     WHERE ${childKeys.map((k) => `${k} IS NOT NULL`).join(" AND ")}
      GROUP BY ALL HAVING count(*) > 1 ORDER BY n DESC, key LIMIT 3`,
   );
   const repeats = duplicates.toArray().map((row) => `${row.key} (${Number(row.n)} rows)`);
   if (repeats.length > 0) {
-    const problem = `${lookup.name} has more than one row for ${repeats.join(", ")}. Each ${main.name} row must match at most one ${lookup.name} row.`;
-    return { problem, unmatched: 0 };
+    const problem = `${child.name} has more than one row for ${repeats.join(", ")}. Each ${parent.name} row must match at most one ${child.name} row.`;
+    return { problem, unmatched: 0, parentUnique: false };
   }
 
-  const mainTable = quoteIdent(main.id);
+  const parentTable = quoteIdent(parent.id);
   const on = relationship.keys
-    .map((k) => `${mainTable}.${quoteIdent(k.main)} = ${lookupTable}.${quoteIdent(k.lookup)}`)
+    .map((k) => `${parentTable}.${quoteIdent(k.parent)} = ${childTable}.${quoteIdent(k.child)}`)
     .join(" AND ");
   const missing = await conn.query(
-    `SELECT count(*) AS n FROM ${mainTable}
-     WHERE NOT EXISTS (SELECT 1 FROM ${lookupTable} WHERE ${on})`,
+    `SELECT count(*) AS n FROM ${parentTable}
+     WHERE NOT EXISTS (SELECT 1 FROM ${childTable} WHERE ${on})`,
   );
-  return { problem: null, unmatched: Number(missing.toArray()[0].n) };
+  const parentKeys = relationship.keys.map((k) => `${parentTable}.${quoteIdent(k.parent)}`);
+  const parentRepeats = await conn.query(
+    `SELECT count(*) AS n FROM (SELECT 1 FROM ${parentTable}
+     WHERE ${parentKeys.map((k) => `${k} IS NOT NULL`).join(" AND ")}
+     GROUP BY ${parentKeys.join(", ")} HAVING count(*) > 1)`,
+  );
+  return {
+    problem: null,
+    unmatched: Number(missing.toArray()[0].n),
+    parentUnique: Number(parentRepeats.toArray()[0].n) === 0,
+  };
 }
 
-// Relates a table to the main table, or changes how it's related. The first time, its number
+// Relates a table to one in the tree, or changes how it's related. The first time, its number
 // fields become dimensions: repeated on every matching main row, a SUM of them would be wrong.
-export function relateTable(relationship: Relationship): Promise<Opened> {
+export function relateTable(draft: RelationshipDraft): Promise<Opened> {
   return oneAtATime(async () => {
     if (!source) throw new Error("No data source is open.");
     const current = source;
     const conn = await (await getDb()).connect();
     try {
-      const result = await check(conn, current, relationship);
+      const result = await check(conn, current, draft);
       if (result.problem) throw new Error(result.problem);
+      const relationship: Relationship = {
+        ...draft,
+        parentUnique: result.parentUnique,
+        childUnique: true,
+      };
 
       const wasRelated = current.relationships.some((r) => r.tableId === relationship.tableId);
       const tables = current.tables.map((table) => {
@@ -315,7 +376,7 @@ export function relateTable(relationship: Relationship): Promise<Opened> {
         });
         return { ...table, fields };
       });
-      // Editing keeps the relationship's place, so the other lookups' field names don't move
+      // Editing keeps the relationship's place, so the other tables' field names don't move
       let relationships = current.relationships.map((r) =>
         r.tableId === relationship.tableId ? relationship : r,
       );
@@ -333,7 +394,9 @@ export function unrelateTable(tableId: string): Promise<Opened> {
     const current = source;
     const conn = await (await getDb()).connect();
     try {
-      const relationships = current.relationships.filter((r) => r.tableId !== tableId);
+      // Tables below it lose their way to the main table too
+      const below = subtreeIds(current, tableId);
+      const relationships = current.relationships.filter((r) => !below.has(r.tableId));
       return await replaceSource(conn, { ...current, relationships });
     } finally {
       await conn.close();
@@ -347,7 +410,12 @@ async function replaceSource(conn: AsyncDuckDBConnection, next: DataSource): Pro
   try {
     await rebuildView(conn, next);
   } catch (err) {
-    if (source) await rebuildView(conn, source);
+    try {
+      if (source) await rebuildView(conn, source);
+    } catch (rollbackError) {
+      // The first error says what went wrong; this one only says the old view didn't come back
+      console.error("Could not restore the previous view", rollbackError);
+    }
     throw err;
   }
   source = next;

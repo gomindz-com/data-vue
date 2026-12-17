@@ -30,7 +30,7 @@ export default function TableCard(props: Props) {
   const { table, isMain, isRelated, selected, onSelect, onEditRelationship } = props;
   const removeTable = useWorkspace((s) => s.removeTable);
   const [confirming, setConfirming] = useState(false);
-  const warning = useRemovalWarning(table.name);
+  const warning = useRemovalWarning(table.id);
 
   async function remove() {
     try {
@@ -66,7 +66,7 @@ export default function TableCard(props: Props) {
     <div
       data-table-card={table.name}
       className={cn(
-        "flex w-52 items-center rounded-sm border bg-background text-sm shadow-xs",
+        "flex w-full items-center rounded-sm border bg-background text-sm shadow-xs",
         isMain || isRelated ? "border-dimension/50" : "border-dashed border-muted-foreground/50",
         selected && "ring-2 ring-dimension/60",
       )}

@@ -52,8 +52,20 @@ const star: DataSource = {
   name: "MOH",
   tables: [staff, facilities, cadres],
   relationships: [
-    { tableId: "t_2", keys: [{ main: "Facility_ID", lookup: "Facility_ID" }] },
-    { tableId: "t_3", keys: [{ main: "Cadre", lookup: "Cadre_Name" }] },
+    {
+      parentId: "t_1",
+      parentUnique: false,
+      childUnique: true,
+      tableId: "t_2",
+      keys: [{ parent: "Facility_ID", child: "Facility_ID" }],
+    },
+    {
+      parentId: "t_1",
+      parentUnique: false,
+      childUnique: true,
+      tableId: "t_3",
+      keys: [{ parent: "Cadre", child: "Cadre_Name" }],
+    },
   ],
 };
 
@@ -97,10 +109,13 @@ describe("a star of lookups", () => {
       ...star,
       relationships: [
         {
+          parentId: "t_1",
+          parentUnique: false,
+          childUnique: true,
           tableId: "t_2",
           keys: [
-            { main: "Facility_ID", lookup: "Facility_ID" },
-            { main: "Region", lookup: "Region" },
+            { parent: "Facility_ID", child: "Facility_ID" },
+            { parent: "Region", child: "Region" },
           ],
         },
       ],

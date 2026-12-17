@@ -1,29 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { IconDatabase, IconLoader2 } from "@tabler/icons-react";
 import type { DataSource } from "@/lib/dataSource";
 import { cn } from "@/lib/utils";
-import TableCard from "./TableCard";
+import RelationshipTree from "./RelationshipTree";
 import { SHEET_DRAG_TYPE, useAddTable } from "./useAddTable";
 
 type Props = {
   source: DataSource;
   selectedId: string;
   onSelect: (id: string) => void;
-  onEditRelationship: (tableId: string) => void;
+  onEditRelationship: (tableId: string, parentId?: string) => void;
   style: React.CSSProperties;
   paneKey: string;
 };
 
-// Tableau's canvas: the main table on the left, every other table joined to it by a line
-// (solid when related, dashed when not). Sheets and files dropped here become tables.
+// Tableau's canvas: tables in a tree under the main table. A sheet or file dropped here becomes
+// a table, and its relationship opens straight away, to the card it was dropped on if any.
 export default function ModelCanvas(props: Props) {
   const { source, selectedId, onSelect, onEditRelationship, style, paneKey } = props;
-  const { adding, addSheet, addFile } = useAddTable(onEditRelationship);
+  // Read when the new table has loaded, so it's a ref, not state
+  const dropParent = useRef<string | undefined>(undefined);
+  const { adding, addSheet, addFile } = useAddTable((tableId) =>
+    onEditRelationship(tableId, dropParent.current),
+  );
   const [dragOver, setDragOver] = useState(false);
-  const [main, ...others] = source.tables;
-  const relatedIds = new Set(source.relationships.map((r) => r.tableId));
   const baseName = source.name.replace(/\.[^.]+$/, "");
 
   function acceptsDrag(e: React.DragEvent) {
@@ -34,6 +36,8 @@ export default function ModelCanvas(props: Props) {
   function drop(e: React.DragEvent) {
     e.preventDefault();
     setDragOver(false);
+    const card = (e.target as HTMLElement).closest("[data-table-id]");
+    dropParent.current = card?.getAttribute("data-table-id") ?? undefined;
     const sheetName = e.dataTransfer.getData(SHEET_DRAG_TYPE);
     if (sheetName) {
       addSheet(sheetName);
@@ -74,55 +78,17 @@ export default function ModelCanvas(props: Props) {
         </div>
       </div>
 
-      <div className="mt-6 flex items-center">
-        <TableCard
-          table={main}
-          isMain
-          isRelated
-          selected={selectedId === main.id}
-          onSelect={() => onSelect(main.id)}
+      <div className="mt-6 flex items-start gap-6">
+        <RelationshipTree
+          source={source}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onEditRelationship={onEditRelationship}
         />
-
-        {others.length > 0 && (
-          <>
-            <span className="h-px w-6 bg-muted-foreground/50" />
-            <ul className="flex flex-col gap-2 border-l border-muted-foreground/50 py-1">
-              {others.map((table) => {
-                const isRelated = relatedIds.has(table.id);
-                return (
-                  <li key={table.id} className="flex items-center">
-                    <button
-                      type="button"
-                      aria-label={`Relationship: ${main.name} and ${table.name}`}
-                      title={isRelated ? "Edit relationship" : "Relate"}
-                      onClick={() => onEditRelationship(table.id)}
-                      className="group flex h-5 w-8 items-center"
-                    >
-                      <span
-                        className={cn(
-                          "w-full border-t-2 border-muted-foreground/50 group-hover:border-dimension",
-                          !isRelated && "border-dashed",
-                        )}
-                      />
-                    </button>
-                    <TableCard
-                      table={table}
-                      isMain={false}
-                      isRelated={isRelated}
-                      selected={selectedId === table.id}
-                      onSelect={() => onSelect(table.id)}
-                      onEditRelationship={() => onEditRelationship(table.id)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        )}
 
         <p
           className={cn(
-            "ml-6 flex items-center gap-2 rounded-sm border border-dashed px-3 py-2 text-xs text-muted-foreground",
+            "flex items-center gap-2 rounded-sm border border-dashed px-3 py-2 text-xs text-muted-foreground",
             dragOver && "border-dimension text-foreground",
           )}
         >

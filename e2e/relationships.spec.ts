@@ -102,12 +102,39 @@ test("renaming Staff's Region frees the name: the Facilities pill follows to Reg
   await expect(statusBar(page)).toContainText("2 marks");
 });
 
+test("a table dropped on a related card hangs from it, as in Tableau", async () => {
+  await page.getByRole("tab", { name: "Data Source" }).click();
+  await sheetButton("Regions").dragTo(page.locator('[data-table-card="Facilities"]'));
+  await expect(panel().getByLabel("Relate Regions to")).toHaveValue(/t_/);
+  await expect(panel().getByRole("heading")).toHaveText("Facilities and Regions");
+  await expect(panel().getByLabel("Facilities field 1")).toHaveValue("Region");
+  await expect(panel().getByRole("status")).toContainText("Every Facilities row matches");
+  await panel().getByRole("button", { name: "Relate" }).click();
+  await expect(panel()).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Relationship: Facilities and Regions" }),
+  ).toBeVisible();
+});
+
+test("a facility-level table with several rows per facility is refused until phase 2", async () => {
+  await sheetButton("Establishment").dragTo(page.locator('[data-table-card="Facilities"]'));
+  await expect(panel().getByRole("status")).toContainText(
+    "Establishment has more than one row for PF001 (2 rows)",
+  );
+  await panel().getByRole("button", { name: "Close" }).click();
+});
+
 test("removing a relationship takes its fields off the worksheet", async () => {
   await page.getByRole("tab", { name: "Data Source" }).click();
   await page.getByRole("button", { name: "Relationship: Staff and Facilities" }).click();
   await panel().getByRole("button", { name: "Remove relationship" }).click();
-  await expect(panel().getByRole("alert")).toContainText("Sheet 1 uses its fields");
+  await expect(panel().getByRole("alert")).toContainText(
+    "Sheet 1 uses its fields and those of the tables below it",
+  );
   await panel().getByRole("alert").getByRole("button", { name: "Remove relationship" }).click();
   await page.getByRole("tab", { name: "Sheet 1" }).click();
   await expect(columns().getByText("Region", { exact: true })).toHaveCount(0);
+  // Regions hung from Facilities, so it left the view too
+  await page.getByRole("tab", { name: "Data Source" }).click();
+  await expect(page.getByRole("button", { name: "Relationship: Staff and Regions" })).toBeVisible();
 });
