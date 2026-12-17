@@ -91,7 +91,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
           />
         )}
 
-        {!editing && selected.id !== main.id && (
+        {selected.id !== main.id && (
           <TablePreview
             key={selected.id}
             table={selected}
@@ -100,7 +100,7 @@ export default function DataSourceTab({ onOpenSheet }: { onOpenSheet: () => void
           />
         )}
 
-        {!editing && selected.id === main.id && (
+        {selected.id === main.id && (
           <>
             <GridToolbar
               dataset={dataset}

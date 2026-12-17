@@ -25,7 +25,7 @@ const canvas = () => page.getByLabel("Data source canvas");
 const sheetButton = (name: string) =>
   page.locator("aside").getByRole("list").getByRole("button", { name });
 const card = (name: string) => page.locator(`[data-table-card="${name}"]`);
-const panel = () => page.getByRole("region", { name: "Edit relationship" });
+const panel = () => page.getByRole("dialog");
 const columns = () => page.locator('[data-shelf="Columns"]');
 
 test("a dropped table opens its relationship, with the matching field suggested", async () => {
@@ -120,7 +120,7 @@ test("a dragged table connects to the closest related card, shown while dragging
   await expect(page.locator('[data-drop-target] [data-table-card="Facilities"]')).toBeVisible();
   await page.mouse.up();
   await expect(panel().getByLabel("Relate Regions to")).toHaveValue(/t_/);
-  await expect(panel().getByRole("heading")).toHaveText("Facilities and Regions");
+  await expect(panel().getByRole("heading", { level: 2 })).toHaveText("Facilities and Regions");
   await expect(panel().getByLabel("Facilities field 1")).toHaveValue("Region");
   await expect(panel().getByRole("status")).toContainText("Every Facilities row matches");
   await panel().getByRole("button", { name: "Relate" }).click();

@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { IconLink, IconX } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { type DataSource, parentOf, type SourceTable, subtreeIds } from "@/lib/dataSource";
 import { checkRelationship } from "@/lib/duckdb/load";
 import { useWorkspace } from "@/store/useWorkspace";
 import RelationshipKeys, { type KeyPair } from "./RelationshipKeys";
 import ParentChoice from "./ParentChoice";
+import RelationshipHeader from "./RelationshipHeader";
 import RelationshipStatus from "./RelationshipStatus";
 import RemoveRelationship from "./RemoveRelationship";
 
@@ -30,8 +31,8 @@ function suggestKeys(parent: SourceTable, child: SourceTable): KeyPair[] {
   return [{ parent: "", child: "" }];
 }
 
-// Tableau's "Edit relationship": which table this one hangs from and which fields match,
-// checked against the data before it's saved
+// Tableau's "Edit relationship", in a dialog over the canvas: which table this one hangs from
+// and which fields match, checked against the data before it's saved
 export default function RelationshipPanel(props: Props) {
   const { source, tableId, version, onClose } = props;
   const relateTable = useWorkspace((s) => s.relateTable);
@@ -84,51 +85,38 @@ export default function RelationshipPanel(props: Props) {
   const canSave = complete && checked.data !== undefined && problem === null && !saving;
 
   return (
-    <section aria-label="Edit relationship" className="min-h-0 flex-1 overflow-auto bg-pane p-6">
-      <div className="mx-auto max-w-2xl space-y-5 rounded-lg border bg-background p-5 shadow-xs">
-        <div className="flex items-center gap-2">
-          <IconLink className="size-5 text-dimension" />
-          <h2 className="text-base font-semibold">
-            {parent.name} and {child.name}
-          </h2>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="ml-auto grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted"
-          >
-            <IconX className="size-4" />
-          </button>
+    // Escape and a click outside close it, as the ✕ does
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto bg-background p-0 sm:max-w-2xl"
+      >
+        <RelationshipHeader
+          title={`${parent.name} and ${child.name}`}
+          isNew={!existing}
+          onClose={onClose}
+        />
+
+        <div className="space-y-5 p-5">
+          <ParentChoice
+            child={child}
+            parents={parents}
+            value={parent}
+            onChange={(next) => {
+              setParentId(next.id);
+              setPairs(suggestKeys(next, child));
+            }}
+          />
+          <RelationshipKeys parent={parent} child={child} pairs={pairs} onChange={setPairs} />
+          <RelationshipStatus
+            parent={parent}
+            child={child}
+            checking={complete && checked.isFetching}
+            result={complete ? checked.data : undefined}
+          />
         </div>
 
-        <ParentChoice
-          child={child}
-          parents={parents}
-          value={parent}
-          onChange={(next) => {
-            setParentId(next.id);
-            setPairs(suggestKeys(next, child));
-          }}
-        />
-
-        <RelationshipKeys parent={parent} child={child} pairs={pairs} onChange={setPairs} />
-
-        <RelationshipStatus
-          parent={parent}
-          child={child}
-          checking={complete && checked.isFetching}
-          result={complete ? checked.data : undefined}
-        />
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={!canSave}
-            onClick={() =>
-              run(() => relateTable(draft), `${parent.name} and ${child.name} are related`)
-            }
-          >
-            {existing ? "Save" : "Relate"}
-          </Button>
+        <footer className="flex flex-wrap items-center gap-2 border-t bg-muted/30 px-5 py-3">
           {existing && (
             <RemoveRelationship
               tableId={tableId}
@@ -138,8 +126,21 @@ export default function RelationshipPanel(props: Props) {
               }
             />
           )}
-        </div>
-      </div>
-    </section>
+          <div className="ml-auto flex gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!canSave}
+              onClick={() =>
+                run(() => relateTable(draft), `${parent.name} and ${child.name} are related`)
+              }
+            >
+              {existing ? "Save" : "Relate"}
+            </Button>
+          </div>
+        </footer>
+      </DialogContent>
+    </Dialog>
   );
 }

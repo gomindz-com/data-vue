@@ -36,6 +36,8 @@ test("a sheet dragged onto the canvas becomes a table, and the worksheet keeps i
 
   await sheetList().getByRole("button", { name: "Region Summary" }).dragTo(canvas());
   await expect(card("Region Summary")).toBeVisible();
+  // The relationship dialog opens over the page; closing it leaves the table unrelated
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await expect(sheetList().getByLabel("on the canvas")).toHaveCount(2);
 
   await page.getByRole("tab", { name: "Sheet 1" }).click();
@@ -57,7 +59,7 @@ test("a file added from the left pane becomes a table", async () => {
   await page.getByLabel("Add a file to this data source").setInputFiles("public/samples/sales.csv");
   await expect(card("sales.csv")).toBeVisible();
   // A new table opens its relationship straight away, as in Tableau
-  const panel = page.getByRole("region", { name: "Edit relationship" });
+  const panel = page.getByRole("dialog");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Close" }).click();
 });

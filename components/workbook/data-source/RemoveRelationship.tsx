@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { IconTrash } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { useRemovalWarning } from "./useSheetsUsingTable";
 
@@ -13,14 +14,23 @@ export default function RemoveRelationship({ tableId, disabled, onRemove }: Prop
 
   if (!confirming) {
     return (
-      <Button variant="outline" disabled={disabled} onClick={() => setConfirming(true)}>
+      <Button
+        variant="ghost"
+        disabled={disabled}
+        onClick={() => setConfirming(true)}
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+      >
+        <IconTrash className="size-4" />
         Remove relationship
       </Button>
     );
   }
 
   return (
-    <div role="alert" className="w-full space-y-2 rounded-md border border-destructive/50 p-3">
+    <div
+      role="alert"
+      className="w-full space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 animate-in fade-in-0 slide-in-from-bottom-1"
+    >
       <p className="text-sm">{warning}</p>
       <div className="flex gap-2">
         <Button variant="destructive" size="sm" disabled={disabled} onClick={onRemove}>
