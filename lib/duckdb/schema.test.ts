@@ -25,6 +25,14 @@ describe("loading", () => {
     // 17/12/2025 in the file makes the whole column day-first: 05/03/2025 is 5 March
     expect(rows[0].when).toBe("2025-03-05");
   });
+
+  it("keeps codes with leading zeros as text, and still reads 0 and 0.5 as numbers", async () => {
+    const fields = await db.loadCsv("test/fixtures/leading-zeros.csv");
+    expect(fields.map((f) => `${f.name}:${f.type}`)).toEqual(["code:text", "amount:number"]);
+    const rows = db.run<Record<string, unknown>>(compileRows(fields));
+    expect(rows.map((r) => r.code)).toEqual(["01", "007", "12"]);
+    expect(rows.map((r) => r.amount)).toEqual([1200, 0.5, 0]);
+  });
 });
 
 describe("changing a column's type", () => {

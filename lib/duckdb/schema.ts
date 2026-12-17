@@ -25,8 +25,9 @@ export async function readFields(conn: AsyncDuckDBConnection, table: string): Pr
 }
 
 // Spreadsheet exports write "1,200.50"; DuckDB reads those columns as text. A text column whose
-// every value is a plain or comma-grouped number becomes a number column.
-const NUMBER_TEXT = String.raw`-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?`;
+// every value is a plain or comma-grouped number becomes a number column. A leading zero
+// ("01", "007") marks a code, not an amount, so that column stays text.
+const NUMBER_TEXT = String.raw`-?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d*)(\.\d+)?`;
 
 export async function convertGroupedNumbers(
   conn: AsyncDuckDBConnection,
