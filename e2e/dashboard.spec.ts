@@ -119,7 +119,7 @@ test("Remove takes a tile out, its neighbour fills the space; Undo brings it bac
   const canvas = await page.locator("[data-dashboard-canvas]").boundingBox();
   const alone = await boxOf("Sheet 1");
   if (!canvas) throw new Error("Can't see the canvas");
-  expect(alone.width).toBeGreaterThan(canvas.width - 40);
+  expect(alone.width).toBeGreaterThan(canvas.width - 60); // the canvas inset and outer padding
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(tile("Sheet 2")).toBeVisible();
@@ -286,4 +286,62 @@ test("Layout container: Distribute contents evenly", async () => {
     .locator('[data-layout-root] > [data-zone] > [data-zone-slot]')
     .evaluateAll((slots) => slots.map((slot) => Math.round(slot.getBoundingClientRect().height)));
   expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(3);
+});
+
+const layoutTab = () => page.getByRole("tab", { name: "Layout" });
+const zoneOf = (name: string) =>
+  page.locator('[data-zone-kind="worksheet"]').filter({ has: tile(name) });
+const zoneBoxOf = (name: string) => zoneOf(name).locator("[data-zone-box]").first();
+
+test("Layout pane: a canvas click selects; padding, border, background, radius; Undo", async () => {
+  await tile("Sheet 1").click({ position: { x: 20, y: 12 } });
+  await layoutTab().click();
+  const selected = page.getByRole("region", { name: "Selected item" });
+  await expect(selected.getByRole("heading", { name: "Sheet 1" })).toBeVisible();
+  // The tree follows the canvas selection
+  await expect(
+    page.getByRole("navigation", { name: "Item hierarchy" }).getByRole("button", { name: "Sheet 1" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByLabel("Outer padding").fill("20");
+  await page.getByLabel("Outer padding").press("Enter");
+  await expect(zoneOf("Sheet 1")).toHaveCSS("padding-top", "20px");
+
+  await page.getByLabel("Border style").selectOption("dashed");
+  await page.getByLabel("Border width").fill("3");
+  await page.getByLabel("Border width").press("Enter");
+  await page.getByLabel("Border colour").fill("#ff0000");
+  await expect(zoneBoxOf("Sheet 1")).toHaveCSS("border-top", "3px dashed rgb(255, 0, 0)");
+
+  await page.getByLabel("Background").fill("#00ff00");
+  await expect(zoneBoxOf("Sheet 1")).toHaveCSS("background-color", "rgb(0, 255, 0)");
+  await page.getByLabel("Corner radius").fill("12");
+  await page.getByLabel("Corner radius").press("Enter");
+  await expect(zoneBoxOf("Sheet 1")).toHaveCSS("border-top-left-radius", "12px");
+
+  // Each field was one undo step: two undos take off the radius and the background only
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(zoneBoxOf("Sheet 1")).toHaveCSS("border-top-left-radius", "0px");
+  await expect(zoneBoxOf("Sheet 1")).not.toHaveCSS("background-color", "rgb(0, 255, 0)");
+  await expect(zoneBoxOf("Sheet 1")).toHaveCSS("border-top", "3px dashed rgb(255, 0, 0)");
+});
+
+test("Layout pane: the item tree selects; a floating item's x is edited directly", async () => {
+  const tree = page.getByRole("navigation", { name: "Item hierarchy" });
+  await tree.getByRole("button", { name: "Sheet 3" }).click();
+  await expect(zoneBoxOf("Sheet 3")).toHaveClass(/outline-brand/);
+  // Tiled: the size is shown, read-only
+  await expect(page.getByLabel("x", { exact: true })).toHaveAttribute("readonly", "");
+
+  const selected = page.getByRole("region", { name: "Selected item" });
+  await selected.getByRole("checkbox", { name: "Floating" }).check();
+  const frame = page.locator("[data-floating]").filter({ has: tile("Sheet 3") });
+  await expect(frame).toBeVisible();
+  await page.getByLabel("x", { exact: true }).fill("300");
+  await page.getByLabel("x", { exact: true }).press("Enter");
+  await expect(frame).toHaveCSS("left", "300px");
+
+  await tree.getByRole("button", { name: /^Tiled/ }).click();
+  await expect(selected.getByRole("heading", { name: "Vertical" })).toBeVisible();
 });

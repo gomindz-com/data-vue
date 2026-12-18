@@ -1,7 +1,8 @@
 "use client";
 
-// The bar between two tiled zones in a container. Dragging it trades their shares; it writes
-// flex-grow to the DOM while dragging and commits once on release, so a resize is one undo step.
+// The bar between two tiled zones in a container. It takes no room itself: its grab area sits in
+// the zones' outer padding. Dragging it trades their shares, writing flex-grow to the DOM while
+// dragging and committing once on release, so a resize is one undo step.
 
 import { useWorkspace } from "@/store/useWorkspace";
 import type { Zone } from "@/lib/dashboard/zones";
@@ -22,7 +23,7 @@ export default function Splitter({
   const across = container.kind === "horizontal";
 
   function startResize(e: React.PointerEvent) {
-    const parent = (e.currentTarget as HTMLElement).parentElement as HTMLElement;
+    const parent = (e.currentTarget as HTMLElement).closest("[data-zone-box]") as HTMLElement;
     const slots = [...parent.querySelectorAll<HTMLElement>(":scope > [data-zone-slot]")];
     const sizes = slots.map((slot) => {
       const box = slot.getBoundingClientRect();
@@ -61,26 +62,32 @@ export default function Splitter({
 
   if (across) {
     return (
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize width"
-        onPointerDown={startResize}
-        className="group/split flex w-2 shrink-0 cursor-col-resize touch-none justify-center"
-      >
-        <span className="w-0.5 group-hover/split:bg-brand" />
+      <div className="relative w-0 shrink-0">
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize width"
+          onPointerDown={startResize}
+          onClick={(e) => e.stopPropagation()} // a resize isn't a click on the container
+          className="group/split absolute inset-y-0 -left-1 z-20 flex w-2 cursor-col-resize touch-none justify-center"
+        >
+          <span className="w-0.5 group-hover/split:bg-brand" />
+        </div>
       </div>
     );
   }
   return (
-    <div
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="Resize height"
-      onPointerDown={startResize}
-      className="group/split flex h-2 shrink-0 cursor-row-resize touch-none items-center"
-    >
-      <span className="h-0.5 w-full group-hover/split:bg-brand" />
+    <div className="relative h-0 shrink-0">
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize height"
+        onPointerDown={startResize}
+        onClick={(e) => e.stopPropagation()}
+        className="group/split absolute inset-x-0 -top-1 z-20 flex h-2 cursor-row-resize touch-none items-center"
+      >
+        <span className="h-0.5 w-full group-hover/split:bg-brand" />
+      </div>
     </div>
   );
 }

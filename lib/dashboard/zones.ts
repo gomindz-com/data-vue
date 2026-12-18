@@ -39,8 +39,15 @@ export type Zone = {
 
 export type ImageFit = "fit" | "fill" | "center";
 
-// What the zone menu and the text and image editors may change
-export type ZonePatch = Partial<Pick<Zone, "showTitle" | "text" | "textStyle" | "image">>;
+// What the zone menu, the Layout pane and the text and image editors may change
+export type ZonePatch = Partial<
+  Pick<
+    Zone,
+    "showTitle" | "text" | "textStyle" | "image" | "padding" | "border" | "background" | "cornerRadius"
+  >
+>;
+
+export type ZoneBorder = NonNullable<Zone["border"]>;
 
 export type ZoneRect = { x: number; y: number; width: number; height: number };
 

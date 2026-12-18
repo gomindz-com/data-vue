@@ -8,7 +8,7 @@ import { useWorkspace } from "@/store/useWorkspace";
 import type { Zone, ZoneRect } from "@/lib/dashboard/zones";
 import { cn } from "@/lib/utils";
 import ZoneView from "./ZoneView";
-import { ZONE_NAME } from "./drag";
+import { zoneLabel } from "./drag";
 import { useLayout } from "./layoutContext";
 import { trackPointer } from "./trackPointer";
 
@@ -103,12 +103,9 @@ export default function FloatingLayer({ root }: { root: Zone }) {
   const floating = (root.children ?? []).filter((child) => child.floating);
   return (
     <div className="pointer-events-none absolute inset-0 z-30">
-      {floating.map((zone) => {
-        const sheet = sheets.find((s) => s.id === zone.ref);
-        let label = ZONE_NAME[zone.kind];
-        if (sheet) label = sheet.name;
-        return <FloatingFrame key={zone.id} zone={zone} label={label} />;
-      })}
+      {floating.map((zone) => (
+        <FloatingFrame key={zone.id} zone={zone} label={zoneLabel(zone, sheets)} />
+      ))}
     </div>
   );
 }
