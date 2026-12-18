@@ -556,3 +556,52 @@ test("Floating order: Send to back puts the top item under the other; Undo resto
   await expect.poll(() => tileAt(overlap)).toBe("Sheet 2");
   await expect(tree.getByRole("button", { name: /^Sheet/ })).toHaveText(["Sheet 2", "Sheet 1"]);
 });
+
+test("a drop on the dashboard's outer edge spans the whole layout; mid-sheet splits one sheet", async () => {
+  await page.getByRole("button", { name: "New dashboard" }).click();
+  await page.getByRole("button", { name: "Add Sheet 1 to the dashboard" }).click();
+  await page.getByRole("button", { name: "Add Sheet 2 to the dashboard" }).click();
+  await tile("Sheet 2").hover();
+  const grip = await page.getByRole("button", { name: "Move Sheet 2", exact: true }).boundingBox();
+  const first = await boxOf("Sheet 1");
+  if (!grip) throw new Error("Can't see the Move Sheet 2 grip");
+  await dragTo(
+    { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
+    { x: first.x + first.width * 0.92, y: first.y + first.height / 2 },
+  );
+  await page.mouse.up();
+  const left = await boxOf("Sheet 1");
+  const right = await boxOf("Sheet 2");
+  expect(right.x).toBeGreaterThan(left.x + left.width - 1);
+
+  const dragSheet3 = async (to: { x: number; y: number }) => {
+    const row = await page.getByLabel("Sheet 3: drag onto the dashboard").boundingBox();
+    if (!row) throw new Error("Can't see the Sheet 3 row");
+    await dragTo({ x: row.x + row.width / 2, y: row.y + row.height / 2 }, to);
+  };
+
+  // 8 px inside the layout's top edge: the band covers the whole top, and Sheet 3 spans both
+  const layout = await page.locator("[data-layout-root] [data-zone-box]").first().boundingBox();
+  if (!layout) throw new Error("Can't see the dashboard");
+  await dragSheet3({ x: left.x + left.width / 2, y: layout.y + 8 });
+  const band = page.locator("[data-drop-side='top']");
+  await expect(band).toBeVisible({ timeout: 3_000 });
+  expect(Math.round((await band.boundingBox())?.width ?? 0)).toBe(Math.round(layout.width));
+  await page.mouse.up();
+  const above = await boxOf("Sheet 3");
+  expect(above.y + above.height).toBeLessThanOrEqual((await boxOf("Sheet 1")).y + 1);
+  expect(above.width).toBeGreaterThan(left.width + right.width - 10);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(tile("Sheet 3")).toHaveCount(0);
+  expect(await boxOf("Sheet 1")).toEqual(left);
+
+  // The middle of Sheet 1's top half: only Sheet 1 splits, Sheet 2 keeps its full height
+  await dragSheet3({ x: left.x + left.width / 2, y: left.y + left.height / 4 });
+  await page.mouse.up();
+  const split = await boxOf("Sheet 3");
+  // Within Sheet 1's column (the new vertical container adds its 4 px outer padding)
+  expect(Math.abs(split.x - left.x)).toBeLessThan(10);
+  expect(split.x + split.width).toBeLessThan(left.x + left.width + 2);
+  expect(await boxOf("Sheet 2")).toEqual(right);
+});

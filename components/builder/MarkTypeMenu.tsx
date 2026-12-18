@@ -70,7 +70,7 @@ export default function MarkTypeMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Mark type"
-        className="flex h-7 w-full items-center gap-2 border bg-background px-2 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-muted"
+        className="flex h-8 w-full items-center gap-2 rounded-lg border bg-background px-2.5 text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-muted"
       >
         <ShownIcon className="size-4 text-muted-foreground" />
         <span className="truncate">{text}</span>
@@ -88,7 +88,12 @@ export default function MarkTypeMenu() {
             const label = MARK_NAME[m];
             return (
               // With no chart yet, any choice is kept for when one appears
-              <DropdownMenuRadioItem key={m} value={m} disabled={!!plan && !allowed.includes(m)} closeOnClick>
+              <DropdownMenuRadioItem
+                key={m}
+                value={m}
+                disabled={!!plan && !allowed.includes(m)}
+                closeOnClick
+              >
                 <MarkIcon />
                 {label}
               </DropdownMenuRadioItem>

@@ -265,3 +265,11 @@ body[data-resizing] [data-chart-frame] {
     @apply font-sans;
     }
 }
+/* A board of faint dots with a brighter dot every fifth step, behind an empty worksheet */
+@utility dot-grid {
+  background-image:
+    radial-gradient(circle, color-mix(in oklch, var(--muted-foreground) 45%, transparent) 1.4px, transparent 1.8px),
+    radial-gradient(circle, color-mix(in oklch, var(--muted-foreground) 22%, transparent) 1px, transparent 1.3px);
+  background-size: 80px 80px, 16px 16px;
+  background-position: 0 0, 0 0;
+}

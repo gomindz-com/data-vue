@@ -19,7 +19,6 @@ import {
 import { IconLayoutColumns, IconLayoutRows } from "@tabler/icons-react";
 import { toast } from "sonner";
 import FieldList from "@/components/data/FieldList";
-import FieldTypeIcon from "@/components/data/FieldTypeIcon";
 import ChartRenderer from "@/components/charts/ChartRenderer";
 import { selectActiveSheet, useWorkspace, type PillSpot, type ShelfId } from "@/store/useWorkspace";
 import type { Field } from "@/lib/types";
@@ -29,7 +28,7 @@ import MarksCard from "./MarksCard";
 import ShowMe from "./ShowMe";
 import { useAddFilter } from "./useAddFilter";
 import { dropIndex, refusal } from "./dropRules";
-import { pillClass } from "./Pill";
+import { DraggedField } from "./Pill";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
 
 // The Size, Label and Detail buttons sit inside the Marks card, which takes Color drops as a
@@ -57,7 +56,7 @@ export default function Workspace() {
   // A small move starts a drag, so clicking a field doesn't
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor)
+    useSensor(KeyboardSensor),
   );
 
   function handleDragStart(event: DragStartEvent) {
@@ -98,15 +97,19 @@ export default function Workspace() {
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="flex h-full overflow-x-auto">
-        <aside data-pane={dataPane.key} className="shrink-0 border-r bg-background" style={{ width: dataPane.size }}>
+      <div className="flex h-full overflow-x-auto bg-pane">
+        <aside
+          data-pane={dataPane.key}
+          className="shrink-0 overflow-hidden rounded-r-xl border-r bg-background"
+          style={{ width: dataPane.size }}
+        >
           <FieldList />
         </aside>
         <ResizeHandle pane={dataPane} label="Resize Data pane" />
 
         <aside
           data-pane={cardsPane.key}
-          className="shrink-0 space-y-2 overflow-y-auto border-r bg-pane p-2"
+          className="shrink-0 space-y-2.5 overflow-y-auto pb-2.5 pl-2.5"
           style={{ width: cardsPane.size }}
         >
           <FiltersCard />
@@ -114,10 +117,12 @@ export default function Workspace() {
         </aside>
         <ResizeHandle pane={cardsPane} label="Resize Filters and Marks" />
 
-        <main className="flex min-w-[420px] flex-1 flex-col">
-          <ShelfRow id="columns" label="Columns" icon={IconLayoutColumns} />
-          <ShelfRow id="rows" label="Rows" icon={IconLayoutRows} />
-          <div className="min-h-0 flex-1 overflow-auto bg-pane p-3">
+        <main className="flex min-w-[420px] flex-1 flex-col gap-2.5 px-2.5 pb-2.5">
+          <div className="shrink-0 divide-y overflow-hidden rounded-b-xl border border-t-0 bg-background shadow-xs">
+            <ShelfRow id="columns" label="Columns" icon={IconLayoutColumns} />
+            <ShelfRow id="rows" label="Rows" icon={IconLayoutRows} />
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl">
             <ChartRenderer sheet={activeSheet} variant="sheet" />
           </div>
         </main>
@@ -126,7 +131,7 @@ export default function Workspace() {
         {showMeOpen && (
           <aside
             data-pane={showMePane.key}
-            className="shrink-0 border-l bg-background"
+            className="shrink-0 overflow-hidden rounded-l-xl border-l bg-background"
             style={{ width: showMePane.size }}
           >
             <ShowMe />
@@ -136,12 +141,7 @@ export default function Workspace() {
 
       {/* The pill that follows the pointer while dragging */}
       <DragOverlay dropAnimation={null}>
-        {dragging && (
-          <span className={`${pillClass(dragging.role === "measure")} cursor-grabbing gap-1.5 px-2.5 shadow-lg`}>
-            <FieldTypeIcon field={dragging} className="size-3.5 text-current" />
-            {dragging.name}
-          </span>
-        )}
+        {dragging && <DraggedField field={dragging} />}
       </DragOverlay>
     </DndContext>
   );

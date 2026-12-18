@@ -16,22 +16,14 @@ export function useDropZone(id: string) {
   const { setNodeRef, isOver } = useDroppable({ id });
   const { active } = useDndContext(); // a field is being dragged somewhere
   const zoneClass = cn(
-    "transition-colors",
-    active && "bg-brand/[0.04] rounded-none outline-1 outline-brand/40 outline-dashed -outline-offset-2",
-    isOver && "bg-brand/10 outline-2 outline-solid outline-brand"
+    "rounded-lg transition-colors",
+    active && "bg-brand/[0.05] ring-1 ring-brand/25 ring-inset",
+    isOver && "bg-brand/10 ring-2 ring-brand/70",
   );
   return { setNodeRef, isOver, zoneClass };
 }
 
-export function ShelfRow({
-  id,
-  label,
-  icon: Icon,
-}: {
-  id: ShelfId;
-  label: string;
-  icon: Icon;
-}) {
+export function ShelfRow({ id, label, icon: Icon }: { id: ShelfId; label: string; icon: Icon }) {
   const { setNodeRef, zoneClass } = useDropZone(id);
   const spec = useWorkspace(selectSpec);
   const dataset = useWorkspace((s) => s.dataset);
@@ -42,15 +34,15 @@ export function ShelfRow({
   const rowLevel = plan?.type === "scatter" && !plan.aggregate;
 
   return (
-    <div className="flex min-h-9 items-stretch border-b">
-      <span className="flex w-28 shrink-0 items-center gap-2 border-r bg-pane px-3 text-[13px] text-muted-foreground">
-        <Icon className="size-4" />
+    <div className="flex min-h-10 items-stretch">
+      <span className="flex w-28 shrink-0 items-center gap-2 px-3 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
+        <Icon className="size-3.5" />
         {label}
       </span>
       <div
         ref={setNodeRef}
         data-shelf={label}
-        className={cn("flex flex-1 flex-wrap items-center gap-1.5 px-2 py-1", zoneClass)}
+        className={cn("m-1 flex flex-1 flex-wrap items-center gap-1.5 px-1.5 py-0.5", zoneClass)}
       >
         {pills.map((p, i) => (
           <Pill
@@ -78,8 +70,10 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cn("border bg-background", className)}>
-      <h3 className="px-2.5 pt-2 pb-1.5 text-[13px] text-muted-foreground">{title}</h3>
+    <section className={cn("rounded-xl border bg-background shadow-xs", className)}>
+      <h3 className="px-3 pt-2.5 pb-2 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
+        {title}
+      </h3>
       {children}
     </section>
   );

@@ -197,12 +197,28 @@ function insertRaw(root: Zone, zone: Zone, target: ZoneTarget): Zone {
     });
   }
 
-  const beside = findZone(root, target.zoneId);
-  const parent = parentOf(root, target.zoneId);
-  if (!beside || !parent || beside.floating) return root;
   let axis: ZoneKind = "vertical";
   if (target.side === "left" || target.side === "right") axis = "horizontal";
   const after = target.side === "right" || target.side === "bottom";
+
+  // Beside the whole layout: the root turns to the drop's direction, its old tiled content
+  // wrapped in one container, and the newcomer takes a share on that side
+  if (target.zoneId === root.id) {
+    const tiled = (root.children ?? []).filter((child) => !child.floating);
+    const floating = (root.children ?? []).filter((child) => child.floating);
+    let content = tiled;
+    if (root.kind !== axis) content = [makeZone(root.kind, { children: tiled })];
+    const share = 1 / (content.length + 1);
+    const shrunk = content.map((child) => ({ ...child, weight: child.weight * (1 - share) }));
+    const newcomer = { ...zone, weight: share };
+    let ordered = [newcomer, ...shrunk];
+    if (after) ordered = [...shrunk, newcomer];
+    return { ...root, kind: axis, children: [...ordered, ...floating] };
+  }
+
+  const beside = findZone(root, target.zoneId);
+  const parent = parentOf(root, target.zoneId);
+  if (!beside || !parent || beside.floating) return root;
 
   // Same direction as the parent: split the zone's share in two, as Tableau does
   if (parent.kind === axis) {

@@ -68,7 +68,7 @@ export default function ChartRenderer({
     let hint: string | null = null;
     if (result && !result.plan) hint = result.hint;
     return (
-      <Panel title={showTitle ? sheet.name : null} variant={variant}>
+      <Panel title={showTitle ? sheet.name : null} variant={variant} className="dot-grid">
         <EmptyChart started={started} hint={hint} />
       </Panel>
     );

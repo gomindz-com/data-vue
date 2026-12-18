@@ -12,7 +12,8 @@ import { cn } from "@/lib/utils";
 import Pill from "./Pill";
 import { ColorDotsIcon } from "./ColorPopover";
 
-const BUTTON = "flex h-12 flex-col items-center justify-center gap-1 border text-[11px]";
+const BUTTON =
+  "flex h-12 flex-col items-center justify-center gap-1 rounded-lg border text-[11px] transition-colors";
 
 export function DropEncoding({
   id,
@@ -36,9 +37,9 @@ export function DropEncoding({
         <span
           className={cn(
             BUTTON,
-            "bg-background",
-            (active || isOver) && "border-brand bg-brand/10",
-            isOver && "outline-2 outline-brand",
+            "bg-background hover:bg-muted",
+            (active || isOver) && "border-brand/50 bg-brand/10 text-foreground",
+            isOver && "ring-2 ring-brand/70",
           )}
         >
           <Icon className="size-4" />

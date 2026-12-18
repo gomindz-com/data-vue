@@ -3,12 +3,7 @@
 // The Color button on the Marks card: pick one mark color (when Color is empty) and opacity.
 
 import { IconCheck } from "@tabler/icons-react";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
 import { cn } from "@/lib/utils";
 
@@ -53,15 +48,15 @@ export default function ColorPopover({ active }: { active: boolean }) {
       <PopoverTrigger
         aria-label="Color"
         className={cn(
-          "flex h-12 flex-col items-center justify-center gap-1 border bg-background text-[11px] outline-none",
+          "flex h-12 flex-col items-center justify-center gap-1 rounded-lg border bg-background text-[11px] transition-colors outline-none",
           "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-muted",
-          active && "border-brand bg-brand/10 text-foreground"
+          active && "border-brand/50 bg-brand/10 text-foreground",
         )}
       >
         <ColorDotsIcon />
         Color
       </PopoverTrigger>
-      <PopoverContent side="right" align="start" className="w-60 space-y-4 rounded-none">
+      <PopoverContent side="right" align="start" className="w-60 space-y-4">
         <section className="space-y-2">
           <PopoverTitle>Color</PopoverTitle>
           {colorField ? (
@@ -111,7 +106,9 @@ export default function ColorPopover({ active }: { active: boolean }) {
               onChange={(e) => setMarkStyle({ opacity: Number(e.target.value) }, "opacity")}
               className="flex-1 accent-brand"
             />
-            <span className="w-11 border px-1.5 py-0.5 text-right text-xs tabular-nums">{opacity}%</span>
+            <span className="w-11 border px-1.5 py-0.5 text-right text-xs tabular-nums">
+              {opacity}%
+            </span>
           </div>
         </section>
       </PopoverContent>

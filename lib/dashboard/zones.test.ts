@@ -296,6 +296,61 @@ describe("floating and kept containers", () => {
   });
 });
 
+describe("beside the root (a drop on the dashboard's outer edge)", () => {
+  // ROWS gives a vertical root: [sheet-1 | sheet-2] over sheet-3
+  it("top: the newcomer spans the full width above everything", () => {
+    const root = fromRows(ROWS);
+    const next = insertZone(root, makeZone("worksheet", { ref: "sheet-4" }), {
+      kind: "beside",
+      zoneId: root.id,
+      side: "top",
+    });
+    expect(next.id).toBe(root.id);
+    expect(sheetIdsInZone(next)).toEqual(["sheet-4", "sheet-1", "sheet-2", "sheet-3"]);
+    expect(next.kind).toBe("vertical");
+    expect(next.children?.[0]).toMatchObject({ ref: "sheet-4", weight: 1 / 3 });
+  });
+
+  it("right: the root turns horizontal, the old layout wrapped on the left; floating stays", () => {
+    let root = placeZone(fromRows(ROWS), makeZone("worksheet", { ref: "float" }), {
+      kind: "floating",
+      x: 0,
+      y: 0,
+    });
+    root = insertZone(root, makeZone("worksheet", { ref: "sheet-4" }), {
+      kind: "beside",
+      zoneId: root.id,
+      side: "right",
+    });
+    const tiled = root.children?.filter((child) => !child.floating) ?? [];
+    expect(root.kind).toBe("horizontal");
+    expect(tiled.map((child) => [child.kind, child.weight])).toEqual([
+      ["vertical", 0.5],
+      ["worksheet", 0.5],
+    ]);
+    expect(sheetIdsInZone(tiled[0])).toEqual(["sheet-1", "sheet-2", "sheet-3"]);
+    expect(sheetZone(root, "float").floating).toBe(true);
+  });
+
+  it("moving a zone beside the root takes it out of its old place first", () => {
+    const root = fromRows(ROWS);
+    const moved = moveZone(root, sheetZone(root, "sheet-3").id, {
+      kind: "beside",
+      zoneId: root.id,
+      side: "left",
+    });
+    // The left row, now the same direction as the root, merges into it at the same widths
+    expect(shape(moved)).toEqual({
+      horizontal: [
+        { worksheet: "sheet-3", weight: 0.5 },
+        { worksheet: "sheet-1", weight: 0.15 },
+        { worksheet: "sheet-2", weight: 0.35 },
+      ],
+      weight: 1,
+    });
+  });
+});
+
 describe("reorderFloating", () => {
   // Tiled sheet-1..3 from ROWS, then floating A, B, C (C on top), with a tiled zone between
   function withFloating(): Zone {

@@ -10,17 +10,32 @@ import { cn } from "@/lib/utils";
 import PillMenu from "./PillMenu";
 import { pillMenu } from "./pillOptions";
 
-// Shared pill styling, as Tableau: green when continuous (an axis), blue when discrete (headers)
+// Shared pill styling: a soft green chip when continuous (an axis), blue when discrete (headers)
 export function pillClass(continuous: boolean, block = false) {
   return cn(
-    "inline-flex h-6 items-center rounded-full text-[13px] font-medium shadow-xs",
+    "inline-flex h-6 items-center rounded-full text-[13px] font-medium text-foreground ring-1 ring-inset",
     block && "flex w-full min-w-0",
-    continuous ? "bg-measure text-measure-foreground" : "bg-dimension text-dimension-foreground",
+    continuous ? "bg-measure-muted ring-measure/45" : "bg-dimension-muted ring-dimension/45",
+  );
+}
+
+export function pillIconClass(continuous: boolean) {
+  return continuous ? "size-3.5 text-measure" : "size-3.5 text-dimension";
+}
+
+// The pill that follows the pointer while a field is dragged
+export function DraggedField({ field }: { field: Field }) {
+  const continuous = field.role === "measure";
+  return (
+    <span className={cn(pillClass(continuous), "cursor-grabbing gap-1.5 px-2.5 shadow-lg")}>
+      <FieldTypeIcon field={field} className={pillIconClass(continuous)} />
+      {field.name}
+    </span>
   );
 }
 
 export const pillButtonClass =
-  "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-l-full pr-1 pl-2.5 text-left outline-none hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-white/70 aria-expanded:bg-black/10";
+  "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-l-full pr-1 pl-2.5 text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-foreground/5";
 
 export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -28,7 +43,7 @@ export function RemoveButton({ label, onClick }: { label: string; onClick: () =>
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="grid h-full w-6 shrink-0 place-items-center rounded-r-full opacity-70 outline-none hover:bg-black/10 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-white/70"
+      className="grid h-full w-6 shrink-0 place-items-center rounded-r-full text-muted-foreground outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <IconX className="size-3.5" />
     </button>
@@ -70,7 +85,7 @@ export default function Pill({
 
   const content = (
     <>
-      {field && <FieldTypeIcon field={field} className="size-3.5 text-current opacity-80" />}
+      {field && <FieldTypeIcon field={field} className={pillIconClass(continuous)} />}
       <span className="truncate">{label}</span>
     </>
   );

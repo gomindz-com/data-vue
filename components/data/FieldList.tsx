@@ -37,14 +37,16 @@ export default function FieldList() {
   return (
     <div className="flex h-full flex-col">
       {/* Data | Analytics */}
-      <div className="flex h-9 shrink-0 items-stretch border-b text-sm">
-        <span className="flex items-center border-r bg-background px-3 font-medium">Data</span>
+      <div className="flex shrink-0 items-center gap-0.5 rounded-lg border bg-pane p-0.5 text-xs mx-3 mt-3">
+        <span className="flex flex-1 items-center justify-center rounded-md bg-background px-2.5 py-1 font-medium shadow-xs">
+          Data
+        </span>
         <Tooltip>
           <TooltipTrigger
             render={
               <span
                 tabIndex={0}
-                className="flex cursor-not-allowed items-center px-3 text-muted-foreground/70"
+                className="flex flex-1 cursor-not-allowed items-center justify-center rounded-md px-2.5 py-1 text-muted-foreground opacity-60"
               />
             }
           >
@@ -54,9 +56,11 @@ export default function FieldList() {
         </Tooltip>
       </div>
 
-      <div className="space-y-2 border-b p-2">
-        <div className="flex items-center gap-2 px-1 text-[13px]">
-          <IconDatabase className="size-4 text-muted-foreground" />
+      <div className="space-y-2.5 px-3 pt-3.5 pb-2.5">
+        <div className="flex items-center gap-2 text-[13px] font-medium">
+          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-brand/10 text-brand">
+            <IconDatabase className="size-3.5" />
+          </span>
           <span className="truncate">{dataset.name.replace(/\.[^.]+$/, "")}</span>
         </div>
         <div className="relative">
@@ -65,7 +69,7 @@ export default function FieldList() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
-            className="h-7 pl-7 text-[13px]"
+            className="h-8 rounded-lg bg-pane pl-7 text-[13px]"
             aria-label="Search fields"
           />
         </div>
@@ -75,12 +79,14 @@ export default function FieldList() {
         <div className="p-1.5">
           {source.tables.length === 1 && (
             <>
-              <p className="px-2 pt-1 pb-1 text-[13px] font-semibold">Tables</p>
+              <p className="px-2 pt-1 pb-1.5 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
+                Fields
+              </p>
               {dimensions.map((f) => (
                 <FieldItem key={f.name} field={f} />
               ))}
               {dimensions.length > 0 && measures.length > 0 && (
-                <div className="mx-2 my-1.5 border-t" />
+                <div className="mx-2 my-2 border-t border-dashed" />
               )}
               {measures.map((f) => (
                 <FieldItem key={f.name} field={f} />

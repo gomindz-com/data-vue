@@ -5,7 +5,7 @@
 // user added waits for items, as in Tableau.
 
 import { Fragment } from "react";
-import type { Zone } from "@/lib/dashboard/zones";
+import type { Zone, ZoneSide } from "@/lib/dashboard/zones";
 import { cn } from "@/lib/utils";
 import Splitter from "./Splitter";
 import ZoneLeaf from "./ZoneLeaf";
@@ -15,8 +15,16 @@ import { ZONE_NAME } from "./drag";
 import { useLayout } from "./layoutContext";
 import { zoneBox } from "./zoneBox";
 
+// A drop on a container's outer edge: a band along that whole edge
+const EDGE_BAND: Record<ZoneSide, string> = {
+  left: "inset-y-0 left-0 w-6",
+  right: "inset-y-0 right-0 w-6",
+  top: "inset-x-0 top-0 h-6",
+  bottom: "inset-x-0 bottom-0 h-6",
+};
+
 export default function ZoneView({ zone, parent }: { zone: Zone; parent: Zone | null }) {
-  const { dashboardId, selectedId, select } = useLayout();
+  const { dashboardId, selectedId, select, hover } = useLayout();
   if (!zone.children) return <ZoneLeaf zone={zone} parent={parent} />;
 
   const tiled = zone.children.filter((child) => !child.floating);
@@ -51,6 +59,16 @@ export default function ZoneView({ zone, parent }: { zone: Zone; parent: Zone | 
               <ZoneMenu zone={zone} parent={parent} label={ZONE_NAME[zone.kind]} />
             </div>
           </EmptyLayoutDrop>
+        )}
+        {hover?.zoneId === zone.id && (
+          <span
+            aria-hidden
+            data-drop-side={hover.side}
+            className={cn(
+              "pointer-events-none absolute z-30 bg-foreground/15 ring-1 ring-foreground/30 ring-inset",
+              EDGE_BAND[hover.side],
+            )}
+          />
         )}
         {tiled.map((child, i) => (
           <Fragment key={child.id}>

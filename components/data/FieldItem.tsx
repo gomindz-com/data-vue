@@ -19,7 +19,7 @@ export default function FieldItem({ field }: { field: Field }) {
       {...listeners}
       {...attributes}
       className={cn(
-        "flex cursor-grab items-center gap-2 rounded-sm px-2 py-[3px] text-[13px] outline-none select-none",
+        "flex cursor-grab items-center gap-2 rounded-md px-2 py-1 text-[13px] outline-none select-none",
         "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing",
         isDragging && "opacity-40",
       )}

@@ -62,6 +62,7 @@ export function Panel({
   subtitle,
   legend,
   actions,
+  className,
   children,
 }: {
   title: string | null; // null: no title, as on a dashboard zone with Show title off
@@ -69,12 +70,17 @@ export function Panel({
   subtitle?: string;
   legend?: React.ReactNode;
   actions?: React.ReactNode; // dashboard tile buttons, after the legend
+  className?: string;
   children: React.ReactNode;
 }) {
   const isTile = variant === "tile";
   return (
     <section
-      className={cn("flex flex-col border bg-card", isTile ? "h-full min-h-0" : "min-h-full")}
+      className={cn(
+        "flex flex-col border bg-card",
+        isTile ? "h-full min-h-0" : "min-h-full rounded-xl shadow-xs",
+        className,
+      )}
     >
       <header
         className={cn(
