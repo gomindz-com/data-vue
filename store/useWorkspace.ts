@@ -145,6 +145,7 @@ type State = {
   resizeZones: (dashboardId: string, containerId: string, weights: number[]) => void;
   setFloating: (dashboardId: string, zoneId: string, floating: boolean, rect: zones.ZoneRect) => void;
   setZoneRect: (dashboardId: string, zoneId: string, rect: zones.ZoneRect) => void;
+  reorderFloating: (dashboardId: string, zoneId: string, move: zones.FloatingMove) => void;
   editZone: (dashboardId: string, zoneId: string, patch: zones.ZonePatch) => void;
   setDashboardSize: (dashboardId: string, size: zones.DashboardSize) => void;
 };
@@ -865,6 +866,11 @@ export const useWorkspace = create<State>((set, get) => ({
   // One call per finished move or corner drag of a floating item
   setZoneRect: (dashboardId, zoneId, rect) =>
     set((state) => editLayout(state, dashboardId, (root) => zones.setRect(root, zoneId, rect))),
+
+  reorderFloating: (dashboardId, zoneId, move) =>
+    set((state) =>
+      editLayout(state, dashboardId, (root) => zones.reorderFloating(root, zoneId, move)),
+    ),
 
   editZone: (dashboardId, zoneId, patch) =>
     set((state) => editLayout(state, dashboardId, (root) => zones.editZone(root, zoneId, patch))),

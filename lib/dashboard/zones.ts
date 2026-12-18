@@ -269,6 +269,37 @@ export function setFloating(root: Zone, id: string, floating: boolean, rect: Zon
   return normalize(insertRaw(rest, tiled, end));
 }
 
+export type FloatingMove = "front" | "forward" | "backward" | "back";
+
+// Floating items draw in the root's child order, last on top. A move shifts one floating item
+// among the other floating items only; tiled children keep their places.
+export function reorderFloating(root: Zone, id: string, move: FloatingMove): Zone {
+  const children = root.children ?? [];
+  const floatingIds = children.filter((child) => child.floating).map((child) => child.id);
+  const from = floatingIds.indexOf(id);
+  if (from === -1) return root;
+
+  const last = floatingIds.length - 1;
+  let to = from;
+  if (move === "front") to = last;
+  if (move === "forward") to = Math.min(from + 1, last);
+  if (move === "backward") to = Math.max(from - 1, 0);
+  if (move === "back") to = 0;
+  if (to === from) return root;
+
+  const order = floatingIds.filter((floatingId) => floatingId !== id);
+  order.splice(to, 0, id);
+  const byId = new Map(children.map((child) => [child.id, child]));
+  let next = 0;
+  const reordered = children.map((child) => {
+    if (!child.floating) return child;
+    const placed = byId.get(order[next]) as Zone;
+    next += 1;
+    return placed;
+  });
+  return { ...root, children: reordered };
+}
+
 export function setRect(root: Zone, id: string, rect: ZoneRect): Zone {
   return updateZone(root, id, (zone) => ({ ...zone, ...rect }));
 }

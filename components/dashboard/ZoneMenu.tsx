@@ -1,6 +1,6 @@
 "use client";
 
-// A zone's menu, as Tableau's: Floating, Show title (sheets), image fit, Distribute contents
+// A zone's menu, as Tableau's: Floating (and its order), Show title (sheets), image fit, Distribute contents
 // evenly (containers), Remove from dashboard, and its layout container's own items.
 
 import { IconDots } from "@tabler/icons-react";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useWorkspace } from "@/store/useWorkspace";
 import { isContainer, type ImageFit, type Zone } from "@/lib/dashboard/zones";
+import FloatingOrderMenu from "./FloatingOrderMenu";
 import { useLayout } from "./layoutContext";
 import { zoneRectInLayout } from "./layoutRect";
 
@@ -66,6 +67,7 @@ export default function ZoneMenu({
         >
           Floating
         </DropdownMenuCheckboxItem>
+        {zone.floating && <FloatingOrderMenu zone={zone} />}
         {zone.kind === "worksheet" && (
           <DropdownMenuCheckboxItem
             checked={zone.showTitle}

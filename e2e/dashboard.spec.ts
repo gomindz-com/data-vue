@@ -502,3 +502,57 @@ test("a full dashboard survives a reload exactly", async () => {
   await expect(tile("Sheet 4")).toBeVisible();
   expect(await layoutSnapshot()).toEqual(before);
 });
+
+// The sheet whose tile is drawn on top at a point of the page
+function tileAt(point: { x: number; y: number }) {
+  return page.evaluate(({ x, y }) => {
+    const hit = document.elementFromPoint(x, y)?.closest("[data-tile]");
+    return hit?.getAttribute("data-tile") ?? null;
+  }, point);
+}
+
+test("Floating order: Send to back puts the top item under the other; Undo restores it", async () => {
+  await page.getByRole("button", { name: "New dashboard" }).click();
+  const layout = await page.locator("[data-layout-root]").boundingBox();
+  if (!layout) throw new Error("Can't see the dashboard");
+  // Two 400 x 300 floating sheets, Sheet 2 placed last so it's on top; they overlap by 200 x 200
+  for (const [name, x, y] of [["Sheet 1", 100, 100], ["Sheet 2", 300, 200]] as const) {
+    const row = await page.getByLabel(`${name}: drag onto the dashboard`).boundingBox();
+    if (!row) throw new Error(`Can't see the ${name} row`);
+    await page.keyboard.down("Shift");
+    await dragTo(
+      { x: row.x + row.width / 2, y: row.y + row.height / 2 },
+      { x: layout.x + x, y: layout.y + y },
+    );
+    await page.mouse.up();
+    await page.keyboard.up("Shift");
+  }
+  await expect(page.locator("[data-floating]")).toHaveCount(2);
+  const s1 = await boxOf("Sheet 1");
+  const s2 = await boxOf("Sheet 2");
+  const overlap = {
+    x: (Math.max(s1.x, s2.x) + Math.min(s1.x + s1.width, s2.x + s2.width)) / 2,
+    y: (Math.max(s1.y, s2.y) + Math.min(s1.y + s1.height, s2.y + s2.height)) / 2,
+  };
+  expect(await tileAt(overlap)).toBe("Sheet 2");
+
+  const menuOf = async (name: string) => {
+    await tile(name).hover({ position: { x: 20, y: 12 } });
+    await page.getByRole("button", { name: `${name}: zone menu` }).click();
+    await page.getByRole("menuitem", { name: "Floating order" }).click();
+  };
+  // Already on top: it can't come further forward
+  await menuOf("Sheet 2");
+  await expect(page.getByRole("menuitem", { name: "Bring to front" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Send to back" }).click();
+  await expect.poll(() => tileAt(overlap)).toBe("Sheet 1");
+
+  // The item tree lists floating items top first
+  await layoutTab().click();
+  const tree = page.getByRole("navigation", { name: "Item hierarchy" });
+  await expect(tree.getByRole("button", { name: /^Sheet/ })).toHaveText(["Sheet 1", "Sheet 2"]);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => tileAt(overlap)).toBe("Sheet 2");
+  await expect(tree.getByRole("button", { name: /^Sheet/ })).toHaveText(["Sheet 2", "Sheet 1"]);
+});

@@ -1,7 +1,7 @@
 "use client";
 
-// Tableau's Item hierarchy: the tiled tree, then the floating items, each a button that selects
-// its zone, so containers and small items that are hard to click on the canvas can be picked.
+// Tableau's Item hierarchy: the tiled tree, then the floating items top first, each a button that
+// selects its zone, so containers and small items that are hard to click on the canvas can be picked.
 
 import type { Zone } from "@/lib/dashboard/zones";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,8 @@ function ItemRow({ zone, depth }: { zone: Zone; depth: number }) {
 }
 
 export default function ItemTree({ root }: { root: Zone }) {
-  const floating = (root.children ?? []).filter((child) => child.floating);
+  // Drawn last is on top, and Tableau lists the top item first
+  const floating = (root.children ?? []).filter((child) => child.floating).reverse();
   return (
     <nav aria-label="Item hierarchy">
       <h3 className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">

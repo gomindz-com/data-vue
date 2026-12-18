@@ -9,6 +9,7 @@ import {
   moveZone,
   placeZone,
   removeZone,
+  reorderFloating,
   setFloating,
   setRect,
   resizeChildren,
@@ -292,6 +293,37 @@ describe("floating and kept containers", () => {
       vertical: [{ vertical: [], weight: 1 }],
       weight: 1,
     });
+  });
+});
+
+describe("reorderFloating", () => {
+  // Tiled sheet-1..3 from ROWS, then floating A, B, C (C on top), with a tiled zone between
+  function withFloating(): Zone {
+    let root = fromRows(ROWS);
+    for (const ref of ["A", "B", "C"]) {
+      root = placeZone(root, makeZone("worksheet", { ref }), { kind: "floating", x: 0, y: 0 });
+    }
+    return root;
+  }
+  const order = (root: Zone) =>
+    (root.children ?? []).map((child) => (child.floating ? child.ref : "tiled"));
+
+  it("moves one floating item among the floating ones; tiled children keep their places", () => {
+    const root = withFloating();
+    expect(order(root)).toEqual(["tiled", "tiled", "A", "B", "C"]);
+    const a = sheetZone(root, "A").id;
+    const c = sheetZone(root, "C").id;
+    expect(order(reorderFloating(root, c, "back"))).toEqual(["tiled", "tiled", "C", "A", "B"]);
+    expect(order(reorderFloating(root, a, "front"))).toEqual(["tiled", "tiled", "B", "C", "A"]);
+    expect(order(reorderFloating(root, a, "forward"))).toEqual(["tiled", "tiled", "B", "A", "C"]);
+    expect(order(reorderFloating(root, c, "backward"))).toEqual(["tiled", "tiled", "A", "C", "B"]);
+  });
+
+  it("a move that can't happen, or a tiled zone, returns the same root (no undo step)", () => {
+    const root = withFloating();
+    expect(reorderFloating(root, sheetZone(root, "C").id, "front")).toBe(root);
+    expect(reorderFloating(root, sheetZone(root, "A").id, "backward")).toBe(root);
+    expect(reorderFloating(root, sheetZone(root, "sheet-1").id, "back")).toBe(root);
   });
 });
 
