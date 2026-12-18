@@ -54,11 +54,6 @@ export type CellRow = {
 // A pane query adds the pane each cell belongs to
 export type PaneCellRow = CellRow & { pane: string };
 
-// How the status bar totals a measure. "marks": add up what's drawn. "data": a related table
-// splits the measure's rows across marks, so adding them up would overcount; the total is read
-// from the data instead, over the marks that pass any measure filter.
-export type MeasureTotal = { from: "marks" } | { from: "data"; value: number };
-
 // Everything one chart needs, computed together so a stale result never mixes with a new one
 export type ChartView = {
   plan: ChartPlan; // the plan these results were computed for
@@ -67,12 +62,11 @@ export type ChartView = {
   grouped: Grouped | null;
   panes: { panes: PaneData[]; count: number } | null;
   // Several measures: one chart each, in shelf order, all with the first chart's categories
-  measureCharts: { field: Field; agg: AggFn; data: Grouped; total: MeasureTotal }[] | null;
+  measureCharts: { field: Field; agg: AggFn; data: Grouped }[] | null;
   points: XY[] | null;
   pointTotal: number; // points before the MAX_POINTS cap
   card: number | null;
   filterTotals: Record<string, number>; // distinct values per filtered field
-  total: MeasureTotal; // the plan's measure
   notes: string[]; // what the data does to the view, such as marks that share rows
 };
 

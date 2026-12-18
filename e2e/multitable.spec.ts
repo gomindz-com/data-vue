@@ -39,13 +39,13 @@ test("Movements (several rows per staff member) and Facilities relate to Staff",
   await goToSheet(page);
 });
 
-test("Salary by Movement_Type: marks share staff, the total counts each once", async () => {
+test("Salary by Movement_Type: marks share staff, and the total adds up the marks", async () => {
   await drag(page, "Movement_Type", "Columns");
   await drag(page, "Monthly_Salary", "Rows");
   // Transfer In, Transfer Out, Exit, and the staff with no movement
   await expect(statusBar(page)).toContainText("4 marks");
-  // The marks add up to 148,000 (PS0001 is in both transfers); every Staff row once is 136,000
-  await expect(statusBar(page)).toContainText("SUM(Monthly_Salary): 136,000");
+  // As in Tableau, the total adds up the marks: 148,000, with PS0001 in both transfers
+  await expect(statusBar(page)).toContainText("SUM(Monthly_Salary): 148,000");
 });
 
 test("Movements (Count) by Facility_Name, then a Movement_Type filter", async () => {
@@ -80,7 +80,7 @@ test("Salary bars labelled with Movements (Count)", async () => {
   await expect(page.locator("[data-mark-label]")).toHaveText(["1", "1", "2"]);
 });
 
-test("a measure filter on shared marks: the total counts each staff member once", async () => {
+test("a measure filter on shared marks: the total adds up the marks that pass", async () => {
   await newSheet(page);
   await drag(page, "Movement_Type", "Columns");
   await drag(page, "Monthly_Salary", "Rows");
@@ -88,8 +88,7 @@ test("a measure filter on shared marks: the total counts each staff member once"
   await expect(page.getByText("Filter SUM(Movements (Count))")).toBeVisible();
   await page.getByLabel("At least").fill("1");
   await page.keyboard.press("Escape");
-  // The no-movement mark drops. Transfer In 26,000, Transfer Out 12,000 and Exit 11,000 add up
-  // to 49,000, but PS0001 is in both transfers: 12,000 + 14,000 + 11,000
+  // The no-movement mark drops: Transfer In 26,000 + Transfer Out 12,000 + Exit 11,000
   await expect(statusBar(page)).toContainText("3 marks");
-  await expect(statusBar(page)).toContainText("SUM(Monthly_Salary): 37,000");
+  await expect(statusBar(page)).toContainText("SUM(Monthly_Salary): 49,000");
 });

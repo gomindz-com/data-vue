@@ -241,38 +241,3 @@ export function rowFilters(model: Model, filters: Filter[], fields: Field[]): Qu
   }
   return { sql: conditions.filter((c) => c !== "").join(" AND "), params };
 }
-
-// One measure's total over the marks that pass every measure filter. Each row of the measure's
-// table counts once, however many of those marks it falls in: the status bar's total when marks
-// share rows (a staff member in two movement types).
-export function markTotalQuery(model: Model, input: GroupedInput & { measure: Measure }): Query {
-  const marks = groupedQuery(model, { ...input, measures: [input.measure], labels: [] });
-  const { field, agg } = input.measure;
-  const rows = rowsOf(model, input, {
-    base: tableOf(model, field),
-    fields: [field],
-    columns: [{ sql: quoteIdent(field.name), params: [] }],
-    dedupe: true,
-  });
-
-  // A row belongs to a passing mark when every group value matches one of the marks
-  let match = "";
-  if (input.groups.length > 0) {
-    const same = input.groups.map((g) => {
-      const alias = quoteIdent(g.alias);
-      return `m.${alias} IS NOT DISTINCT FROM r.${alias}`;
-    });
-    match = ` WHERE ${same.join(" AND ")}`;
-  }
-  const inMarks = `EXISTS (SELECT 1 FROM (${marks.sql}) m${match})`;
-
-  // Deduplicated rows repeat once per mark: keep each base row once before totalling
-  let counted = `SELECT r.${quoteIdent(field.name)} FROM (${rows.sql}) r WHERE ${inMarks}`;
-  if (rows.deduped) {
-    counted = `SELECT DISTINCT r.__row, r.${quoteIdent(field.name)} FROM (${rows.sql}) r WHERE ${inMarks}`;
-  }
-  return {
-    sql: `SELECT COALESCE(${aggExpr(agg, field)}, 0) AS value FROM (${counted})`,
-    params: [...rows.params, ...marks.params],
-  };
-}

@@ -61,8 +61,6 @@ function statusOf(view: ChartView, formats: ChartFormats): ViewStatus | null {
         for (const value of Object.values(s.values)) sum += value;
       }
     }
-    // Marks that share rows: the data's own total, not their sum
-    if (view.total.from === "data") sum = view.total.value;
     const format = formats.measure(plan.measure.name, plan.agg);
     total = `${plan.agg.toUpperCase()}(${plan.measure.name}): ${format.full(sum)}`;
   }
@@ -84,7 +82,6 @@ function measureChartsStatus(
       marks += Object.keys(s.values).length;
       for (const value of Object.values(s.values)) sum += value;
     }
-    if (chart.total.from === "data") sum = chart.total.value;
     if (addsUp(chart.agg)) {
       const format = formats.measure(chart.field.name, chart.agg);
       totals.push(`${chart.agg.toUpperCase()}(${chart.field.name}): ${format.full(sum)}`);

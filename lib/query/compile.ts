@@ -9,7 +9,6 @@ import type { TooltipField } from "../charts/pickChart";
 import type { Query } from "./types";
 import {
   groupedQuery,
-  markTotalQuery,
   rowFilters,
   type Group,
   type Label,
@@ -132,25 +131,6 @@ export function compileSeries(input: SeriesInput): Query {
 }
 
 type PaneInput = { pane: Field; paneGrain: DateGrain };
-
-// A measure's total over the marks drawn that pass every measure filter, each row once.
-// For views whose marks share rows; pane views count every pane's marks.
-export function compileMarkTotal(
-  input: SeriesInput & { pane?: PaneInput; total: { field: Field; agg: AggFn } },
-): Query {
-  const groups = cellGroups(input);
-  if (input.pane) {
-    const pane = groupExpr(input.pane.pane, input.pane.paneGrain);
-    groups.unshift({ alias: "pane", expr: { sql: pane, params: [] }, fields: [input.pane.pane] });
-  }
-  return markTotalQuery(input.model, {
-    groups,
-    measures: [],
-    measure: { alias: "value", field: input.total.field, agg: input.total.agg },
-    filters: input.filters,
-    fields: input.fields,
-  });
-}
 
 // Every pane value (up to MAX_DISTINCT) with how many there are in all
 export function compilePaneNames(input: Source & PaneInput): Query {

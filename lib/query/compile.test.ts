@@ -53,27 +53,6 @@ describe("Superstore", () => {
     expect(round(sums["Home Office"])).toBe(1931995.18);
   });
 
-  it("a mark total with a measure filter equals the marks that pass, added up", () => {
-    const input = {
-      dimension: f("Region"),
-      measure: f("Sales"),
-      agg: "sum" as const,
-      grain: "month" as const,
-      filters: [
-        { kind: "measure", field: "Sales", agg: "sum", min: 1500000, max: null },
-      ] as Filter[],
-      fields,
-      model,
-    };
-    let drawn = 0;
-    for (const row of db.run<CellRow>(compile.compileSeries(input))) drawn += row.value ?? 0;
-    const total = db.run<{ value: number }>(
-      compile.compileMarkTotal({ ...input, total: { field: f("Sales"), agg: "sum" } }),
-    )[0].value;
-    expect(drawn).toBeGreaterThan(0);
-    expect(round(total)).toBe(round(drawn));
-  });
-
   it("wildcards match regions case-insensitively; % and _ in a pattern match only themselves", () => {
     const regions = (wildcard: Wildcard) => {
       const filters: Filter[] = [
