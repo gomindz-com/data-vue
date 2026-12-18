@@ -44,7 +44,7 @@ export default function ItemTree({ root }: { root: Zone }) {
   const floating = (root.children ?? []).filter((child) => child.floating).reverse();
   return (
     <nav aria-label="Item hierarchy">
-      <h3 className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <h3 className="px-3 pt-3 pb-1 font-mono text-[11px] tracking-widest text-brand uppercase">
         Item hierarchy
       </h3>
       <ul>

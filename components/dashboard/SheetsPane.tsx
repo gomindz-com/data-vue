@@ -48,10 +48,10 @@ function SheetRow({
       onDoubleClick={addable ? onAdd : undefined}
       aria-label={addable ? `${sheet.name}: drag onto the dashboard` : sheet.name}
       className={cn(
-        "group flex h-8 items-center gap-2 px-3 text-sm outline-none select-none",
+        "group mx-2 flex h-8 items-center gap-2 rounded-lg px-2 text-sm outline-none select-none",
         addable && "cursor-grab hover:bg-muted focus-visible:bg-muted",
         !addable && "text-muted-foreground",
-        isDragging && "opacity-40"
+        isDragging && "opacity-40",
       )}
     >
       <ChartIcon plan={plan} className={cn("size-4 shrink-0", addable && "text-brand")} />
@@ -62,7 +62,7 @@ function SheetRow({
           aria-label={`Add ${sheet.name} to the dashboard`}
           onClick={onAdd}
           onPointerDown={(e) => e.stopPropagation()} // a click on + must not start a drag
-          className="grid size-6 place-items-center opacity-0 group-hover:opacity-100 hover:bg-background focus-visible:opacity-100"
+          className="grid size-6 place-items-center rounded-md text-brand opacity-0 group-hover:opacity-100 hover:bg-brand/10 focus-visible:opacity-100"
         >
           <IconPlus className="size-3.5" />
         </button>
@@ -95,7 +95,7 @@ export default function SheetsPane({
 
   return (
     <div className="flex h-full flex-col">
-      <h2 className="px-3 pt-3 pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <h2 className="px-3 pt-3 pb-2 font-mono text-[11px] tracking-widest text-brand uppercase">
         Sheets
       </h2>
       <ul className="min-h-0 flex-1 overflow-y-auto">
@@ -120,7 +120,7 @@ export default function SheetsPane({
         newFloating={newFloating}
         onNewFloatingChange={onNewFloatingChange}
       />
-      <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+      <p className="mx-3 mb-3 rounded-lg bg-pane px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
         Hold Shift while dragging to switch between tiled and floating.
       </p>
     </div>

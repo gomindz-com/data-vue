@@ -36,13 +36,13 @@ export default function SizeControl({ dashboard }: { dashboard: Dashboard }) {
   }
 
   return (
-    <section aria-label="Size" className="grid gap-2 border-b px-3 py-3">
-      <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Size</h2>
+    <section aria-label="Size" className="grid gap-2 px-3 py-3">
+      <h2 className="font-mono text-[11px] tracking-widest text-brand uppercase">Size</h2>
       <select
         aria-label="Size mode"
         value={size.mode}
         onChange={(e) => resize(START[e.target.value as DashboardSize["mode"]])}
-        className="h-7 rounded-md border bg-background px-1 text-sm"
+        className="h-8 w-full min-w-0 rounded-lg border bg-pane px-2 text-sm"
       >
         <option value="fixed">Fixed size</option>
         <option value="range">Range</option>
@@ -58,7 +58,7 @@ export default function SizeControl({ dashboard }: { dashboard: Dashboard }) {
               const picked = PRESETS.find((p) => p.name === e.target.value);
               if (picked) resize({ mode: "fixed", width: picked.width, height: picked.height });
             }}
-            className="h-7 rounded-md border bg-background px-1 text-sm"
+            className="h-8 w-full min-w-0 rounded-lg border bg-pane px-2 text-sm"
           >
             {PRESETS.map((p) => (
               <option key={p.name} value={p.name}>

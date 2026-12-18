@@ -31,7 +31,7 @@ export function NumberField({
   }
 
   return (
-    <label className="grid gap-0.5 text-xs">
+    <label className="grid min-w-0 gap-1 text-xs">
       <span className="text-muted-foreground">{label}</span>
       <Input
         type="number"
@@ -43,7 +43,7 @@ export function NumberField({
         onKeyDown={(e) => {
           if (e.key === "Enter") commit();
         }}
-        className="h-7 px-2 text-xs read-only:bg-muted read-only:text-muted-foreground"
+        className="h-8 rounded-lg bg-pane px-2 text-xs read-only:bg-muted read-only:text-muted-foreground"
       />
     </label>
   );

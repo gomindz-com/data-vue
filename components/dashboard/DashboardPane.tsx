@@ -20,7 +20,7 @@ export default function DashboardPane({
 }) {
   return (
     <Tabs defaultValue="dashboard" className="flex h-full flex-col gap-0">
-      <TabsList className="m-2 grid w-auto grid-cols-2">
+      <TabsList className="m-3 mb-1 grid w-auto grid-cols-2">
         <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
         <TabsTrigger value="layout">Layout</TabsTrigger>
       </TabsList>

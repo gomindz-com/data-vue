@@ -51,10 +51,10 @@ export default function DashboardView({ dashboard }: { dashboard: Dashboard }) {
         collisionDetection={pointerWithin}
         {...drop.handlers}
       >
-        <div className="flex h-full">
+        <div className="flex h-full bg-pane">
           <aside
             data-pane={sheetsPane.key}
-            className="shrink-0 border-r bg-background"
+            className="shrink-0 overflow-hidden rounded-r-xl border-r bg-background"
             style={{ width: sheetsPane.size }}
           >
             <DashboardPane
@@ -71,7 +71,7 @@ export default function DashboardView({ dashboard }: { dashboard: Dashboard }) {
 
         <DragOverlay dropAnimation={null}>
           {drop.dragging && (
-            <div className="w-fit border bg-background px-3 py-1.5 text-sm shadow-md">
+            <div className="w-fit rounded-lg border bg-background px-3 py-1.5 text-sm font-medium shadow-lg">
               {drop.dragging.sheetName}
             </div>
           )}

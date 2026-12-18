@@ -24,6 +24,9 @@ const OBJECTS: { kind: ZoneKind; icon: typeof IconPhoto }[] = [
   { kind: "blank", icon: IconSquare },
 ];
 
+// The picked side of the Tiled / Floating switch
+const SEGMENT_ON = "bg-background font-medium text-foreground shadow-xs";
+
 function ObjectItem({
   kind,
   icon: Icon,
@@ -46,11 +49,11 @@ function ObjectItem({
       aria-label={`${ZONE_NAME[kind]} object: drag onto the dashboard`}
       onDoubleClick={onAdd}
       className={cn(
-        "flex cursor-grab items-center gap-2 px-3 py-1 text-sm hover:bg-muted",
+        "flex cursor-grab flex-col items-center gap-1 rounded-lg border bg-background py-2 text-[11px] transition-colors hover:border-brand/50 hover:bg-brand/5",
         isDragging && "opacity-40",
       )}
     >
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <Icon className="size-4 shrink-0 text-brand" />
       {ZONE_NAME[kind]}
     </li>
   );
@@ -70,11 +73,11 @@ export default function ObjectsList({
   if (newFloating) placement = { kind: "floating", x: 24, y: 24 };
 
   return (
-    <section aria-label="Objects" className="border-t">
-      <h2 className="px-3 pt-3 pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+    <section aria-label="Objects">
+      <h2 className="px-3 pt-3 pb-2 font-mono text-[11px] tracking-widest text-brand uppercase">
         Objects
       </h2>
-      <ul>
+      <ul className="grid grid-cols-3 gap-1.5 px-3">
         {OBJECTS.map(({ kind, icon }) => (
           <ObjectItem
             key={kind}
@@ -84,12 +87,16 @@ export default function ObjectsList({
           />
         ))}
       </ul>
-      <div role="group" aria-label="New items" className="m-3 grid grid-cols-2 border text-sm">
+      <div
+        role="group"
+        aria-label="New items"
+        className="m-3 grid grid-cols-2 gap-0.5 rounded-lg bg-pane p-0.5 text-xs"
+      >
         <button
           type="button"
           aria-pressed={!newFloating}
           onClick={() => onNewFloatingChange(false)}
-          className={cn("py-1", !newFloating && "bg-brand text-white")}
+          className={cn("rounded-md py-1 text-muted-foreground", !newFloating && SEGMENT_ON)}
         >
           Tiled
         </button>
@@ -97,7 +104,7 @@ export default function ObjectsList({
           type="button"
           aria-pressed={newFloating}
           onClick={() => onNewFloatingChange(true)}
-          className={cn("py-1", newFloating && "bg-brand text-white")}
+          className={cn("rounded-md py-1 text-muted-foreground", newFloating && SEGMENT_ON)}
         >
           Floating
         </button>

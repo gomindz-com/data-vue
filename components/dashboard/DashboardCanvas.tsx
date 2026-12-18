@@ -42,7 +42,7 @@ export default function DashboardCanvas({ dashboard }: { dashboard: Dashboard })
   return (
     <div
       data-dashboard-canvas
-      className="h-full overflow-auto bg-pane p-3"
+      className="dot-grid h-full overflow-auto bg-pane p-2.5"
       onClick={() => select(null)}
     >
       <div
@@ -50,7 +50,7 @@ export default function DashboardCanvas({ dashboard }: { dashboard: Dashboard })
         data-size-mode={size.mode}
         className={cn(
           "relative mx-auto flex flex-col",
-          size.mode !== "automatic" && "bg-background shadow-sm",
+          size.mode !== "automatic" && "bg-background shadow-md ring-1 ring-border/60",
         )}
         style={box}
       >
