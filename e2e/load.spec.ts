@@ -195,7 +195,7 @@ test("type changes rewrite the column and come back", async () => {
   await upload(page, "public/samples/superstore-gm.csv");
   const retype = async (fieldName: string, typeLabel: string) => {
     await page
-      .getByRole("button", { name: `${fieldName}: change type or role` })
+      .getByRole("button", { name: `${fieldName}: change type, role or format` })
       .last()
       .click();
     await page.getByRole("menuitemradio", { name: typeLabel, exact: true }).click();

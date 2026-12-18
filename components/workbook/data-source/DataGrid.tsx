@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { formatCell } from "@/lib/data/format";
 import { formatWith } from "@/lib/data/fieldFormat";
 import { useWorkspace } from "@/store/useWorkspace";
@@ -8,6 +9,7 @@ import type { Row } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import FieldMenu from "../FieldMenu";
 import FieldName from "./FieldName";
+import FormatDialog from "./FormatDialog";
 
 type Props = {
   table: SourceTable;
@@ -18,6 +20,10 @@ type Props = {
 // One page of the table, as DuckDB returned it
 export default function DataGrid({ table, chartNames, rows }: Props) {
   const fieldFormats = useWorkspace((s) => s.fieldFormats);
+  // The column whose Format dialog is open
+  const [formatting, setFormatting] = useState<string | null>(null);
+  const formattingField = table.fields.find((f) => f.name === formatting);
+  const formattingName = formatting ? chartNames.get(formatting) : undefined;
   return (
     <section className="min-w-0 flex-1 overflow-auto">
       <table className="text-sm" aria-label={`${table.name} rows`}>
@@ -33,6 +39,12 @@ export default function DataGrid({ table, chartNames, rows }: Props) {
                     field={f}
                     fieldRef={{ tableId: table.id, column: f.name }}
                     variant="icon"
+                    onFormat={
+                      // Formats belong to the names charts use; text and true/false have none
+                      (f.type === "number" || f.type === "date") && chartNames.has(f.name)
+                        ? () => setFormatting(f.name)
+                        : undefined
+                    }
                   />
                   <span
                     aria-hidden
@@ -79,6 +91,13 @@ export default function DataGrid({ table, chartNames, rows }: Props) {
           ))}
         </tbody>
       </table>
+      {formattingField && formattingName && (
+        <FormatDialog
+          field={formattingField}
+          chartName={formattingName}
+          onClose={() => setFormatting(null)}
+        />
+      )}
     </section>
   );
 }

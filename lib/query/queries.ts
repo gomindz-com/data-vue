@@ -136,6 +136,20 @@ async function loadChartView(client: QueryClient, input: ChartInput): Promise<Ch
     return view;
   }
 
+  // A dimension on Rows or Columns gets the same cap: a bar per Order ID would freeze the tab.
+  // Dates aren't capped; their level bounds them.
+  if (plan.dimension.type !== "date") {
+    const distinct = await client.fetchQuery(distinctOptions(version, model, plan.dimension));
+    if (distinct.total > distinct.values.length) {
+      const name = plan.dimension.name;
+      const listed: Filter = { kind: "values", field: name, mode: "include", values: distinct.values };
+      chartSource = { ...chartSource, filters: [...chartSource.filters, listed] };
+      view.notes.push(
+        `Showing the first ${distinct.values.length.toLocaleString()} of ${distinct.total.toLocaleString()} ${name} values. Filter ${name} to choose which.`,
+      );
+    }
+  }
+
   const series = { ...chartSource, dimension: plan.dimension, measure: plan.measure, agg: plan.agg, grain: plan.grain, color: plan.color, shade: plan.shade, markLabel: plan.markLabel, tooltip: plan.tooltip };
   const shape = {
     isDate: plan.dimension.type === "date",

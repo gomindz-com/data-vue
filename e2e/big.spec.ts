@@ -1,9 +1,9 @@
-// 1M rows: loads without blocking the page, repaints fast, refuses a filter it can't list, and caps Color.
+// 1M rows: loads without blocking the page, repaints fast, refuses a filter it can't list, and caps Rows and Color.
 // Run with: npm run test:e2e:big (generates e2e/.tmp/big-1m.csv, ~89 MB, the first time)
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { drag, goToSheet, pointToShelf, statusBar, upload } from "./helpers";
+import { drag, goToSheet, newSheet, pointToShelf, statusBar, upload } from "./helpers";
 
 const BIG_FILE = "e2e/.tmp/big-1m.csv";
 const ROWS = 1_000_000;
@@ -51,4 +51,11 @@ test("1M rows @big", async ({ page }) => {
   await expect(page.getByText("Showing the first 1,000 of 1,000,000 Order ID values on Color.", { exact: false })).toBeVisible({
     timeout: 30_000,
   });
+
+  // 1M Order IDs on Rows, on a new sheet: only the listed 1,000 bars are drawn, with a note
+  await newSheet(page);
+  await drag(page, "Order ID", "Rows");
+  await drag(page, "Sales", "Columns");
+  await expect(statusBar(page)).toContainText("1,000 marks", { timeout: 30_000 });
+  await expect(page.getByText("Showing the first 1,000 of 1,000,000 Order ID values. Filter", { exact: false })).toBeVisible();
 });

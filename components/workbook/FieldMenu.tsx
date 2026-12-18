@@ -4,6 +4,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -29,10 +30,12 @@ export default function FieldMenu({
   field,
   fieldRef,
   variant = "full",
+  onFormat,
 }: {
   field: Field;
   fieldRef: FieldRef; // the table and column it changes
   variant?: "full" | "icon";
+  onFormat?: () => void; // given where the field can have a format: adds "Format…"
 }) {
   const updateField = useWorkspace((s) => s.updateField);
 
@@ -47,7 +50,7 @@ export default function FieldMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`${field.name}: change type or role`}
+        aria-label={`${field.name}: change type, role or format`}
         className={
           variant === "icon"
             ? "flex w-full items-center gap-1 rounded px-1 py-0.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-muted"
@@ -90,6 +93,13 @@ export default function FieldMenu({
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
+
+        {onFormat && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onFormat}>Format…</DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
