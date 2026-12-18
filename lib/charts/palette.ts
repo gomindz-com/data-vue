@@ -1,6 +1,6 @@
 // Categorical colors: 8 validated slots in a fixed order (see --series-1..8 in globals.css).
 // Colors follow the value, never its rank, so a filter never repaints what's left.
-// Past 8 values, the first 7 keep their slots and the rest fold into "Other".
+// As in Tableau, every value keeps its own series; past 8 values the slots repeat.
 
 export const SERIES_SLOTS = 8;
 export const OTHER = "Other";
@@ -9,24 +9,22 @@ const slot = (i: number) => `var(--series-${i + 1})`;
 const OTHER_COLOR = "var(--chart-other)";
 
 export type ColorScale = {
-  names: string[]; // legend order, "Other" last
+  names: string[]; // legend order
   colorOf: (name: string) => string;
-  fold: (value: string) => string; // maps a raw value to its series name
 };
 
-// allValues: every distinct value of the color field in the full (unfiltered) data, sorted
+// allValues: every distinct value of the color field in the full (unfiltered) data, sorted.
+// A value past the distinct-value cap isn't listed, so it gets the neutral grey.
 export function colorScale(allValues: string[]): ColorScale {
-  const folds = allValues.length > SERIES_SLOTS;
-  const kept = folds ? allValues.slice(0, SERIES_SLOTS - 1) : allValues;
-  const index = new Map(kept.map((v, i) => [v, i]));
+  const index = new Map(allValues.map((v, i) => [v, i]));
 
   return {
-    names: folds ? [...kept, OTHER] : kept,
+    names: allValues,
     colorOf: (name) => {
       const i = index.get(name);
-      return i === undefined ? OTHER_COLOR : slot(i);
+      if (i === undefined) return OTHER_COLOR;
+      return slot(i % SERIES_SLOTS);
     },
-    fold: (value) => (index.has(value) ? value : OTHER),
   };
 }
 
@@ -34,5 +32,4 @@ export function colorScale(allValues: string[]): ColorScale {
 export const singleSeries: ColorScale = {
   names: [],
   colorOf: () => slot(0),
-  fold: (v) => v,
 };

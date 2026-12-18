@@ -1,17 +1,22 @@
 // Reads Excel workbooks. The first sheet loads on open; the workbook is kept so its other
 // sheets can load later without picking the file again. cellDates: true makes Excel dates real dates.
 
-import * as XLSX from "xlsx";
+import type { WorkBook } from "xlsx";
 import type { Row } from "../types";
+
+// SheetJS is ~900 KB: loaded on the first Excel file, so the start page and CSV opens skip it.
+// Every sheet read follows an open, so it's always set by the time readOpenSheet runs.
+let xlsx: typeof import("xlsx") | null = null;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 // Every workbook in the data source, by file name. Lives only in this tab's memory: after a
 // refresh the file has to be opened again before another sheet can load.
-const openWorkbooks = new Map<string, XLSX.WorkBook>();
+const openWorkbooks = new Map<string, WorkBook>();
 
-function sheetRows(workbook: XLSX.WorkBook, sheetName: string): Row[] {
-  const rows = XLSX.utils.sheet_to_json<Row>(workbook.Sheets[sheetName], { defval: null });
+function sheetRows(workbook: WorkBook, sheetName: string): Row[] {
+  if (!xlsx) throw new Error("Excel support isn't loaded yet.");
+  const rows = xlsx.utils.sheet_to_json<Row>(workbook.Sheets[sheetName], { defval: null });
 
   // Dates go to DuckDB as "2026-01-05" text, read in local time like the sheet shows them
   return rows.map((row) => {
@@ -29,8 +34,9 @@ function sheetRows(workbook: XLSX.WorkBook, sheetName: string): Row[] {
 
 // Reads the workbook into memory and names its sheets; none of them is loaded yet
 export async function openExcelWorkbook(file: File): Promise<string[]> {
+  xlsx ??= await import("xlsx");
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: "array", cellDates: true });
+  const workbook = xlsx.read(buffer, { type: "array", cellDates: true });
   openWorkbooks.set(file.name, workbook);
   return workbook.SheetNames;
 }

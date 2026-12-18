@@ -18,7 +18,7 @@ export default function Legend({
   return (
     <div className="space-y-1.5 text-sm">
       <p className="text-xs font-medium text-muted-foreground">{title}</p>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
+      <ul className="flex max-h-24 flex-wrap gap-x-4 gap-y-1.5 overflow-y-auto">
         {names.map((n) => (
           <li key={n}>
             <button

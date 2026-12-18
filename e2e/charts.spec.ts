@@ -259,7 +259,6 @@ test("every Show Me type that fits builds when clicked", async () => {
 // 12 of the 76 Region × Sub-Category cells are losses.
 test("highlight table of Profit: losses and gains on a diverging ramp", async () => {
   await newSheet(page);
-  // Region on Color: 7 values, so none fold into Other
   await drag(page, "Sub-Category", "Columns");
   await drag(page, "Profit", "Rows");
   await drag(page, "Region", "Color");
@@ -269,6 +268,21 @@ test("highlight table of Profit: losses and gains on a diverging ramp", async ()
   await expect(heatmap.locator('[data-mark][fill*="--div-neg"]')).toHaveCount(12);
   await expect(heatmap.locator('[data-mark][fill*="--div-pos"]')).toHaveCount(64);
   await expect(heatmap.getByText("0", { exact: true })).toBeVisible();
+});
+
+// As in Tableau: 11 sub-categories on Color keep 11 series; the 8 slots repeat, nothing folds
+test("color past 8 values: every value keeps its own series and legend entry", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Sub-Category", "Color");
+  const legend = page.locator("ul").filter({ has: page.getByRole("button", { name: "Accessories" }) });
+  await expect(legend.getByRole("button")).toHaveCount(11);
+  await expect(legend.getByRole("button", { name: "Other", exact: true })).toHaveCount(0);
+  const swatch = (name: string) =>
+    legend.getByRole("button", { name }).locator("span").first().getAttribute("style");
+  expect(await swatch("Phones")).toBe(await swatch("Accessories"));
+  expect(await swatch("Art")).not.toBe(await swatch("Accessories"));
 });
 
 test("Show Me names what each type needs, by field kind", async () => {

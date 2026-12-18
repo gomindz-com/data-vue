@@ -136,7 +136,7 @@ describe("groupedQuery", () => {
     expect(db.run<Row>(query)).toEqual([{ salary: 81000, moves: 4 }]);
   });
 
-  it("keeps parameters in SQL order across parts: a Color fold and a filter in each", () => {
+  it("keeps parameters in SQL order across parts: a CASE group and a filter in each", () => {
     const region = field("Region");
     const label = labelExpr(region);
     const fold: Group = {
@@ -174,7 +174,6 @@ describe("one table", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters: [],
         fields: superstore,
         model: oneTableModel(superstore, "data"),
@@ -363,7 +362,6 @@ describe("mark totals under a measure filter", () => {
       measure: field("Monthly_Salary"),
       agg: "sum",
       grain: "month",
-      keep: null,
       filters: [{ kind: "measure", field: "Days", agg: "count", min: 1, max: null }],
       fields,
       model,

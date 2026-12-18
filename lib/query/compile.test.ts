@@ -6,7 +6,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, fieldOf } from "@/test/duckdb";
 import type { Field } from "@/lib/types";
 import type { DateGrain, Filter, Wildcard } from "@/lib/spec";
-import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
 import { oneTableModel, type Model } from "./model";
 import { alignedOrder, shapePanes, shapeSeries, sortLabels } from "./shape";
@@ -23,7 +22,6 @@ const round = (n: number | null) => (n === null ? null : Math.round(n * 100) / 1
 const rowLevel = {
   xAgg: "sum" as const,
   yAgg: "sum" as const,
-  keep: null,
   aggregate: false,
   detail: [],
 };
@@ -44,7 +42,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters: [],
         fields,
         model,
@@ -62,7 +59,6 @@ describe("Superstore", () => {
       measure: f("Sales"),
       agg: "sum" as const,
       grain: "month" as const,
-      keep: null,
       filters: [
         { kind: "measure", field: "Sales", agg: "sum", min: 1500000, max: null },
       ] as Filter[],
@@ -89,7 +85,6 @@ describe("Superstore", () => {
           measure: f("Sales"),
           agg: "sum",
           grain: "month",
-          keep: null,
           filters,
           fields,
           model,
@@ -131,7 +126,6 @@ describe("Superstore", () => {
         measure: f("Profit"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters,
         fields,
         model,
@@ -149,7 +143,6 @@ describe("Superstore", () => {
           measure: f("Sales"),
           agg: "count",
           grain: "month",
-          keep: null,
           filters: [],
           fields,
           model,
@@ -164,7 +157,6 @@ describe("Superstore", () => {
           measure: f("Sales"),
           agg: "avg",
           grain: "month",
-          keep: null,
           filters: [],
           fields,
           model,
@@ -182,7 +174,6 @@ describe("Superstore", () => {
           measure: f("Sales"),
           agg: "sum",
           grain: "year",
-          keep: null,
           filters: [],
           fields,
           model,
@@ -197,7 +188,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters: [],
         fields,
         model,
@@ -226,7 +216,6 @@ describe("Superstore", () => {
             measure: f("Sales"),
             agg: "sum",
             grain,
-            keep: null,
             filters: [],
             fields,
             model,
@@ -352,7 +341,6 @@ describe("Superstore", () => {
             measure: f("Sales"),
             agg,
             grain: "month",
-            keep: null,
             filters: [],
             fields,
             model,
@@ -377,7 +365,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         tooltip,
         filters: [],
         fields,
@@ -411,7 +398,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         shade: { field: f("Profit"), agg: "sum" },
         filters: [],
         fields,
@@ -433,7 +419,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         markLabel: { field: f("Sales"), agg: "sum" },
         filters: [],
         fields,
@@ -467,7 +452,6 @@ describe("Superstore", () => {
             measure: f("Sales"),
             agg: "sum",
             grain: "month",
-            keep: null,
             filters,
             fields,
             model,
@@ -558,7 +542,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters,
         fields,
         model,
@@ -578,7 +561,6 @@ describe("Superstore", () => {
         xAgg: "sum",
         yAgg: "sum",
         color: f("Segment"),
-        keep: null,
         aggregate: true,
         detail: [{ field: f("Sub-Category"), grain: "month" }],
         size: { field: f("Quantity"), agg: "sum" },
@@ -646,16 +628,7 @@ describe("Superstore", () => {
     expect(total.value).toBe(0);
   });
 
-  it("folds colors past 8 values into Other", () => {
-    const distinct = db.run<{ label: string; total: number }>(
-      compile.compileDistinct(model, f("Sub-Category")),
-    );
-    expect(distinct[0].total).toBe(11);
-    const all = sortLabels(
-      distinct.map((d) => d.label),
-      false,
-    );
-    const keep = all.slice(0, 7);
+  it("keeps every color value as its own series, past the 8 palette slots", () => {
     const rows = db.run<CellRow>(
       compile.compileSeries({
         dimension: f("Region"),
@@ -663,16 +636,13 @@ describe("Superstore", () => {
         agg: "sum",
         grain: "month",
         color: f("Sub-Category"),
-        keep,
         filters: [],
         fields,
         model,
       }),
     );
     const names = new Set(rows.map((r) => r.series));
-    expect(names.size).toBe(8);
-    expect(names.has(OTHER)).toBe(true);
-    // Folding regroups values; it never loses any
+    expect(names.size).toBe(11);
     const sum = rows.reduce((s, r) => s + (r.value ?? 0), 0);
     expect(round(sum)).toBe(10485494.85);
   });
@@ -694,7 +664,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         pane: f("Region"),
         paneGrain: "month",
         names: ["Banjul", "Kanifing"],
@@ -715,7 +684,6 @@ describe("Superstore", () => {
         measure: f("Sales"),
         agg: "sum",
         grain: "month",
-        keep: null,
         pane: f("Category"),
         paneGrain: "month",
         names,
@@ -799,7 +767,6 @@ describe("labels, missing values and awkward input (probe.csv)", () => {
         measure: f("Score"),
         agg: "count",
         grain: "month",
-        keep: null,
         filters: [],
         fields,
         model,
@@ -817,7 +784,6 @@ describe("labels, missing values and awkward input (probe.csv)", () => {
           measure: f("Score"),
           agg: "count",
           grain: "month",
-          keep: null,
           filters: [],
           fields,
           model,
@@ -833,7 +799,6 @@ describe("labels, missing values and awkward input (probe.csv)", () => {
           measure: f("Score"),
           agg: "avg",
           grain: "month",
-          keep: null,
           filters: [],
           fields,
           model,
@@ -865,7 +830,6 @@ describe("labels, missing values and awkward input (probe.csv)", () => {
         measure: f("Score"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters: [],
         fields,
         model,
@@ -889,7 +853,6 @@ describe("a header written to break SQL (inject.csv)", () => {
         measure: fieldOf(fields, "v"),
         agg: "sum",
         grain: "month",
-        keep: null,
         filters: [
           {
             kind: "values" as const,

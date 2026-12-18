@@ -1,7 +1,7 @@
 "use client";
 
 // A donut: one slice per category, largest first from 12 o'clock, the total in the middle.
-// Slice colors are ranked on the full data, so a filter never repaints the slices that remain.
+// Slice colors follow the category's value in the full data, so a filter never repaints a slice.
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +10,7 @@ import { useModel } from "@/lib/query/useModel";
 import type { SeriesPlan } from "@/lib/charts/pickChart";
 import type { Grouped } from "@/lib/query/types";
 import { colorScale } from "@/lib/charts/palette";
-import { pieRankingOptions } from "@/lib/query/queries";
+import { distinctOptions } from "@/lib/query/queries";
 import { donutSlices, sharesOf } from "@/lib/charts/shares";
 import { formatShare } from "@/lib/charts/format";
 import { pointerIn } from "./parts";
@@ -41,13 +41,12 @@ export default function PieChart({
     y: number;
   } | null>(null);
 
-  // Categories ranked by value on all rows: the 7 largest keep a color, the rest fold into Other.
-  // The chart query fetched this already, so it's there on first paint.
-  const ranking = useQuery(pieRankingOptions(dataset?.version ?? 0, plan, dataset?.fields ?? [], model));
-  const scale = colorScale(ranking.data ?? []);
+  // The chart query fetched this already, so it's there on first paint
+  const categories = useQuery(distinctOptions(dataset?.version ?? 0, model, plan.dimension, plan.grain));
+  const scale = colorScale(categories.data?.values ?? []);
   const { dimension } = plan;
 
-  const { shares, total, dropped } = sharesOf(data, scale.fold);
+  const { shares, total, dropped } = sharesOf(data, (name) => name);
   if (shares.length === 0) {
     return (
       <p className="py-16 text-center text-sm text-muted-foreground">

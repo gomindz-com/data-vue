@@ -406,3 +406,99 @@ test("Size: Fixed presets, Range limits and Automatic, narrow and wide", async (
   expect(await floatingOffset()).toEqual(placed);
   await expect(tile("Sheet 3").locator("svg [data-mark]").first()).toBeVisible();
 });
+
+// Every zone's kind, sheet and box against the dashboard's corner, and its border: what a
+// restore must bring back exactly
+function layoutSnapshot() {
+  return page.locator("[data-layout-root]").evaluate((root) => {
+    const base = root.getBoundingClientRect();
+    return [...root.querySelectorAll("[data-zone]")].map((zone) => {
+      const box = zone.getBoundingClientRect();
+      const inner = zone.querySelector("[data-zone-box]");
+      let border = "";
+      if (inner) border = getComputedStyle(inner).borderTop;
+      return {
+        kind: zone.getAttribute("data-zone-kind"),
+        sheet: zone.querySelector("[data-tile]")?.getAttribute("data-tile") ?? null,
+        x: Math.round(box.x - base.x),
+        y: Math.round(box.y - base.y),
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+        padding: getComputedStyle(zone).paddingTop,
+        border,
+      };
+    });
+  });
+}
+
+// The plan's whole dashboard, then a reload: autosave must bring it back identically
+test("a full dashboard survives a reload exactly", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Rows");
+  await drag(page, "Profit", "Columns");
+
+  await page.getByRole("button", { name: "New dashboard" }).click();
+  await page.getByLabel("Size preset").selectOption("Generic desktop");
+  // The title first, so the sheets land below it
+  await page.getByLabel("Text object: drag onto the dashboard").dblclick();
+  await page.locator("[data-text-zone]").dblclick();
+  await page.getByLabel("Text", { exact: true }).fill("Sales overview");
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Add Sheet 1 to the dashboard" }).click();
+  await page.getByRole("button", { name: "Add Sheet 2 to the dashboard" }).click();
+
+  await tile("Sheet 2").hover();
+  const grip = await page.getByRole("button", { name: "Move Sheet 2", exact: true }).boundingBox();
+  const target = await boxOf("Sheet 1");
+  if (!grip) throw new Error("Can't see the Move Sheet 2 grip");
+  await dragTo(
+    { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
+    { x: target.x + target.width * 0.92, y: target.y + target.height / 2 },
+  );
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Add Sheet 3 to the dashboard" }).click();
+
+  const row = await page.getByLabel("Sheet 4: drag onto the dashboard").boundingBox();
+  const layout = await page.locator("[data-layout-root]").boundingBox();
+  if (!row || !layout) throw new Error("Can't see the Sheet 4 row or the dashboard");
+  await page.keyboard.down("Shift");
+  await dragTo(
+    { x: row.x + row.width / 2, y: row.y + row.height / 2 },
+    { x: layout.x + 700, y: layout.y + 300 },
+  );
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(page.locator("[data-floating]").filter({ has: tile("Sheet 4") })).toBeVisible();
+
+  await tile("Sheet 1").click({ position: { x: 20, y: 12 } });
+  await layoutTab().click();
+  await page.getByLabel("Outer padding").fill("12");
+  await page.getByLabel("Outer padding").press("Enter");
+  await page.getByLabel("Border style").selectOption("solid");
+  await page.getByLabel("Border width").fill("2");
+  await page.getByLabel("Border width").press("Enter");
+
+  // Two side by side, one below, the title on top, one floating
+  const left = await boxOf("Sheet 1");
+  const right = await boxOf("Sheet 2");
+  const below = await boxOf("Sheet 3");
+  const title = await page.locator("[data-text-zone]").boundingBox();
+  expect(right.x).toBeGreaterThan(left.x + left.width - 1);
+  expect(below.y).toBeGreaterThan(left.y + left.height - 1);
+  expect((title?.y ?? Infinity) < left.y).toBe(true);
+  const box = await page.locator("[data-layout-root]").boundingBox();
+  expect(box && [Math.round(box.width), Math.round(box.height)]).toEqual([1366, 768]);
+
+  const before = await layoutSnapshot();
+  await expect
+    .poll(async () => {
+      const saved = JSON.stringify((await readSaved())?.dashboards ?? []);
+      return saved.includes("Sales overview") && saved.includes('"outer":12');
+    })
+    .toBe(true);
+  await page.reload();
+  await page.getByRole("tab", { name: "Dashboard 2" }).click();
+  await expect(page.locator("[data-text-zone]")).toHaveText("Sales overview");
+  await expect(tile("Sheet 4")).toBeVisible();
+  expect(await layoutSnapshot()).toEqual(before);
+});

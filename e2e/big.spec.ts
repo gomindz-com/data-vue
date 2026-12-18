@@ -1,4 +1,4 @@
-// 1M rows: loads without blocking the page, repaints fast, and refuses a filter it can't list.
+// 1M rows: loads without blocking the page, repaints fast, refuses a filter it can't list, and caps Color.
 // Run with: npm run test:e2e:big (generates e2e/.tmp/big-1m.csv, ~89 MB, the first time)
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,4 +45,10 @@ test("1M rows @big", async ({ page }) => {
 
   await drag(page, "Order ID", "Filters");
   await expect(page.getByText(/Filters work on fields with up to 1,000/)).toBeVisible();
+
+  // 1M Order IDs on Color: only the listed 1,000 are drawn, and the chart says so
+  await drag(page, "Order ID", "Color");
+  await expect(page.getByText("Showing the first 1,000 of 1,000,000 Order ID values on Color.", { exact: false })).toBeVisible({
+    timeout: 30_000,
+  });
 });

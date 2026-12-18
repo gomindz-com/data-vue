@@ -6,7 +6,6 @@
 import type { Field } from "../types";
 import type { AggFn, DateGrain, Filter } from "../spec";
 import type { TooltipField } from "../charts/pickChart";
-import { OTHER } from "../charts/palette";
 import type { Query } from "./types";
 import {
   groupedQuery,
@@ -41,8 +40,6 @@ type SeriesInput = Source & {
   agg: AggFn;
   grain: DateGrain;
   color?: Field;
-  // Color values that keep their own series; the rest fold into "Other". null: no folding.
-  keep: string[] | null;
   // Measures on Color and on Label: aggregated per cell alongside the measure
   shade?: { field: Field; agg: AggFn };
   markLabel?: { field: Field; agg: AggFn };
@@ -60,17 +57,10 @@ function filterFields(input: Source): Field[] {
   return found;
 }
 
-// The color label, folded into "Other" past the kept values. Its parameters come first in the query.
-function seriesExpr(color: Field | undefined, keep: string[] | null): Query {
+// The color label: every value is its own series
+function seriesExpr(color: Field | undefined): Query {
   if (!color) return { sql: "NULL", params: [] };
-  const label = labelExpr(color);
-  if (keep === null) return { sql: label, params: [] };
-  if (keep.length === 0) return { sql: "?", params: [OTHER] };
-  const marks = keep.map(() => "?").join(", ");
-  return {
-    sql: `CASE WHEN ${label} IN (${marks}) THEN ${label} ELSE ? END`,
-    params: [...keep, OTHER],
-  };
+  return { sql: labelExpr(color), params: [] };
 }
 
 // A cell of a bar, line or table: the dimension's label (rows with no date can't be placed on a
@@ -86,7 +76,7 @@ function cellGroups(input: SeriesInput): Group[] {
   if (input.color) colorFields.push(input.color);
   const series: Group = {
     alias: "series",
-    expr: seriesExpr(input.color, input.keep),
+    expr: seriesExpr(input.color),
     fields: colorFields,
   };
   return [label, series];
@@ -225,7 +215,6 @@ export type ScatterInput = Source & {
   xAgg: AggFn;
   yAgg: AggFn;
   color?: Field;
-  keep: string[] | null;
   aggregate: boolean;
   detail: { field: Field; grain: DateGrain }[];
   size?: { field: Field; agg: AggFn };
@@ -234,7 +223,7 @@ export type ScatterInput = Source & {
 // Scatter dots, capped at MAX_POINTS, each with the full count. Aggregated: one dot per
 // combination of Color and Detail values (d0, d1, ... in Detail order). Otherwise one per row.
 export function compileScatter(input: ScatterInput): Query {
-  const series = seriesExpr(input.color, input.keep);
+  const series = seriesExpr(input.color);
   const colorFields: Field[] = [];
   if (input.color) colorFields.push(input.color);
 
