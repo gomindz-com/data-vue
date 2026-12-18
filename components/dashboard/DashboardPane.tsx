@@ -6,6 +6,7 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Dashboard } from "@/lib/spec";
 import SheetsPane from "./SheetsPane";
+import SizeControl from "./SizeControl";
 import LayoutPane from "./layout-pane/LayoutPane";
 
 export default function DashboardPane({
@@ -23,12 +24,15 @@ export default function DashboardPane({
         <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
         <TabsTrigger value="layout">Layout</TabsTrigger>
       </TabsList>
-      <TabsContent value="dashboard" className="min-h-0 flex-1">
-        <SheetsPane
-          dashboard={dashboard}
-          newFloating={newFloating}
-          onNewFloatingChange={onNewFloatingChange}
-        />
+      <TabsContent value="dashboard" className="flex min-h-0 flex-1 flex-col">
+        <SizeControl dashboard={dashboard} />
+        <div className="min-h-0 flex-1">
+          <SheetsPane
+            dashboard={dashboard}
+            newFloating={newFloating}
+            onNewFloatingChange={onNewFloatingChange}
+          />
+        </div>
       </TabsContent>
       <TabsContent value="layout" className="min-h-0 flex-1">
         <LayoutPane dashboard={dashboard} />

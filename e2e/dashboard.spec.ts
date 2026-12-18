@@ -55,7 +55,7 @@ function readSaved() {
   });
 }
 
-test("two sheets added with + stack top to bottom", async () => {
+test("two sheets added with + stack top to bottom, on a Fixed 1000 x 800 dashboard", async () => {
   await goToSheet(page);
   await drag(page, "Region", "Columns");
   await drag(page, "Sales", "Rows");
@@ -67,6 +67,9 @@ test("two sheets added with + stack top to bottom", async () => {
   await page.getByRole("button", { name: "Add Sheet 1 to the dashboard" }).click();
   await page.getByRole("button", { name: "Add Sheet 2 to the dashboard" }).click();
   await expect(statusBar(page)).toContainText("2 sheets");
+  // Tableau's default size: Desktop browser
+  const layout = await page.locator("[data-layout-root]").boundingBox();
+  expect(layout && [Math.round(layout.width), Math.round(layout.height)]).toEqual([1000, 800]);
   const first = await boxOf("Sheet 1");
   const second = await boxOf("Sheet 2");
   expect(second.y).toBeGreaterThan(first.y + first.height - 1);
@@ -116,10 +119,10 @@ test("Remove takes a tile out, its neighbour fills the space; Undo brings it bac
   await page.getByRole("button", { name: "Remove Sheet 2 from the dashboard" }).click();
   await expect(tile("Sheet 2")).toHaveCount(0);
   await expect(statusBar(page)).toContainText("1 sheet");
-  const canvas = await page.locator("[data-dashboard-canvas]").boundingBox();
+  const canvas = await page.locator("[data-layout-root]").boundingBox();
   const alone = await boxOf("Sheet 1");
   if (!canvas) throw new Error("Can't see the canvas");
-  expect(alone.width).toBeGreaterThan(canvas.width - 60); // the canvas inset and outer padding
+  expect(alone.width).toBeGreaterThan(canvas.width - 20); // the root's and its own outer padding
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(tile("Sheet 2")).toBeVisible();
@@ -344,4 +347,62 @@ test("Layout pane: the item tree selects; a floating item's x is edited directly
 
   await tree.getByRole("button", { name: /^Tiled/ }).click();
   await expect(selected.getByRole("heading", { name: "Vertical" })).toBeVisible();
+});
+
+// Each Size mode on a narrow and a wide window. The canvas scrolls when the dashboard is bigger.
+test("Size: Fixed presets, Range limits and Automatic, narrow and wide", async () => {
+  await page.getByRole("tab", { name: "Dashboard", exact: true }).click();
+  const layout = page.locator("[data-layout-root]");
+  const canvas = page.locator("[data-dashboard-canvas]");
+  const sizeOf = async () => {
+    const box = await layout.boundingBox();
+    if (!box) throw new Error("Can't see the dashboard");
+    return [Math.round(box.width), Math.round(box.height)];
+  };
+  const scrolls = () => canvas.evaluate((el) => el.scrollWidth > el.clientWidth);
+  const floating = page.locator("[data-floating]").first();
+  const floatingOffset = async () => {
+    const box = await floating.boundingBox();
+    const root = await layout.boundingBox();
+    if (!box || !root) throw new Error("Can't see the floating item");
+    return [Math.round(box.x - root.x), Math.round(box.y - root.y)];
+  };
+  const placed = await floatingOffset();
+  const wide = page.viewportSize();
+  if (!wide) throw new Error("No viewport");
+  const narrow = { width: 1000, height: wide.height };
+
+  // The converted dashboard is Automatic; Fixed starts at Desktop browser
+  await page.getByLabel("Size mode").selectOption("fixed");
+  expect(await sizeOf()).toEqual([1000, 800]);
+  await page.getByLabel("Size preset").selectOption("Tablet");
+  expect(await sizeOf()).toEqual([1024, 768]);
+  await page.setViewportSize(narrow);
+  expect(await sizeOf()).toEqual([1024, 768]);
+  expect(await scrolls()).toBe(true);
+  await page.setViewportSize(wide);
+
+  await page.getByLabel("Size mode").selectOption("range");
+  await page.getByLabel("Min width").fill("1100");
+  await page.getByLabel("Min width").press("Enter");
+  await page.getByLabel("Max width").fill("1200");
+  await page.getByLabel("Max width").press("Enter");
+  expect((await sizeOf())[0]).toBe(1200); // the wide window is capped at the maximum
+  await page.setViewportSize(narrow);
+  expect((await sizeOf())[0]).toBe(1100); // the narrow one is held at the minimum, and scrolls
+  expect(await scrolls()).toBe(true);
+  await page.setViewportSize(wide);
+
+  await page.getByLabel("Size mode").selectOption("automatic");
+  const inner = await canvas.evaluate((el) => el.clientWidth - 24); // less the canvas's p-3
+  expect((await sizeOf())[0]).toBe(inner);
+  // Narrow, it still fills the canvas (a floating item may hang past the edge: it keeps its px)
+  await page.setViewportSize(narrow);
+  const narrowInner = await canvas.evaluate((el) => el.clientWidth - 24);
+  expect((await sizeOf())[0]).toBe(narrowInner);
+  await page.setViewportSize(wide);
+
+  // Floating items stay where they were put through every change, and still draw their chart
+  expect(await floatingOffset()).toEqual(placed);
+  await expect(tile("Sheet 3").locator("svg [data-mark]").first()).toBeVisible();
 });

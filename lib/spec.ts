@@ -167,7 +167,7 @@ export function newDashboard(name: string): Dashboard {
   return {
     id: `dash-${dashboardCount}`,
     name,
-    size: { mode: "automatic" },
+    size: { mode: "fixed", width: 1000, height: 800 }, // Tableau's default: Desktop browser
     layouts: { default: makeZone("vertical") },
   };
 }

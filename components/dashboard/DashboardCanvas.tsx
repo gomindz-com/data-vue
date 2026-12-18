@@ -1,14 +1,17 @@
 "use client";
 
-// The dashboard canvas: the tiled zone tree filling the window (Automatic size), floating items
-// above it. Clicking the canvas outside every zone clears the selection.
+// The dashboard canvas: the tiled zone tree, floating items above it, in a box sized by the
+// dashboard's Size (fixed, a range, or the window). The canvas scrolls when the box is bigger.
+// Clicking the canvas outside every zone clears the selection.
 
+import type { CSSProperties } from "react";
 import { IconClick, IconDragDrop, IconPlus } from "@tabler/icons-react";
 import type { Dashboard } from "@/lib/spec";
 import FloatingLayer from "./FloatingLayer";
 import ZoneView from "./ZoneView";
 import { EmptyLayoutDrop } from "./ZoneDrop";
 import { useLayout } from "./layoutContext";
+import { cn } from "@/lib/utils";
 
 const HOW_TO_ADD = [
   { icon: IconDragDrop, text: "Drag a sheet or an object from the left" },
@@ -20,14 +23,37 @@ export default function DashboardCanvas({ dashboard }: { dashboard: Dashboard })
   const { select } = useLayout();
   const root = dashboard.layouts.default;
   const tiledCount = (root.children ?? []).filter((child) => !child.floating).length;
+  const size = dashboard.size;
+
+  // Percentages are of the canvas's inner box, so Automatic and Range follow the window
+  let box: CSSProperties = { width: "100%", height: "100%" };
+  if (size.mode === "fixed") box = { width: size.width, height: size.height };
+  if (size.mode === "range") {
+    box = {
+      width: "100%",
+      height: "100%",
+      minWidth: size.min[0],
+      minHeight: size.min[1],
+      maxWidth: size.max[0],
+      maxHeight: size.max[1],
+    };
+  }
 
   return (
     <div
       data-dashboard-canvas
-      className="flex h-full flex-col bg-pane p-3"
+      className="h-full overflow-auto bg-pane p-3"
       onClick={() => select(null)}
     >
-      <div data-layout-root className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        data-layout-root
+        data-size-mode={size.mode}
+        className={cn(
+          "relative mx-auto flex flex-col",
+          size.mode !== "automatic" && "bg-background shadow-sm",
+        )}
+        style={box}
+      >
         {tiledCount === 0 && (
           <EmptyLayoutDrop containerId={root.id}>
             <div className="text-center">

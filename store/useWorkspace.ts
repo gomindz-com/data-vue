@@ -146,6 +146,7 @@ type State = {
   setFloating: (dashboardId: string, zoneId: string, floating: boolean, rect: zones.ZoneRect) => void;
   setZoneRect: (dashboardId: string, zoneId: string, rect: zones.ZoneRect) => void;
   editZone: (dashboardId: string, zoneId: string, patch: zones.ZonePatch) => void;
+  setDashboardSize: (dashboardId: string, size: zones.DashboardSize) => void;
 };
 
 // The sheet on screen. Falls back to the first sheet so callers never get undefined.
@@ -867,4 +868,17 @@ export const useWorkspace = create<State>((set, get) => ({
 
   editZone: (dashboardId, zoneId, patch) =>
     set((state) => editLayout(state, dashboardId, (root) => zones.editZone(root, zoneId, patch))),
+
+  // A range whose minimum passes its maximum is refused rather than silently swapped
+  setDashboardSize: (dashboardId, size) =>
+    set((state) => {
+      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
+      if (!dashboard) return state;
+      if (JSON.stringify(size) === JSON.stringify(dashboard.size)) return state;
+      if (size.mode === "range") {
+        if (size.min[0] > size.max[0] || size.min[1] > size.max[1]) return state;
+      }
+      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, size } : d));
+      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+    }),
 }));
