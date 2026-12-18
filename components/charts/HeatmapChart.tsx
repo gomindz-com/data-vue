@@ -137,7 +137,6 @@ export default function HeatmapChart({
         <ChartTooltip
           x={hover.x}
           y={hover.y}
-          width={width}
           title={`${colLabelText(hover.col)} · ${rowLabelText(hover.row)}`}
           rows={[{ name: measureLabel, value: format.full(hoverValue) }]}
         />

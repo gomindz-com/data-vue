@@ -15,7 +15,7 @@ export default function HomeTabButton() {
             type="button"
             aria-label="Start page"
             onClick={() => router.push("/")}
-            className="grid h-full w-9 shrink-0 place-items-center border-r text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           />
         }
       >

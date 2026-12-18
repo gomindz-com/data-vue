@@ -273,3 +273,9 @@ body[data-resizing] [data-chart-frame] {
   background-size: 80px 80px, 16px 16px;
   background-position: 0 0, 0 0;
 }
+
+/* Present: the worksheet's chart alone, fullscreen */
+#sheet-view:fullscreen {
+  background: var(--pane);
+  padding: 1.5rem;
+}

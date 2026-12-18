@@ -18,13 +18,11 @@ export default function ScatterTooltip({
   plan,
   point,
   at,
-  width,
   colorOf,
 }: {
   plan: ScatterPlan;
   point: XY;
   at: { x: number; y: number }; // the pointer, in chart pixels
-  width: number;
   colorOf: (group: string) => string;
 }) {
   const { formats } = useFormats();
@@ -32,7 +30,6 @@ export default function ScatterTooltip({
     <ChartTooltip
       x={at.x}
       y={at.y}
-      width={width}
       title={titleOf(plan, point, formats)}
       rows={tooltipRows(plan, point, colorOf, formats)}
     />

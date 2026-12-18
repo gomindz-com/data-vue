@@ -30,6 +30,7 @@ import { useAddFilter } from "./useAddFilter";
 import { dropIndex, refusal } from "./dropRules";
 import { DraggedField } from "./Pill";
 import { ResizeHandle, usePaneSize } from "@/components/app/ResizeHandle";
+import { SHEET_VIEW_ID } from "@/components/workbook/Toolbar";
 
 // The Size, Label and Detail buttons sit inside the Marks card, which takes Color drops as a
 // whole. With the pointer on a button, the button wins; elsewhere the usual overlap rule applies.
@@ -122,7 +123,7 @@ export default function Workspace() {
             <ShelfRow id="columns" label="Columns" icon={IconLayoutColumns} />
             <ShelfRow id="rows" label="Rows" icon={IconLayoutRows} />
           </div>
-          <div className="min-h-0 flex-1 overflow-auto rounded-xl">
+          <div id={SHEET_VIEW_ID} className="min-h-0 flex-1 overflow-auto rounded-xl">
             <ChartRenderer sheet={activeSheet} variant="sheet" />
           </div>
         </main>

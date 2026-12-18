@@ -23,7 +23,7 @@ export default function NewDashboardButton({ onOpen }: { onOpen: () => void }) {
               addDashboard()
               onOpen()
             }}
-            className="grid h-full w-9 shrink-0 place-items-center border-r text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
           />
         }
       >

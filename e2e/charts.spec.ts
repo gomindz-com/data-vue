@@ -167,6 +167,16 @@ test("Tooltip: a measure and a dimension shown on hover", async () => {
   const card = page.getByRole("tooltip");
   await expect(card).toContainText("SUM(Profit)");
   await expect(card).toContainText("Segment*");
+
+  // Drawn on the page, not in the chart frame, so a frame can't clip it; kept inside the window
+  expect(await card.evaluate((element) => element.parentElement === document.body)).toBe(true);
+  const last = await page.locator("main svg text").filter({ hasText: "West Coast" }).boundingBox();
+  if (!last) throw new Error("Can't see the West Coast bar");
+  await page.mouse.move(last.x + last.width / 2, last.y - 60);
+  await expect(card).toHaveCSS("opacity", "1");
+  const box = await card.boundingBox();
+  const size = page.viewportSize();
+  expect((box?.x ?? Infinity) + (box?.width ?? 0)).toBeLessThanOrEqual(size?.width ?? 0);
 });
 
 // The sort menu on a dimension pill: Z to A, then by the measure; Median adds no total

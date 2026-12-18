@@ -1,6 +1,6 @@
 "use client";
 
-// The thin bar at the very bottom: what's in the view, the dashboard's sheet count,
+// The right end of the tab tray: what's in the view, the dashboard's sheet count,
 // or the data source size.
 
 import { useWorkspace } from "@/store/useWorkspace";
@@ -29,9 +29,12 @@ export default function StatusBar({ view }: { view: WorkbookView }) {
   }
 
   return (
-    <footer className="flex h-6 shrink-0 items-center gap-6 border-t bg-pane px-3 text-xs text-muted-foreground tabular-nums">
-      {parts.map((p) => (
-        <span key={p}>{p}</span>
+    <footer className="hidden min-w-0 shrink items-center gap-2 truncate px-2 font-mono text-[11px] text-muted-foreground tabular-nums md:flex">
+      {parts.map((p, i) => (
+        <span key={p} className="flex items-center gap-2 whitespace-nowrap">
+          {i > 0 && <span aria-hidden className="size-1 rounded-full bg-border" />}
+          {p}
+        </span>
       ))}
     </footer>
   );

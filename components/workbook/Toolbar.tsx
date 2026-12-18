@@ -1,46 +1,28 @@
 "use client";
 
-// The workbook toolbar, in Tableau Desktop's order. Buttons for features we have work;
-// the rest are shown greyed out as "coming soon". Sheet actions are off on the Data Source page.
+// The workbook toolbar: only actions that work, in small groups. Sheet actions are off on the
+// Data Source page and on dashboards.
 
-import { useRouter } from "next/navigation";
 import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconArrowsExchange,
-  IconArrowsMaximize,
   IconCopy,
-  IconDatabasePlus,
-  IconDeviceFloppy,
+  IconDatabase,
   IconEraser,
-  IconHighlight,
-  IconLayoutSidebar,
-  IconPaperclip,
-  IconPin,
-  IconRefresh,
-  IconShare,
+  IconPresentation,
   IconSortAscending,
   IconSortDescending,
   IconTablePlus,
-  IconTag,
 } from "@tabler/icons-react";
-import { Button } from "@/components/ui/button";
-import { APP_NAME } from "@/lib/config";
 import { selectSpec, useWorkspace } from "@/store/useWorkspace";
-import { cn } from "@/lib/utils";
-import { Divider, SoonSelect, ToolButton } from "./ToolButton";
+import { ToolGroup, ToolButton } from "./ToolButton";
+import ShowMeButton from "./ShowMeButton";
+import { useHeaderSort } from "./useHeaderSort";
 import type { WorkbookView } from "./WorkbookShell";
 
-// Show Me's icon: a tiny bar chart in the chart palette
-function ShowMeIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="size-4 shrink-0" aria-hidden>
-      <rect x="1.5" y="8" width="3.5" height="6.5" rx="0.75" fill="var(--series-1)" />
-      <rect x="6.25" y="3" width="3.5" height="11.5" rx="0.75" fill="var(--series-2)" />
-      <rect x="11" y="6" width="3.5" height="8.5" rx="0.75" fill="var(--series-3)" />
-    </svg>
-  );
-}
+// Present fullscreens this element: the worksheet's chart
+export const SHEET_VIEW_ID = "sheet-view";
 
 export default function Toolbar({
   view,
@@ -49,87 +31,102 @@ export default function Toolbar({
   view: WorkbookView;
   onOpenSheet: () => void; // leave the Data Source page for the active sheet
 }) {
-  const onSheet = view === "sheet"; // sheet actions are off on the Data Source page and dashboards
-  const router = useRouter();
+  const onSheet = view === "sheet";
   const dataset = useWorkspace((s) => s.dataset);
   const activeSheetId = useWorkspace((s) => s.activeSheetId);
   const canUndo = useWorkspace((s) => s.past.length > 0);
   const canRedo = useWorkspace((s) => s.future.length > 0);
   const spec = useWorkspace(selectSpec);
-  const showMeOpen = useWorkspace((s) => s.showMeOpen);
-  const { undo, redo, swapShelves, clearSheet, toggleShowMe, addSheet, duplicateSheet } =
-    useWorkspace.getState();
+  const { undo, redo, swapShelves, clearSheet, addSheet, duplicateSheet } = useWorkspace.getState();
   const onShelves = spec.columns.length + spec.rows.length + spec.filters.length;
   const onMarks = [spec.color, spec.label, spec.size].filter((p) => p !== null).length;
-  const hasPills = onShelves > 0 || onMarks > 0 || spec.detail.length > 0 || spec.tooltip.length > 0;
+  const hasPills =
+    onShelves > 0 || onMarks > 0 || spec.detail.length > 0 || spec.tooltip.length > 0;
+
+  const sort = useHeaderSort();
 
   return (
-    <header className="flex h-11 shrink-0 items-center gap-0.5 overflow-hidden border-b bg-background px-2">
-      <ToolButton icon={IconArrowBackUp} label="Undo" shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo} />
-      <ToolButton icon={IconArrowForwardUp} label="Redo" shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo} />
-      <ToolButton icon={IconDeviceFloppy} label="Save" soon />
-      <ToolButton icon={IconDatabasePlus} label="New Data Source" onClick={() => router.push("/")} />
-      <ToolButton icon={IconRefresh} label="Refresh data source" soon />
-      <Divider />
+    <header className="flex h-12 shrink-0 items-center gap-2 overflow-hidden border-b bg-background px-2.5">
+      <ToolGroup>
+        <ToolButton
+          icon={IconArrowBackUp}
+          label="Undo"
+          shortcut="Ctrl+Z"
+          onClick={undo}
+          disabled={!canUndo}
+        />
+        <ToolButton
+          icon={IconArrowForwardUp}
+          label="Redo"
+          shortcut="Ctrl+Y"
+          onClick={redo}
+          disabled={!canRedo}
+        />
+      </ToolGroup>
 
-      <ToolButton
-        icon={IconTablePlus}
-        label="New Worksheet"
-        onClick={() => {
-          addSheet();
-          onOpenSheet();
-        }}
-      />
-      <ToolButton
-        icon={IconCopy}
-        label="Duplicate Sheet"
-        disabled={!onSheet}
-        onClick={() => duplicateSheet(activeSheetId)}
-      />
-      <ToolButton icon={IconEraser} label="Clear sheet" onClick={clearSheet} disabled={!onSheet || !hasPills} />
-      <Divider />
+      <ToolGroup>
+        <ToolButton
+          icon={IconTablePlus}
+          label="New Worksheet"
+          onClick={() => {
+            addSheet();
+            onOpenSheet();
+          }}
+        />
+        <ToolButton
+          icon={IconCopy}
+          label="Duplicate Sheet"
+          disabled={!onSheet}
+          onClick={() => duplicateSheet(activeSheetId)}
+        />
+        <ToolButton
+          icon={IconEraser}
+          label="Clear sheet"
+          onClick={clearSheet}
+          disabled={!onSheet || !hasPills}
+        />
+      </ToolGroup>
 
-      <ToolButton
-        icon={IconArrowsExchange}
-        label="Swap Rows and Columns"
-        onClick={swapShelves}
-        disabled={!onSheet || !hasPills}
-      />
-      <ToolButton icon={IconSortAscending} label="Sort ascending" soon />
-      <ToolButton icon={IconSortDescending} label="Sort descending" soon />
-      <Divider />
+      <ToolGroup>
+        <ToolButton
+          icon={IconArrowsExchange}
+          label="Swap Rows and Columns"
+          onClick={swapShelves}
+          disabled={!onSheet || !hasPills}
+        />
+        <ToolButton
+          icon={IconSortAscending}
+          label="Sort ascending"
+          pressed={sort.sortedAs === "asc"}
+          onClick={() => sort.sortBy("asc")}
+          disabled={!onSheet || !sort.canSort}
+        />
+        <ToolButton
+          icon={IconSortDescending}
+          label="Sort descending"
+          pressed={sort.sortedAs === "desc"}
+          onClick={() => sort.sortBy("desc")}
+          disabled={!onSheet || !sort.canSort}
+        />
+      </ToolGroup>
 
-      <ToolButton icon={IconHighlight} label="Highlight" soon />
-      <ToolButton icon={IconPaperclip} label="Group members" soon />
-      <ToolButton icon={IconTag} label="Show mark labels" soon />
-      <ToolButton icon={IconPin} label="Fix axes" soon />
-      <Divider />
+      <ToolGroup>
+        <ToolButton
+          icon={IconPresentation}
+          label="Present"
+          disabled={!onSheet}
+          onClick={() => document.getElementById(SHEET_VIEW_ID)?.requestFullscreen()}
+        />
+      </ToolGroup>
 
-      <SoonSelect label="Fit" value="Standard" />
-      <Divider />
-
-      <ToolButton icon={IconLayoutSidebar} label="Show/Hide Cards" soon />
-      <ToolButton icon={IconArrowsMaximize} label="Presentation mode" soon />
-      <Divider />
-      <ToolButton icon={IconShare} label="Share workbook" soon />
-
-      <div className="mx-auto hidden min-w-0 items-center gap-2 px-3 text-sm xl:flex">
-        <span className="font-semibold">{APP_NAME}</span>
-        <span className="text-muted-foreground">–</span>
-        <span className="truncate text-muted-foreground">{dataset?.name}</span>
+      <div className="mx-auto hidden min-w-0 items-center gap-2 rounded-lg px-3 text-sm xl:flex">
+        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-brand/10 text-brand">
+          <IconDatabase className="size-3.5" />
+        </span>
+        <span className="truncate font-medium">{dataset?.name}</span>
       </div>
 
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-pressed={onSheet && showMeOpen}
-        disabled={!onSheet}
-        onClick={toggleShowMe}
-        className={cn("ml-auto shrink-0 xl:ml-0", onSheet && showMeOpen && "bg-muted")}
-      >
-        <ShowMeIcon />
-        Show Me
-      </Button>
+      <ShowMeButton onSheet={onSheet} />
     </header>
   );
 }

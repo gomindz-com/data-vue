@@ -137,7 +137,7 @@ export default function ScatterChart({
       </svg>
 
       {hover && hp && (
-        <ScatterTooltip plan={plan} point={hp} at={hover} width={width} colorOf={colorOf} />
+        <ScatterTooltip plan={plan} point={hp} at={hover} colorOf={colorOf} />
       )}
     </>
   );

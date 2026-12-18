@@ -42,5 +42,5 @@ export default function BarTooltip({
 
   let title = hover.label;
   if (chart.formatLabel) title = chart.formatLabel(hover.label);
-  return <ChartTooltip x={hover.x} y={hover.y} width={chart.width} title={title} rows={rows} />;
+  return <ChartTooltip x={hover.x} y={hover.y} title={title} rows={rows} />;
 }

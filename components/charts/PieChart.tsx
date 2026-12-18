@@ -126,7 +126,6 @@ export default function PieChart({
         <ChartTooltip
           x={hover.x}
           y={hover.y}
-          width={width}
           title={hovered.name}
           rows={[
             {

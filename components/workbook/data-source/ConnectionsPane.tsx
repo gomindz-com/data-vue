@@ -48,7 +48,7 @@ export default function ConnectionsPane(props: Props) {
   return (
     <aside
       data-pane={paneKey}
-      className={cn("relative hidden shrink-0 flex-col overflow-y-auto md:flex", className)}
+      className={cn("relative hidden shrink-0 flex-col overflow-hidden md:flex", className)}
       style={style}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(CARD_DRAG_TYPE)) return;
@@ -76,7 +76,7 @@ export default function ConnectionsPane(props: Props) {
           </span>
         </div>
       )}
-      <div className="flex items-center justify-between px-3 pt-4 pb-2.5">
+      <div className="flex shrink-0 items-center justify-between px-3 pt-4 pb-2.5">
         <h2 className="font-mono text-[11px] tracking-widest text-brand uppercase">Sources</h2>
         <Tooltip>
           <TooltipTrigger
@@ -108,7 +108,7 @@ export default function ConnectionsPane(props: Props) {
         />
       </div>
 
-      <ul className="space-y-1 px-2 pb-3">
+      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
         {[...connections].map(([file, tables]) => {
           const onCanvas = new Set(
             source.tables.filter((t) => (t.file ?? source.name) === file).map((t) => t.name),

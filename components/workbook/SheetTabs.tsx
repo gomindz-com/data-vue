@@ -71,7 +71,7 @@ export default function SheetTabs({
             <ContextMenuTrigger
               {...dragProps(sheet.id, index)}
               className={cn(
-                "flex h-full shrink-0",
+                "flex h-full shrink-0 items-center",
                 overId === sheet.id && "shadow-[inset_2px_0_0_var(--brand)]"
               )}
             >

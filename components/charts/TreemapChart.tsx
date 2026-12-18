@@ -108,7 +108,6 @@ export default function TreemapChart({
         <ChartTooltip
           x={hover.x}
           y={hover.y}
-          width={width}
           title={hovered.name}
           rows={[
             { name: measureLabel, value: format.full(hovered.value), color },

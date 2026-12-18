@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { IconDatabase, IconPresentation, type Icon } from "@tabler/icons-react";
+import { IconDatabase } from "@tabler/icons-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import ThemeToggle from "@/components/app/ThemeToggle";
 import Workspace from "@/components/builder/Workspace";
 import DashboardView from "@/components/dashboard/DashboardView";
@@ -28,27 +27,9 @@ const ON_DATA_SOURCE_KEY = "datavue:onDataSource";
 // What fills the workbook: the Data Source page, the active sheet, or the open dashboard
 export type WorkbookView = "data" | "sheet" | "dashboard";
 
+// Tabs are chips on the bottom tray; the open one is raised, with its icon in the brand color
 const tabClass =
-  "h-full flex-none rounded-none border-0 border-r px-4 text-[13px] font-normal text-muted-foreground shadow-none data-active:bg-background data-active:font-medium data-active:text-foreground data-active:shadow-none dark:data-active:bg-background dark:data-active:border-transparent";
-
-function SoonTabButton({ icon: Icon, label }: { icon: Icon; label: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            tabIndex={0}
-            aria-label={`${label} (coming soon)`}
-            className="grid h-full w-9 shrink-0 cursor-not-allowed place-items-center border-r text-muted-foreground/60"
-          />
-        }
-      >
-        <Icon className="size-4" />
-      </TooltipTrigger>
-      <TooltipContent>{label}: coming soon</TooltipContent>
-    </Tooltip>
-  );
-}
+  "h-7 flex-none gap-1.5 rounded-md border-0 px-3 text-[13px] font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground data-active:bg-pane data-active:font-medium data-active:text-foreground data-active:shadow-xs data-active:ring-1 data-active:ring-border data-active:[&_svg]:text-brand dark:data-active:border-transparent dark:data-active:bg-muted";
 
 export default function WorkbookShell() {
   const dataset = useWorkspace((s) => s.dataset);
@@ -123,10 +104,11 @@ export default function WorkbookShell() {
           </TabsContent>
         )}
 
-        {/* Sheet tabs along the bottom, like Tableau. The strip scrolls when there are many. */}
-        <div className="flex h-8 shrink-0 items-stretch border-t bg-pane">
+        {/* The tab tray along the bottom; the tabs scroll when there are many */}
+        <div className="flex h-10 shrink-0 items-center gap-1 border-t bg-background px-1.5">
           <HomeTabButton />
-          <TabsList className="h-full min-w-0 justify-start overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0">
+          <span aria-hidden className="mx-0.5 h-5 w-px shrink-0 bg-border" />
+          <TabsList className="h-full min-w-0 items-center justify-start gap-1 overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0">
             <TabsTrigger value={DATA_TAB} className={tabClass}>
               <IconDatabase />
               Data Source
@@ -134,16 +116,15 @@ export default function WorkbookShell() {
             <SheetTabs tabClass={tabClass} onOpenSheet={() => setOnDataSource(false)} />
             <DashboardTabs tabClass={tabClass} />
           </TabsList>
-          <NewSheetButton onOpenSheet={() => setOnDataSource(false)} />
-          <NewDashboardButton onOpen={() => setOnDataSource(false)} />
-          <SoonTabButton icon={IconPresentation} label="New story" />
-          <div className="ml-auto flex shrink-0 items-center border-l">
-            <ThemeToggle />
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-dashed p-0.5">
+            <NewSheetButton onOpenSheet={() => setOnDataSource(false)} />
+            <NewDashboardButton onOpen={() => setOnDataSource(false)} />
           </div>
+          <div className="min-w-2 flex-1" />
+          <StatusBar view={view} />
+          <ThemeToggle />
         </div>
       </Tabs>
-
-      <StatusBar view={view} />
     </div>
   );
 }
