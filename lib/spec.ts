@@ -44,8 +44,22 @@ export type ValuesFilter = {
   mode: FilterMode;
   values: string[];
   grain?: DateGrain; // date fields only
+  wildcard?: Wildcard;
+  condition?: Condition;
   top?: TopN;
 };
+
+// Tableau's Wildcard tab: keep values whose text matches the pattern, ignoring case (or drop
+// them with exclude). An empty pattern keeps everything.
+export type Wildcard = {
+  match: "contains" | "starts" | "ends" | "exact";
+  pattern: string;
+  exclude: boolean;
+};
+
+// Tableau's Condition tab, by field: keep a value when its aggregate of a measure passes
+export type ConditionOp = ">=" | ">" | "=" | "<" | "<=";
+export type Condition = { by: string; agg: AggFn; op: ConditionOp; value: number };
 
 // Tableau's Top tab: keep the n values with the highest (or lowest) aggregate of a measure.
 // Ours ranks after every other filter, so "top 5 in West Coast" needs no context filter.
@@ -155,6 +169,21 @@ export function newDashboard(name: string): Dashboard {
 export function newRowId(): string {
   rowCount += 1;
   return `row-${rowCount}`;
+}
+
+// A restored workbook brings ids made before the page loaded, while the counters restart at 0:
+// move each counter past the highest restored id so a new sheet, dashboard or row never reuses one
+export function continueIdsAfter(sheets: Sheet[], dashboards: Dashboard[]) {
+  const numberOf = (id: string) => {
+    const n = Number(id.slice(id.lastIndexOf("-") + 1));
+    if (Number.isInteger(n)) return n;
+    return 0;
+  };
+  for (const sheet of sheets) sheetCount = Math.max(sheetCount, numberOf(sheet.id));
+  for (const dashboard of dashboards) {
+    dashboardCount = Math.max(dashboardCount, numberOf(dashboard.id));
+    for (const row of dashboard.rows) rowCount = Math.max(rowCount, numberOf(row.id));
+  }
 }
 
 export function sheetIdsOf(dashboard: Dashboard): string[] {

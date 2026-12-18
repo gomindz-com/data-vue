@@ -375,3 +375,31 @@ describe("mark totals under a measure filter", () => {
     expect(db.run<Row>(query)[0].value).toBe(51000);
   });
 });
+
+describe("a condition by another table's measure", () => {
+  it("keeps cadre groups with at least 3 movements, counting each movement once", () => {
+    // Movements per Cadre_Group: Nursing PM01, PM02 (PS0001), PM03 (PS0003), PM04 (PS0004,
+    // two Staff rows but one movement) = 4; Medical none
+    const atLeast = (value: number): Filter[] => [
+      {
+        kind: "values",
+        field: "Cadre_Group",
+        mode: "exclude",
+        values: [],
+        condition: { by: "Days", agg: "count", op: ">=", value },
+      },
+    ];
+    const salaryBy = (filters: Filter[]) => {
+      const query = groupedQuery(model, {
+        groups: [groupOn("Cadre_Group")],
+        measures: [{ alias: "value", field: field("Monthly_Salary"), agg: "sum" }],
+        filters,
+        fields,
+      });
+      return Object.fromEntries(db.run<Row>(query).map((r) => [r.label, r.value]));
+    };
+    expect(salaryBy(atLeast(4))).toEqual({ Nursing: 51000 });
+    // Counted twice, PM04 would make 5
+    expect(salaryBy(atLeast(5))).toEqual({});
+  });
+});

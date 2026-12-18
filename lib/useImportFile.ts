@@ -14,8 +14,7 @@ export type ImportProgress = {
   stage: ImportStage;
   fileName: string;
   fileSize: number;
-  // "saved": the autosaved workbook coming back after a refresh
-  source: "disk" | "sample" | "saved";
+  source: "disk" | "sample";
   // Date.now() when the import began, and at the start of each step reached so far
   startedAt: number;
   stageStarts: Partial<Record<ImportStage, number>>;

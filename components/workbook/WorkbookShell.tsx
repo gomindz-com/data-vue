@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IconDatabase, IconPresentation, type Icon } from "@tabler/icons-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import ThemeToggle from "@/components/app/ThemeToggle";
-import OpenProgress from "@/components/home/OpenProgress";
 import Workspace from "@/components/builder/Workspace";
 import DashboardView from "@/components/dashboard/DashboardView";
 import { useWorkspace } from "@/store/useWorkspace";
@@ -14,6 +13,7 @@ import DataSourceTab from "./DataSourceTab";
 import HomeTabButton from "./HomeTabButton";
 import NewDashboardButton from "./NewDashboardButton";
 import NewSheetButton from "./NewSheetButton";
+import RestoreBar from "./RestoreBar";
 import SheetTabs from "./SheetTabs";
 import StatusBar from "./StatusBar";
 import Toolbar from "./Toolbar";
@@ -22,6 +22,8 @@ import { useRestoreWorkbook } from "./useRestoreWorkbook";
 import { useUndoShortcuts } from "./useUndoShortcuts";
 
 const DATA_TAB = "data";
+// Per tab, so a refresh reopens the Data Source page if that's where the user was
+const ON_DATA_SOURCE_KEY = "datavue:onDataSource";
 
 // What fills the workbook: the Data Source page, the active sheet, or the open dashboard
 export type WorkbookView = "data" | "sheet" | "dashboard";
@@ -62,16 +64,17 @@ export default function WorkbookShell() {
   useUndoShortcuts();
   useAutosave();
 
-  // A restored workbook opens on the sheet it was saved on, not the Data Source page
-  const restoring = useRestoreWorkbook(!dataset, () => setOnDataSource(false));
+  const restoring = useRestoreWorkbook(!dataset, () =>
+    setOnDataSource(sessionStorage.getItem(ON_DATA_SOURCE_KEY) === "true"),
+  );
+
+  useEffect(() => {
+    if (dataset) sessionStorage.setItem(ON_DATA_SOURCE_KEY, String(onDataSource));
+  }, [dataset, onDataSource]);
 
   if (!dataset) {
     if (!restoring) return null;
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-background p-6">
-        <OpenProgress progress={restoring} />
-      </div>
-    );
+    return <RestoreBar stage={restoring} />;
   }
 
   let view: WorkbookView = "sheet";

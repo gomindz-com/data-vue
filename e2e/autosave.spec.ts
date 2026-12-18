@@ -31,15 +31,18 @@ function readSaved() {
   return page.evaluate(async () => {
     const databases = await indexedDB.databases();
     if (!databases.some((d) => d.name === "datavue")) return null;
-    return new Promise<{ sheets: { id: string }[]; activeSheetId: string; version: number } | null>(
-      (resolve) => {
-        const open = indexedDB.open("datavue");
-        open.onsuccess = () => {
-          const get = open.result.transaction("items").objectStore("items").get("workbook");
-          get.onsuccess = () => resolve(get.result ?? null);
-        };
-      },
-    );
+    return new Promise<{
+      sheets: { id: string }[];
+      activeSheetId: string;
+      version: number;
+      dataSource: { tables: unknown[] };
+    } | null>((resolve) => {
+      const open = indexedDB.open("datavue");
+      open.onsuccess = () => {
+        const get = open.result.transaction("items").objectStore("items").get("workbook");
+        get.onsuccess = () => resolve(get.result ?? null);
+      };
+    });
   });
 }
 
@@ -80,6 +83,14 @@ test("a refresh brings back the canvas, the sheets and the chart", async () => {
   // The original file came back too: an unused sheet can still be brought in
   await sheetButton("Cadres").dragTo(canvas());
   await expect(card("Cadres")).toBeVisible();
+});
+
+test("a refresh on the Data Source page stays on it", async () => {
+  await expect(canvas()).toBeVisible();
+  await expect.poll(async () => (await readSaved())?.dataSource.tables.length).toBe(3);
+  await page.reload();
+  await expect(card("Cadres")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-shelf="Columns"]')).toHaveCount(0);
 });
 
 test("the start page offers the saved workbook; Discard forgets it", async () => {

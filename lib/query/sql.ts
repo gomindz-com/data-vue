@@ -84,7 +84,7 @@ export function filterExpr(field: Field, grain: DateGrain | undefined): string {
   return labelExpr(field);
 }
 
-// Values and date filters, on rows: include keeps the listed values, exclude drops them.
+// Values, wildcard and date filters, on rows: include keeps the listed values, exclude drops them.
 // All must match. Top N is ranked separately, over related tables (rowFilters in grouped.ts).
 export function filterWhere(filters: Filter[], fields: Field[]): Query {
   const conditions: string[] = [];
@@ -105,14 +105,26 @@ export function filterWhere(filters: Filter[], fields: Field[]): Query {
     }
     if (!field || filter.kind !== "values") continue;
     // Nothing included keeps nothing; nothing excluded keeps everything
-    if (filter.values.length === 0) {
-      if (filter.mode === "include") conditions.push("FALSE");
-      continue;
+    if (filter.values.length === 0 && filter.mode === "include") conditions.push("FALSE");
+    if (filter.values.length > 0) {
+      const marks = filter.values.map(() => "?").join(", ");
+      const operator = filter.mode === "include" ? "IN" : "NOT IN";
+      conditions.push(`${filterExpr(field, filter.grain)} ${operator} (${marks})`);
+      params.push(...filter.values);
     }
-    const marks = filter.values.map(() => "?").join(", ");
-    const operator = filter.mode === "include" ? "IN" : "NOT IN";
-    conditions.push(`${filterExpr(field, filter.grain)} ${operator} (${marks})`);
-    params.push(...filter.values);
+
+    const wildcard = filter.wildcard;
+    if (wildcard && wildcard.pattern !== "") {
+      // The pattern's own %, _ and \ match themselves
+      const literal = wildcard.pattern.replace(/[\\%_]/g, (c) => `\\${c}`);
+      let pattern = literal;
+      if (wildcard.match === "contains") pattern = `%${literal}%`;
+      if (wildcard.match === "starts") pattern = `${literal}%`;
+      if (wildcard.match === "ends") pattern = `%${literal}`;
+      const operator = wildcard.exclude ? "NOT ILIKE" : "ILIKE";
+      conditions.push(`${filterExpr(field, filter.grain)} ${operator} ? ESCAPE '\\'`);
+      params.push(pattern);
+    }
   }
   return { sql: conditions.join(" AND "), params };
 }

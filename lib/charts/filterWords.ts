@@ -3,14 +3,31 @@
 import type { Filter } from "../spec";
 import type { ChartFormats } from "./fieldFormats";
 
+const MATCH_WORDS = { contains: "contains", starts: "starts with", ends: "ends with", exact: "is" };
+
 // One filter in words, or null when it keeps everything. total: how many values the field has.
+// A dimension adds its wildcard, condition and top: "Region: contains "river", top 3 by SUM(Sales)"
 function describeFilter(f: Filter, total: number, formats: ChartFormats): string | null {
   const values = describeValues(f, total, formats);
-  if (f.kind !== "values" || !f.top) return values;
-  const { direction, n, by, agg } = f.top;
-  const top = `${direction} ${n} by ${agg.toUpperCase()}(${by})`;
-  if (values === null) return `${f.field}: ${top}`;
-  return `${values}, ${top}`;
+  if (f.kind !== "values") return values;
+  const extras: string[] = [];
+  if (f.wildcard && f.wildcard.pattern !== "") {
+    let words = `${MATCH_WORDS[f.wildcard.match]} "${f.wildcard.pattern}"`;
+    if (f.wildcard.exclude) words = `not ${words}`;
+    extras.push(words);
+  }
+  if (f.condition) {
+    const { by, agg, op, value } = f.condition;
+    const print = formats.measure(by, agg).full;
+    extras.push(`${agg.toUpperCase()}(${by}) ${op} ${print(value)}`);
+  }
+  if (f.top) {
+    const { direction, n, by, agg } = f.top;
+    extras.push(`${direction} ${n} by ${agg.toUpperCase()}(${by})`);
+  }
+  if (extras.length === 0) return values;
+  if (values === null) return `${f.field}: ${extras.join(", ")}`;
+  return `${values}, ${extras.join(", ")}`;
 }
 
 function describeValues(f: Filter, total: number, formats: ChartFormats): string | null {

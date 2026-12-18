@@ -57,7 +57,18 @@ test("filter: unticking Banjul takes its sales out", async () => {
   }
   await expect(checklist).toBeVisible();
   await page.locator("label", { hasText: /^Banjul$/ }).locator("input").click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(statusBar(page)).toContainText(`SUM(Sales): ${WITHOUT_BANJUL}`);
+  await expect(page.getByText(/Region: 6 of 7/)).toBeVisible();
+});
+
+// Cancel throws the draft away: the sheet keeps the filter it had
+test("filter dialog: Cancel leaves the filter as it was", async () => {
+  await page.locator('[data-shelf="Filters"]').getByRole("button", { name: /Region/ }).first().click();
+  await expect(page.getByText("Filter Region")).toBeVisible();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("Filter Region")).toHaveCount(0);
   await expect(statusBar(page)).toContainText(`SUM(Sales): ${WITHOUT_BANJUL}`);
   await expect(page.getByText(/Region: 6 of 7/)).toBeVisible();
 });
@@ -69,11 +80,11 @@ test("exclude: Banjul ticked and excluded leaves six bars", async () => {
   await drag(page, "Sales", "Rows");
   await drag(page, "Region", "Filters");
   await expect(page.getByText("Filter Region")).toBeVisible();
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "None", exact: true }).click();
   await page.locator("label", { hasText: /^Banjul$/ }).locator("input").click();
   await page.locator("label", { hasText: /^Exclude$/ }).locator("input").click();
-  await expect(page.getByText("1 excluded")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Filter summary")).toContainText("Excluded 1 of 7 values");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
   await expect(statusBar(page)).toContainText("6 marks");
   await expect(statusBar(page)).toContainText(`SUM(Sales): ${WITHOUT_BANJUL}`);
   await expect(page.getByText("Region: excluding Banjul")).toBeVisible();
@@ -108,9 +119,9 @@ test("weaker sub-categories in 2025: a date filter by year and a measure filter"
   await drag(page, "Sales", "Columns");
   await drag(page, "Order Date", "Filters");
   await expect(page.getByText("Filter Order Date")).toBeVisible();
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "None", exact: true }).click();
   await page.locator("label", { hasText: /^2025$/ }).locator("input").click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
 
   await drag(page, "Profit", "Filters");
   await expect(page.getByText("Filter SUM(Profit)")).toBeVisible();
@@ -295,19 +306,51 @@ test("top 5 sub-categories in West Coast: Top N ranks after the other filters", 
   await drag(page, "Sales", "Columns");
   await drag(page, "Region", "Filters");
   await expect(page.getByText("Filter Region")).toBeVisible();
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "None", exact: true }).click();
   await page.locator("label", { hasText: /^West Coast$/ }).locator("input").click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
 
   await drag(page, "Sub-Category", "Filters");
   await expect(page.getByText("Filter Sub-Category")).toBeVisible();
-  await page.getByLabel("Top", { exact: true }).check();
+  await page.getByRole("tab", { name: "Top" }).click();
+  await page.getByRole("radio", { name: "By field" }).check();
   await page.getByLabel("How many").fill("5");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
 
   await expect(statusBar(page)).toContainText("5 marks");
   await expect(statusBar(page)).toContainText("SUM(Sales): 2,366,812.3");
   await expect(page.getByText(/Sub-Category: top 5 by SUM\(Sales\)/)).toBeVisible();
+});
+
+// The dialog's Wildcard and Condition tabs. From the CSV: three regions contain "river";
+// Machines and Tables lose money.
+test("filter dialog: a wildcard on Region and a Profit condition on Sub-Category", async () => {
+  await newSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await drag(page, "Region", "Filters");
+  await expect(page.getByText("Filter Region")).toBeVisible();
+  await page.getByRole("tab", { name: "Wildcard" }).click();
+  await page.getByLabel("Match value").fill("river");
+  await page.getByRole("tab", { name: "General" }).click();
+  await expect(page.getByLabel("Filter summary")).toContainText('Contains "river"');
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(statusBar(page)).toContainText("3 marks");
+  await expect(page.getByText(/Region: contains "river"/)).toBeVisible();
+
+  await newSheet(page);
+  await drag(page, "Sub-Category", "Rows");
+  await drag(page, "Profit", "Columns");
+  await drag(page, "Sub-Category", "Filters");
+  await expect(page.getByText("Filter Sub-Category")).toBeVisible();
+  await page.getByRole("tab", { name: "Condition" }).click();
+  await page.getByRole("radio", { name: "By field" }).check();
+  await page.getByLabel("Condition comparison").selectOption("<");
+  await page.getByLabel("Condition value").fill("0");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(statusBar(page)).toContainText("2 marks");
+  await expect(statusBar(page)).toContainText("SUM(Profit): -85,692.92");
+  await expect(page.locator('[data-shelf="Filters"]').getByTitle("SUM(Profit) < 0")).toBeVisible();
 });
 
 // Acceptance view 10: two measures on Rows make two charts, one axis each, over shared months
@@ -506,7 +549,7 @@ test("a field with exactly 1,000 values can still be filtered", async () => {
   await drag(page, "Order ID", "Filters");
   await expect(page.getByText("Filter Order ID")).toBeVisible();
   await expect(page.getByText(/Filters work on fields with up to/)).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 
 test("dashboard tiles load from the shared cache", async () => {

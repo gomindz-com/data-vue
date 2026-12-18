@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createTestDb, fieldOf } from "@/test/duckdb";
 import type { Field } from "@/lib/types";
-import type { DateGrain, Filter } from "@/lib/spec";
+import type { DateGrain, Filter, Wildcard } from "@/lib/spec";
 import { OTHER } from "@/lib/charts/palette";
 import * as compile from "./compile";
 import { oneTableModel, type Model } from "./model";
@@ -76,6 +76,69 @@ describe("Superstore", () => {
     )[0].value;
     expect(drawn).toBeGreaterThan(0);
     expect(round(total)).toBe(round(drawn));
+  });
+
+  it("wildcards match regions case-insensitively; % and _ in a pattern match only themselves", () => {
+    const regions = (wildcard: Wildcard) => {
+      const filters: Filter[] = [
+        { kind: "values", field: "Region", mode: "exclude", values: [], wildcard },
+      ];
+      const rows = db.run<CellRow>(
+        compile.compileSeries({
+          dimension: f("Region"),
+          measure: f("Sales"),
+          agg: "sum",
+          grain: "month",
+          keep: null,
+          filters,
+          fields,
+          model,
+        }),
+      );
+      return rows.map((r) => r.label).sort();
+    };
+    const river = ["Central River", "Lower River", "Upper River"];
+    expect(regions({ match: "contains", pattern: "RIVER", exclude: false })).toEqual(river);
+    expect(regions({ match: "starts", pattern: "west", exclude: false })).toEqual(["West Coast"]);
+    expect(regions({ match: "ends", pattern: "bank", exclude: false })).toEqual(["North Bank"]);
+    expect(regions({ match: "exact", pattern: "banjul", exclude: false })).toEqual(["Banjul"]);
+    expect(regions({ match: "contains", pattern: "river", exclude: true })).toEqual([
+      "Banjul",
+      "Kanifing",
+      "North Bank",
+      "West Coast",
+    ]);
+    expect(regions({ match: "exact", pattern: "_anjul", exclude: false })).toEqual([]);
+    expect(regions({ match: "contains", pattern: "%", exclude: false })).toEqual([]);
+    // An empty pattern keeps everything
+    expect(regions({ match: "contains", pattern: "", exclude: false })).toHaveLength(7);
+  });
+
+  it("a condition keeps the sub-categories with SUM(Profit) below 0", () => {
+    // From the CSV: Machines (-17,267.16) and Tables (-68,425.76) lose money overall
+    const filters: Filter[] = [
+      {
+        kind: "values",
+        field: "Sub-Category",
+        mode: "exclude",
+        values: [],
+        condition: { by: "Profit", agg: "sum", op: "<", value: 0 },
+      },
+    ];
+    const rows = db.run<CellRow>(
+      compile.compileSeries({
+        dimension: f("Sub-Category"),
+        measure: f("Profit"),
+        agg: "sum",
+        grain: "month",
+        keep: null,
+        filters,
+        fields,
+        model,
+      }),
+    );
+    expect(rows.map((r) => r.label).sort()).toEqual(["Machines", "Tables"]);
+    expect(round(byLabel(rows)["Tables"])).toBe(-68425.76);
   });
 
   it("counts and averages", () => {

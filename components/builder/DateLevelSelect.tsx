@@ -2,6 +2,7 @@
 
 // The date filter's "Filter by" list: a level to tick values at (years, quarters, ...), or a
 // range of dates. A new level lists new values, so every one starts ticked again.
+// onPick: where the new filter goes (the filter dialog's draft); without it, straight to the sheet.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -13,13 +14,20 @@ import { DATE_PARTS, DATE_VALUES } from "./PillMenu";
 
 const RANGE = "range";
 
-export default function DateLevelSelect({ filter }: { filter: ValuesFilter | DateRangeFilter }) {
+export default function DateLevelSelect({
+  filter,
+  onPick,
+}: {
+  filter: ValuesFilter | DateRangeFilter;
+  onPick?: (next: ValuesFilter | DateRangeFilter) => void;
+}) {
   const queryClient = useQueryClient();
   const replaceFilter = useWorkspace((s) => s.replaceFilter);
+  const pick = onPick ?? replaceFilter;
 
   async function change(choice: string) {
     if (choice === RANGE) {
-      replaceFilter({ kind: "dates", field: filter.field, from: null, to: null });
+      pick({ kind: "dates", field: filter.field, from: null, to: null });
       return;
     }
     const { dataset, dataSource } = useWorkspace.getState();
@@ -30,7 +38,7 @@ export default function DateLevelSelect({ filter }: { filter: ValuesFilter | Dat
       const distinct = await queryClient.fetchQuery(
         distinctOptions(dataset.version, modelOf(dataSource), field, grain),
       );
-      replaceFilter({
+      pick({
         kind: "values",
         field: filter.field,
         grain,

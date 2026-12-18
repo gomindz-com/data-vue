@@ -5,7 +5,7 @@
 // See "How a query is built" in docs/MULTI_TABLE_PHASE2_PLAN.md.
 
 import type { Field } from "../types";
-import type { AggFn, Filter } from "../spec";
+import type { AggFn, ConditionOp, Filter } from "../spec";
 import { tableOf, relationFor, type Model } from "./model";
 import { aggExpr, filterExpr, filterWhere, quoteIdent, where } from "./sql";
 import type { Query } from "./types";
@@ -176,17 +176,46 @@ export function groupedQuery(model: Model, input: GroupedInput): Query {
   return { sql: `SELECT ${select.join(", ")} FROM ${from} ${where(checks)}`, params };
 }
 
-// Every row filter: values and dates, then Top N. Top N ranks its field's values by a measure
-// that may sit in another table, inside every other values and date filter (never another Top N).
+// The comparison as SQL, so only these five ever reach the query
+const CONDITION_SQL: Record<ConditionOp, string> = {
+  ">=": ">=",
+  ">": ">",
+  "=": "=",
+  "<": "<",
+  "<=": "<=",
+};
+
+// Every row filter: values, wildcards and dates, then Condition and Top N. Those two judge a
+// field's values by a measure that may sit in another table, inside every other values, wildcard
+// and date filter (never inside another Condition or Top N).
 export function rowFilters(model: Model, filters: Filter[], fields: Field[]): Query {
   const rows = filterWhere(filters, fields);
   const conditions = [rows.sql];
   const params = [...rows.params];
 
+  // Condition and Top judge a value inside the other values, date and wildcard filters
   const others: Filter[] = [];
   for (const filter of filters) {
     if (filter.kind === "dates") others.push(filter);
-    if (filter.kind === "values") others.push({ ...filter, top: undefined });
+    if (filter.kind === "values") others.push({ ...filter, condition: undefined, top: undefined });
+  }
+
+  for (const filter of filters) {
+    if (filter.kind !== "values" || !filter.condition) continue;
+    const condition = filter.condition;
+    const field = fields.find((f) => f.name === filter.field);
+    const by = fields.find((f) => f.name === condition.by);
+    if (!field || !by) continue;
+    const label = filterExpr(field, filter.grain);
+    const totals = groupedQuery(model, {
+      groups: [{ alias: "g", expr: { sql: label, params: [] }, fields: [field] }],
+      measures: [{ alias: "m", field: by, agg: condition.agg }],
+      filters: others,
+      fields,
+    });
+    const op = CONDITION_SQL[condition.op];
+    conditions.push(`${label} IN (SELECT g FROM (${totals.sql}) WHERE m ${op} ?)`);
+    params.push(...totals.params, condition.value);
   }
 
   for (const filter of filters) {

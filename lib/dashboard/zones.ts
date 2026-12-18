@@ -1,0 +1,225 @@
+// Tableau's dashboard model: a tree of zones. Containers (horizontal, vertical) lay their tiled
+// children out by weight, a share of the container; floating zones sit at px positions on top.
+
+import type { DashboardRow } from "../spec";
+
+export type DashboardSize =
+  | { mode: "fixed"; width: number; height: number }
+  | { mode: "range"; min: [number, number]; max: [number, number] }
+  | { mode: "automatic" };
+
+export type ZoneKind = "horizontal" | "vertical" | "worksheet" | "text" | "image" | "blank";
+
+export type Zone = {
+  id: string;
+  kind: ZoneKind;
+  floating: boolean;
+  x: number; // px, floating zones only
+  y: number;
+  width: number;
+  height: number;
+  weight: number; // tiled: share of the parent container; siblings sum to 1
+  padding: { inner: number; outer: number };
+  border?: { style: "solid" | "dashed"; width: number; color: string };
+  background?: string;
+  cornerRadius?: number;
+  showTitle: boolean;
+  children?: Zone[]; // containers only
+  ref?: string; // worksheet: sheet id
+  text?: string;
+  image?: { src: string; fit: "fit" | "fill" | "center" };
+};
+
+// Where a zone lands: inside a container at an index, or on one side of a zone
+export type ZoneTarget =
+  | { kind: "into"; containerId: string; index: number }
+  | { kind: "beside"; zoneId: string; side: "left" | "right" | "top" | "bottom" };
+
+let zoneCount = 0;
+
+export function newZoneId(): string {
+  zoneCount += 1;
+  return `zone-${zoneCount}`;
+}
+
+// After a restore: move the counter past every zone id the workbook already holds
+export function continueZoneIdsAfter(roots: Zone[]) {
+  const visit = (zone: Zone) => {
+    const n = Number(zone.id.slice(zone.id.lastIndexOf("-") + 1));
+    if (Number.isInteger(n)) zoneCount = Math.max(zoneCount, n);
+    for (const child of zone.children ?? []) visit(child);
+  };
+  for (const root of roots) visit(root);
+}
+
+export function makeZone(kind: ZoneKind, extra: Partial<Zone> = {}): Zone {
+  const zone: Zone = {
+    id: newZoneId(),
+    kind,
+    floating: false,
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    weight: 1,
+    padding: { inner: 0, outer: 4 },
+    showTitle: kind === "worksheet",
+  };
+  if (kind === "horizontal" || kind === "vertical") zone.children = [];
+  return { ...zone, ...extra };
+}
+
+export function isContainer(zone: Zone): boolean {
+  return zone.kind === "horizontal" || zone.kind === "vertical";
+}
+
+// Old dashboards: each row becomes a horizontal container in one vertical root. Row heights (px)
+// and tile widths become weights, so the layout keeps its proportions.
+export function fromRows(rows: DashboardRow[]): Zone {
+  const children = rows.map((row) => {
+    const tiles = row.tiles.map((tile) =>
+      makeZone("worksheet", { ref: tile.sheetId, weight: tile.width }),
+    );
+    return makeZone("horizontal", { weight: row.height, children: tiles });
+  });
+  return normalize(makeZone("vertical", { children }));
+}
+
+export function sheetIdsInZone(zone: Zone): string[] {
+  const ids: string[] = [];
+  if (zone.kind === "worksheet" && zone.ref) ids.push(zone.ref);
+  for (const child of zone.children ?? []) ids.push(...sheetIdsInZone(child));
+  return ids;
+}
+
+export function findZone(root: Zone, id: string): Zone | null {
+  if (root.id === id) return root;
+  for (const child of root.children ?? []) {
+    const found = findZone(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function parentOf(root: Zone, id: string): Zone | null {
+  for (const child of root.children ?? []) {
+    if (child.id === id) return root;
+    const found = parentOf(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// A copy of the tree with one zone replaced by change(zone)
+function updateZone(root: Zone, id: string, change: (zone: Zone) => Zone): Zone {
+  if (root.id === id) return change(root);
+  if (!root.children) return root;
+  return { ...root, children: root.children.map((child) => updateZone(child, id, change)) };
+}
+
+// Tidies a tree after an edit: empty containers go, a container with one tiled child gives its
+// place to that child, a container inside one of the same direction merges into it, and each
+// container's tiled weights sum to 1 again. The root itself always stays.
+export function normalize(zone: Zone): Zone {
+  if (!zone.children) return zone;
+  const kept: Zone[] = [];
+  for (const child of zone.children) {
+    let next = normalize(child);
+    const nested = next.children ?? [];
+    if (isContainer(next) && nested.length === 0) continue;
+    if (isContainer(next) && !next.floating && nested.length === 1) {
+      next = { ...nested[0], weight: next.weight };
+    }
+    if (!next.floating && next.kind === zone.kind && next.children) {
+      for (const grandchild of next.children) {
+        kept.push({ ...grandchild, weight: grandchild.weight * next.weight });
+      }
+      continue;
+    }
+    kept.push(next);
+  }
+
+  let total = 0;
+  for (const child of kept) {
+    if (!child.floating) total += child.weight;
+  }
+  const children = kept.map((child) => {
+    if (child.floating || total <= 0) return child;
+    return { ...child, weight: child.weight / total };
+  });
+  return { ...zone, children };
+}
+
+// Puts a zone in place without tidying, so ids the target names still exist mid-move
+function insertRaw(root: Zone, zone: Zone, target: ZoneTarget): Zone {
+  if (target.kind === "into") {
+    return updateZone(root, target.containerId, (container) => {
+      const children = [...(container.children ?? [])];
+      if (zone.floating) return { ...container, children: [...children, zone] };
+      // The newcomer takes an equal share; the others shrink in proportion
+      const tiledCount = children.filter((child) => !child.floating).length;
+      const share = 1 / (tiledCount + 1);
+      const shrunk = children.map((child) => {
+        if (child.floating) return child;
+        return { ...child, weight: child.weight * (1 - share) };
+      });
+      shrunk.splice(target.index, 0, { ...zone, weight: share });
+      return { ...container, children: shrunk };
+    });
+  }
+
+  const beside = findZone(root, target.zoneId);
+  const parent = parentOf(root, target.zoneId);
+  if (!beside || !parent || beside.floating) return root;
+  let axis: ZoneKind = "vertical";
+  if (target.side === "left" || target.side === "right") axis = "horizontal";
+  const after = target.side === "right" || target.side === "bottom";
+
+  // Same direction as the parent: split the zone's share in two, as Tableau does
+  if (parent.kind === axis) {
+    return updateZone(root, parent.id, (container) => {
+      const children = [...(container.children ?? [])];
+      const index = children.findIndex((child) => child.id === beside.id);
+      const half = beside.weight / 2;
+      children[index] = { ...beside, weight: half };
+      let at = index;
+      if (after) at = index + 1;
+      children.splice(at, 0, { ...zone, weight: half });
+      return { ...container, children };
+    });
+  }
+  // Across the parent's direction: wrap the zone and the newcomer in a new container
+  return updateZone(root, beside.id, (old) => {
+    let pair = [
+      { ...zone, weight: 0.5 },
+      { ...old, weight: 0.5 },
+    ];
+    if (after) pair = [pair[1], pair[0]];
+    return makeZone(axis, { weight: old.weight, children: pair });
+  });
+}
+
+export function insertZone(root: Zone, zone: Zone, target: ZoneTarget): Zone {
+  return normalize(insertRaw(root, zone, target));
+}
+
+function without(zone: Zone, id: string): Zone {
+  if (!zone.children) return zone;
+  const children = zone.children.filter((child) => child.id !== id);
+  return { ...zone, children: children.map((child) => without(child, id)) };
+}
+
+// The removed zone's share goes to its siblings in proportion
+export function removeZone(root: Zone, id: string): Zone {
+  if (root.id === id) return root;
+  return normalize(without(root, id));
+}
+
+export function moveZone(root: Zone, id: string, target: ZoneTarget): Zone {
+  const zone = findZone(root, id);
+  if (!zone || zone.id === root.id) return root;
+  // A zone can't land beside or inside itself
+  const targetId = target.kind === "into" ? target.containerId : target.zoneId;
+  if (findZone(zone, targetId)) return root;
+  return normalize(insertRaw(without(root, id), zone, target));
+}

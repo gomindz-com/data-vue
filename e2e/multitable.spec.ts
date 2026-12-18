@@ -63,7 +63,7 @@ test("Movements (Count) by Facility_Name, then a Movement_Type filter", async ()
     .locator("label", { hasText: /^Exit$/ })
     .locator("input")
     .click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "OK", exact: true }).click();
   // PM04 was the Health Post's only movement
   await expect(statusBar(page)).toContainText("2 marks");
   await expect(statusBar(page)).toContainText("SUM(Movements (Count)): 3");

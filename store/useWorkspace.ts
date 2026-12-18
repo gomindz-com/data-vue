@@ -24,6 +24,7 @@ import {
   isDateDimension,
   newDashboard,
   newRowId,
+  continueIdsAfter,
   newSheet,
   pillsOn,
   sheetIdsOf,
@@ -424,7 +425,8 @@ export const useWorkspace = create<State>((set, get) => ({
   openDataSource: (opened) => {
     const sheet = newSheet("Sheet 1");
     set({
-      workbookId: crypto.randomUUID(),
+      // Not crypto.randomUUID: missing on plain-http LAN addresses. Only needs to differ per open.
+      workbookId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
       dataSource: opened.source,
       dataset: opened.dataset,
       fieldFormats: {},
@@ -440,7 +442,8 @@ export const useWorkspace = create<State>((set, get) => ({
     });
   },
 
-  restoreWorkbook: (saved, opened) =>
+  restoreWorkbook: (saved, opened) => {
+    continueIdsAfter(saved.sheets, saved.dashboards);
     set({
       workbookId: saved.id,
       dataSource: opened.source,
@@ -455,7 +458,8 @@ export const useWorkspace = create<State>((set, get) => ({
       openFilter: null,
       status: null,
       lastEdit: null,
-    }),
+    });
+  },
 
   addTable: (opened) => set({ dataSource: opened.source, dataset: opened.dataset }),
 

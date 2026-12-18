@@ -23,15 +23,12 @@ export default function OpenProgress({ progress }: { progress: ImportProgress })
 
   // DuckDB reads CSV at very roughly 10 MB/s in the browser; the bar only uses this to pace itself
   const readSeconds = Math.min(60, Math.max(2, fileSize / (10 * MB)));
-  const isSaved = progress.source === "saved";
-  let readLabel = "Reading rows and detecting field types";
-  if (isSaved) readLabel = "Loading the saved tables";
   const allSteps: Step[] = [
     { stage: "fetching", label: "Fetching sample", weight: 1, expectSeconds: 1 },
     { stage: "starting", label: "Starting the data engine", weight: 2, expectSeconds: 3 },
     {
       stage: "reading",
-      label: readLabel,
+      label: "Reading rows and detecting field types",
       weight: 6,
       expectSeconds: readSeconds,
     },
@@ -57,14 +54,10 @@ export default function OpenProgress({ progress }: { progress: ImportProgress })
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-semibold tracking-tight">{fileName}</p>
-          {isSaved ? (
-            <p className="text-xs text-muted-foreground">Saved in this browser</p>
-          ) : (
-            <p className="font-mono text-xs text-muted-foreground uppercase">
-              {extension}
-              {fileSize > 0 && ` · ${formatSize(fileSize)}`}
-            </p>
-          )}
+          <p className="font-mono text-xs text-muted-foreground uppercase">
+            {extension}
+            {fileSize > 0 && ` · ${formatSize(fileSize)}`}
+          </p>
         </div>
         <span className="font-mono text-sm text-muted-foreground tabular-nums">
           <LiveSeconds since={progress.startedAt} />

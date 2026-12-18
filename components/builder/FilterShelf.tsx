@@ -1,8 +1,8 @@
 "use client";
 
-// The Filters card. A dimension: tick the values to keep (or, with Exclude, to drop).
+// The Filters card. A dimension opens Tableau's filter dialog (values, wildcard, condition, top).
 // A measure: keep marks whose aggregate is at least / at most a number. A date: values at a
-// level, or a range of dates.
+// level (in the dialog), or a range of dates.
 
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Card, useDropZone } from "./Shelf";
 import { RemoveButton, pillButtonClass, pillClass } from "./Pill";
 import { formatCard } from "@/lib/charts/format";
-import FilterValues from "./FilterValues";
+import FilterDialog from "./filter-dialog/FilterDialog";
 import MeasureFilterCard from "./MeasureFilterCard";
 import DateRangeCard from "./DateRangeCard";
 
@@ -47,6 +47,12 @@ function badgeFor(filter: Filter, values: string[]): { text: string; title: stri
     const word = direction === "top" ? "Top" : "Bottom";
     return { text: `${word} ${n}`, title: `${word} ${n} by ${agg.toUpperCase()}(${by})` };
   }
+  if (filter.condition) {
+    const { by, agg, op, value } = filter.condition;
+    const title = `${agg.toUpperCase()}(${by}) ${op} ${value}`;
+    return { text: `${op}${formatCard(value)}`, title };
+  }
+  if (filter.wildcard) return { text: "match", title: `Matches "${filter.wildcard.pattern}"` };
   const ticked = new Set(filter.values);
   const kept = values.filter((v) => ticked.has(v)).length;
   if (filter.mode === "include" && kept < values.length) {
@@ -76,31 +82,43 @@ function FilterPill({ filter }: { filter: Filter }) {
   let label = filter.field;
   if (filter.kind === "measure") label = `${filter.agg.toUpperCase()}(${filter.field})`;
 
+  const open = openFilter === filter.field;
+  const setOpen = (next: boolean) => setOpenFilter(next ? filter.field : null);
+  const pillContent = (
+    <>
+      <IconFilter className="size-3.5 shrink-0 opacity-80" />
+      <span className="truncate">{label}</span>
+      {badge && (
+        <span
+          title={badge.title}
+          className="shrink-0 rounded-full bg-black/15 px-1.5 text-[11px] whitespace-nowrap tabular-nums"
+        >
+          {badge.text}
+        </span>
+      )}
+      <IconChevronDown className="ml-auto size-3.5 shrink-0 opacity-70" />
+    </>
+  );
+
   return (
     <span className={pillClass(filter.kind !== "values", true)}>
-      <Popover
-        open={openFilter === filter.field}
-        onOpenChange={(open) => setOpenFilter(open ? filter.field : null)}
-      >
-        <PopoverTrigger className={pillButtonClass}>
-          <IconFilter className="size-3.5 shrink-0 opacity-80" />
-          <span className="truncate">{label}</span>
-          {badge && (
-            <span
-              title={badge.title}
-              className="shrink-0 rounded-full bg-black/15 px-1.5 text-[11px] whitespace-nowrap tabular-nums"
-            >
-              {badge.text}
-            </span>
-          )}
-          <IconChevronDown className="ml-auto size-3.5 shrink-0 opacity-70" />
-        </PopoverTrigger>
-        <PopoverContent side="right" align="start" className="w-72 space-y-3">
-          {filter.kind === "values" && <FilterValues filter={filter} values={values} />}
-          {filter.kind === "measure" && <MeasureFilterCard filter={filter} />}
-          {filter.kind === "dates" && <DateRangeCard filter={filter} />}
-        </PopoverContent>
-      </Popover>
+      {filter.kind === "values" && (
+        <>
+          <button type="button" className={pillButtonClass} onClick={() => setOpen(true)}>
+            {pillContent}
+          </button>
+          <FilterDialog filter={filter} open={open} onOpenChange={setOpen} />
+        </>
+      )}
+      {filter.kind !== "values" && (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger className={pillButtonClass}>{pillContent}</PopoverTrigger>
+          <PopoverContent side="right" align="start" className="w-72 space-y-3">
+            {filter.kind === "measure" && <MeasureFilterCard filter={filter} />}
+            {filter.kind === "dates" && <DateRangeCard filter={filter} />}
+          </PopoverContent>
+        </Popover>
+      )}
       <RemoveButton
         label={`Remove filter on ${filter.field}`}
         onClick={() => removeFilter(filter.field)}

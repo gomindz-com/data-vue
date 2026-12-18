@@ -4,16 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { getDb } from "@/lib/duckdb/db";
-import { discardSaved, loadSavedWorkbook, savedSummary } from "@/lib/persist/restore";
-import type { ImportProgress, ImportStage } from "@/lib/useImportFile";
+import { discardSaved, loadSavedWorkbook } from "@/lib/persist/restore";
+import type { ImportStage } from "@/lib/useImportFile";
 import { useWorkspace } from "@/store/useWorkspace";
 
 // With no workbook open (a refresh, or Continue on the start page), brings back the autosaved one,
 // or goes to the start page when there's none
-export function useRestoreWorkbook(needed: boolean, onRestored: () => void): ImportProgress | null {
+export function useRestoreWorkbook(needed: boolean, onRestored: () => void): ImportStage | null {
   const router = useRouter();
   const restoreWorkbook = useWorkspace((s) => s.restoreWorkbook);
-  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [stage, setStage] = useState<ImportStage | null>(null);
   // Effects run twice in development; a restore must only start once
   const started = useRef(false);
 
@@ -21,33 +21,17 @@ export function useRestoreWorkbook(needed: boolean, onRestored: () => void): Imp
     if (!needed || started.current) return;
     started.current = true;
 
-    const startedAt = Date.now();
-    const stageStarts: ImportProgress["stageStarts"] = {};
-    function enterStage(stage: ImportStage, fileName: string) {
-      stageStarts[stage] = Date.now();
-      setProgress({
-        stage,
-        fileName,
-        fileSize: 0,
-        source: "saved",
-        startedAt,
-        stageStarts: { ...stageStarts },
-      });
-    }
-
     async function restore() {
       try {
-        const summary = await savedSummary();
-        const name = summary?.name ?? "Saved workbook";
-        enterStage("starting", name);
+        setStage("starting");
         await getDb();
-        enterStage("reading", name);
+        setStage("reading");
         const loaded = await loadSavedWorkbook();
         if (!loaded) {
           router.replace("/");
           return;
         }
-        enterStage("opening", name);
+        setStage("opening");
         restoreWorkbook(loaded.saved, loaded.opened);
         onRestored();
       } catch (err) {
@@ -61,5 +45,5 @@ export function useRestoreWorkbook(needed: boolean, onRestored: () => void): Imp
     void restore();
   }, [needed, onRestored, restoreWorkbook, router]);
 
-  return progress;
+  return stage;
 }
