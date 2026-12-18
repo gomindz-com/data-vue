@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { DashboardRow } from "../spec";
 import {
   continueZoneIdsAfter,
   findZone,
@@ -8,13 +7,19 @@ import {
   insertZone,
   makeZone,
   moveZone,
+  placeZone,
   removeZone,
+  setFloating,
+  setRect,
+  resizeChildren,
+  withoutSheet,
   sheetIdsInZone,
+  type OldDashboardRow,
   type Zone,
 } from "./zones";
 
 // Two rows: a 140px KPI row of two cards (30/70), then a 380px chart row of one chart
-const ROWS: DashboardRow[] = [
+const ROWS: OldDashboardRow[] = [
   {
     id: "row-1",
     height: 140,
@@ -201,6 +206,92 @@ describe("moveZone", () => {
     const row = root.children?.[0] as Zone;
     const target = { kind: "into" as const, containerId: row.id, index: 0 };
     expect(moveZone(root, row.id, target)).toBe(root);
+  });
+});
+
+describe("withoutSheet and resizeChildren", () => {
+  it("a deleted sheet leaves every layout, its row-mate widening", () => {
+    const root = withoutSheet(fromRows(ROWS), "sheet-1");
+    expect(shape(root)).toEqual({
+      vertical: [
+        { worksheet: "sheet-2", weight: 0.269 },
+        { worksheet: "sheet-3", weight: 0.731 },
+      ],
+      weight: 1,
+    });
+  });
+
+  it("new weights are shares; a wrong count or a zero is refused", () => {
+    const root = fromRows(ROWS);
+    const row = root.children?.[0] as Zone;
+    const next = resizeChildren(root, row.id, [1, 3]);
+    expect(shape(next.children?.[0] as Zone)).toEqual({
+      horizontal: [
+        { worksheet: "sheet-1", weight: 0.25 },
+        { worksheet: "sheet-2", weight: 0.75 },
+      ],
+      weight: 0.269,
+    });
+    expect(resizeChildren(root, row.id, [1])).toBe(root);
+    expect(resizeChildren(root, row.id, [1, 0])).toBe(root);
+  });
+});
+
+describe("floating and kept containers", () => {
+  it("a floating sheet sits on the root with its own px box and takes no tiled share", () => {
+    const root = placeZone(fromRows(ROWS), makeZone("worksheet", { ref: "sheet-9" }), {
+      kind: "floating",
+      x: 40,
+      y: 50,
+    });
+    const floating = sheetZone(root, "sheet-9");
+    expect(floating).toMatchObject({ floating: true, x: 40, y: 50, width: 400, height: 300 });
+    // The tiled layout is untouched
+    expect(shape({ ...root, children: root.children?.filter((c) => !c.floating) })).toEqual(
+      shape(fromRows(ROWS)),
+    );
+  });
+
+  it("floating then tiled: it leaves the grid at its drawn box and comes back at the end", () => {
+    let root = fromRows(ROWS);
+    const card = sheetZone(root, "sheet-1");
+    root = setFloating(root, card.id, true, { x: 10, y: 20, width: 300, height: 120 });
+    expect(sheetZone(root, "sheet-1")).toMatchObject({ floating: true, x: 10, y: 20 });
+    // Its row-mate filled the row
+    expect(shape(root.children?.[0] as Zone)).toEqual({ worksheet: "sheet-2", weight: 0.269 });
+
+    root = setRect(root, card.id, { x: 200, y: 20, width: 300, height: 120 });
+    expect(sheetZone(root, "sheet-1").x).toBe(200);
+
+    root = setFloating(root, card.id, false, { x: 0, y: 0, width: 0, height: 0 });
+    expect(sheetZone(root, "sheet-1").floating).toBe(false);
+    expect(sheetIdsInZone(root)).toEqual(["sheet-2", "sheet-3", "sheet-1"]);
+  });
+
+  it("a container the user added stays when empty and isn't merged; an automatic one is", () => {
+    const empty = fromRows([]);
+    let root = placeZone(empty, makeZone("vertical", { kept: true }), {
+      kind: "tiled",
+      target: null,
+    });
+    expect(shape(root)).toEqual({ vertical: [{ vertical: [], weight: 1 }], weight: 1 });
+
+    const kept = root.children?.[0] as Zone;
+    root = insertZone(root, makeZone("text", { text: "A" }), {
+      kind: "into",
+      containerId: kept.id,
+      index: 0,
+    });
+    // One child, same direction as the root: still its own container
+    expect(shape(root)).toEqual({
+      vertical: [{ vertical: [{ text: "A", weight: 1 }], weight: 1 }],
+      weight: 1,
+    });
+    const text = (root.children?.[0] as Zone).children?.[0] as Zone;
+    expect(shape(removeZone(root, text.id))).toEqual({
+      vertical: [{ vertical: [], weight: 1 }],
+      weight: 1,
+    });
   });
 });
 

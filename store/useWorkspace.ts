@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { Dataset, Field, FieldFormat } from "@/lib/types";
 import { defaultRole } from "@/lib/data/convert";
 import type { SavedWorkbook } from "@/lib/persist/saved";
+import * as zones from "@/lib/dashboard/zones";
 import {
   type DataSource,
   type FieldRef,
@@ -23,16 +24,13 @@ import {
   grainOf,
   isDateDimension,
   newDashboard,
-  newRowId,
   continueIdsAfter,
   newSheet,
   pillsOn,
   sheetIdsOf,
   type Dashboard,
-  type DashboardRow,
   type DateGrain,
   type Filter,
-  type DropTarget,
   type MarkType,
   type Pill,
   type Sheet,
@@ -139,16 +137,15 @@ type State = {
   deleteDashboard: (id: string) => void;
   moveDashboard: (id: string, toIndex: number) => void;
   setActiveDashboard: (id: string) => void;
-  // newRowHeight: used when the target makes a new row (short for a card, tall for a chart)
-  addToDashboard: (
-    dashboardId: string,
-    sheetId: string,
-    target: DropTarget,
-    newRowHeight: number,
-  ) => void;
-  moveTile: (dashboardId: string, sheetId: string, target: DropTarget) => void;
-  removeFromDashboard: (dashboardId: string, sheetId: string) => void;
-  resizeRow: (dashboardId: string, rowId: string, height: number, widths: number[]) => void;
+  // Zone edits on a dashboard's layout. Each is one undo step.
+  addToDashboard: (dashboardId: string, sheetId: string, placement: zones.Placement) => void;
+  addObject: (dashboardId: string, kind: zones.ZoneKind, placement: zones.Placement) => void;
+  moveZone: (dashboardId: string, zoneId: string, target: zones.ZoneTarget) => void;
+  removeZone: (dashboardId: string, zoneId: string) => void;
+  resizeZones: (dashboardId: string, containerId: string, weights: number[]) => void;
+  setFloating: (dashboardId: string, zoneId: string, floating: boolean, rect: zones.ZoneRect) => void;
+  setZoneRect: (dashboardId: string, zoneId: string, rect: zones.ZoneRect) => void;
+  editZone: (dashboardId: string, zoneId: string, patch: zones.ZonePatch) => void;
 };
 
 // The sheet on screen. Falls back to the first sheet so callers never get undefined.
@@ -194,7 +191,6 @@ function nameTaken(state: State, name: string, exceptId: string) {
   return sheetClash || dashboardClash;
 }
 
-const MIN_ROW_HEIGHT = 100; // a card's number and caption still fit
 
 // A hidden sheet that is on no dashboard any more would be unreachable: unhide it, as Tableau does
 function unhideStranded(sheets: Sheet[], dashboards: Dashboard[]): Sheet[] {
@@ -205,47 +201,17 @@ function unhideStranded(sheets: Sheet[], dashboards: Dashboard[]): Sheet[] {
   });
 }
 
-// Takes a sheet's tile out of the rows. Its row-mates widen in proportion; an emptied row goes.
-function withoutTile(rows: DashboardRow[], sheetId: string): DashboardRow[] {
-  const result: DashboardRow[] = [];
-  for (const row of rows) {
-    const kept = row.tiles.filter((t) => t.sheetId !== sheetId);
-    if (kept.length === row.tiles.length) {
-      result.push(row);
-      continue;
-    }
-    if (kept.length === 0) continue;
-    const total = kept.reduce((sum, t) => sum + t.width, 0);
-    result.push({ ...row, tiles: kept.map((t) => ({ ...t, width: t.width / total })) });
-  }
-  return result;
-}
-
-// Puts a sheet's tile in at the target. Beside: it takes 1/n of the row, the others shrink in
-// proportion. Returns null when the target row doesn't exist.
-function withTile(
-  rows: DashboardRow[],
-  sheetId: string,
-  target: DropTarget,
-  newRowHeight: number,
-): DashboardRow[] | null {
-  if (target.kind === "newRow") {
-    const row: DashboardRow = {
-      id: newRowId(),
-      height: newRowHeight,
-      tiles: [{ sheetId, width: 1 }],
-    };
-    const index = Math.min(Math.max(target.index, 0), rows.length);
-    return [...rows.slice(0, index), row, ...rows.slice(index)];
-  }
-
-  const row = rows.find((r) => r.id === target.rowId);
-  if (!row) return null;
-  const share = 1 / (row.tiles.length + 1);
-  const tiles = row.tiles.map((t) => ({ ...t, width: t.width * (1 - share) }));
-  const index = Math.min(Math.max(target.index, 0), tiles.length);
-  tiles.splice(index, 0, { sheetId, width: share });
-  return rows.map((r) => (r.id === row.id ? { ...r, tiles } : r));
+// One edit to a dashboard's layout as an undo step; an edit that changes nothing is no step.
+// A sheet the edit took off its last dashboard is unhidden, as in Tableau.
+function editLayout(state: State, dashboardId: string, change: (root: zones.Zone) => zones.Zone) {
+  const dashboard = state.dashboards.find((d) => d.id === dashboardId);
+  if (!dashboard) return state;
+  const root = change(dashboard.layouts.default);
+  if (root === dashboard.layouts.default) return state;
+  const next = { ...dashboard, layouts: { ...dashboard.layouts, default: root } };
+  const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? next : d));
+  const sheets = unhideStranded(state.sheets, dashboards);
+  return commitWorkbook(state, { sheets, dashboards, activeDashboardId: dashboardId });
 }
 
 // "<prefix> N" with the lowest N not used by any sheet or dashboard
@@ -749,7 +715,10 @@ export const useWorkspace = create<State>((set, get) => ({
       let activeSheetId = state.activeSheetId;
       if (id === state.activeSheetId) activeSheetId = sheets[Math.max(0, index - 1)].id;
       // A deleted sheet leaves every dashboard in the same undo step
-      const dashboards = state.dashboards.map((d) => ({ ...d, rows: withoutTile(d.rows, id) }));
+      const dashboards = state.dashboards.map((d) => ({
+        ...d,
+        layouts: { ...d.layouts, default: zones.withoutSheet(d.layouts.default, id) },
+      }));
       return {
         ...commitWorkbook(state, { sheets, dashboards, activeSheetId }),
         openFilter: null,
@@ -854,77 +823,48 @@ export const useWorkspace = create<State>((set, get) => ({
     }),
 
   // Refused for a missing sheet or a sheet already on this dashboard
-  addToDashboard: (dashboardId, sheetId, target, newRowHeight) =>
+  addToDashboard: (dashboardId, sheetId, placement) =>
     set((state) => {
       const dashboard = state.dashboards.find((d) => d.id === dashboardId);
       if (!dashboard) return state;
       if (!state.sheets.some((sheet) => sheet.id === sheetId)) return state;
       if (sheetIdsOf(dashboard).includes(sheetId)) return state;
-
-      const rows = withTile(dashboard.rows, sheetId, target, newRowHeight);
-      if (!rows) return state;
-      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
-      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+      const zone = zones.makeZone("worksheet", { ref: sheetId });
+      return editLayout(state, dashboardId, (root) => zones.placeZone(root, zone, placement));
     }),
 
-  moveTile: (dashboardId, sheetId, target) =>
+  // Containers from the Objects panel are kept: they stay when emptied, ready for items
+  addObject: (dashboardId, kind, placement) =>
     set((state) => {
-      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
-      if (!dashboard) return state;
-      const fromRow = dashboard.rows.find((row) => row.tiles.some((t) => t.sheetId === sheetId));
-      if (!fromRow) return state;
-
-      // Indexes in the target were read before the tile left; moving right within a row shifts by one
-      let adjusted = target;
-      if (target.kind === "beside" && target.rowId === fromRow.id) {
-        const from = fromRow.tiles.findIndex((t) => t.sheetId === sheetId);
-        if (target.index === from || target.index === from + 1) return state; // dropped where it is
-        if (target.index > from) adjusted = { ...target, index: target.index - 1 };
-      }
-      if (target.kind === "newRow" && fromRow.tiles.length === 1) {
-        const from = dashboard.rows.findIndex((row) => row.id === fromRow.id);
-        if (target.index === from || target.index === from + 1) return state;
-        if (target.index > from) adjusted = { ...target, index: target.index - 1 };
-      }
-
-      const rows = withTile(
-        withoutTile(dashboard.rows, sheetId),
-        sheetId,
-        adjusted,
-        fromRow.height,
-      );
-      if (!rows) return state;
-      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
-      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
+      if (kind === "worksheet") return state;
+      const kept = kind === "horizontal" || kind === "vertical";
+      const zone = zones.makeZone(kind, { kept });
+      return editLayout(state, dashboardId, (root) => zones.placeZone(root, zone, placement));
     }),
 
-  removeFromDashboard: (dashboardId, sheetId) =>
-    set((state) => {
-      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
-      if (!dashboard || !sheetIdsOf(dashboard).includes(sheetId)) return state;
+  moveZone: (dashboardId, zoneId, target) =>
+    set((state) =>
+      editLayout(state, dashboardId, (root) => zones.moveZone(root, zoneId, target)),
+    ),
 
-      const rows = withoutTile(dashboard.rows, sheetId);
-      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
-      const sheets = unhideStranded(state.sheets, dashboards);
-      return commitWorkbook(state, { sheets, dashboards, activeDashboardId: dashboardId });
-    }),
+  removeZone: (dashboardId, zoneId) =>
+    set((state) => editLayout(state, dashboardId, (root) => zones.removeZone(root, zoneId))),
 
-  // Height and widths together, one call per finished drag, so any resize is one undo step
-  // (a divider changes widths, the row handle the height, a tile's corner both)
-  resizeRow: (dashboardId, rowId, height, widths) =>
-    set((state) => {
-      const dashboard = state.dashboards.find((d) => d.id === dashboardId);
-      const row = dashboard?.rows.find((r) => r.id === rowId);
-      if (!dashboard || !row || widths.length !== row.tiles.length) return state;
-      if (widths.some((w) => !(w > 0))) return state;
+  // One call per finished splitter drag, so a resize is one undo step
+  resizeZones: (dashboardId, containerId, weights) =>
+    set((state) =>
+      editLayout(state, dashboardId, (root) => zones.resizeChildren(root, containerId, weights)),
+    ),
 
-      const total = widths.reduce((sum, w) => sum + w, 0);
-      const tiles = row.tiles.map((t, i) => ({ ...t, width: widths[i] / total }));
-      const clamped = Math.round(Math.max(height, MIN_ROW_HEIGHT));
-      const rows = dashboard.rows.map((r) =>
-        r.id === rowId ? { ...r, height: clamped, tiles } : r,
-      );
-      const dashboards = state.dashboards.map((d) => (d.id === dashboardId ? { ...d, rows } : d));
-      return commitWorkbook(state, { dashboards, activeDashboardId: dashboardId });
-    }),
+  setFloating: (dashboardId, zoneId, floating, rect) =>
+    set((state) =>
+      editLayout(state, dashboardId, (root) => zones.setFloating(root, zoneId, floating, rect)),
+    ),
+
+  // One call per finished move or corner drag of a floating item
+  setZoneRect: (dashboardId, zoneId, rect) =>
+    set((state) => editLayout(state, dashboardId, (root) => zones.setRect(root, zoneId, rect))),
+
+  editZone: (dashboardId, zoneId, patch) =>
+    set((state) => editLayout(state, dashboardId, (root) => zones.editZone(root, zoneId, patch))),
 }));

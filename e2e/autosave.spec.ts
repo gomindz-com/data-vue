@@ -116,7 +116,7 @@ test("a save from another version is thrown away with a message", async () => {
           const store = open.result.transaction("items", "readwrite").objectStore("items");
           const get = store.get("workbook");
           get.onsuccess = () => {
-            store.put({ ...get.result, version: 2 }, "workbook");
+            store.put({ ...get.result, version: 99 }, "workbook");
             store.transaction.oncomplete = () => resolve();
           };
         };

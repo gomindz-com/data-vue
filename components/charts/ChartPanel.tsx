@@ -64,7 +64,7 @@ export function Panel({
   actions,
   children,
 }: {
-  title: string;
+  title: string | null; // null: no title, as on a dashboard zone with Show title off
   variant: Variant;
   subtitle?: string;
   legend?: React.ReactNode;
@@ -83,9 +83,11 @@ export function Panel({
         )}
       >
         <div className="min-w-0">
-          <h2 className={cn("truncate", isTile ? "text-sm font-medium" : "text-2xl font-light")}>
-            {title}
-          </h2>
+          {title !== null && (
+            <h2 className={cn("truncate", isTile ? "text-sm font-medium" : "text-2xl font-light")}>
+              {title}
+            </h2>
+          )}
           {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {legend && <div className="ml-auto">{legend}</div>}

@@ -23,10 +23,12 @@ export default function ChartRenderer({
   sheet,
   variant,
   actions,
+  showTitle = true,
 }: {
   sheet: Sheet;
   variant: Variant;
   actions?: React.ReactNode;
+  showTitle?: boolean; // a dashboard zone can hide its sheet's title, as in Tableau
 }) {
   const dataset = useWorkspace((s) => s.dataset);
   const model = useModel();
@@ -53,7 +55,7 @@ export default function ChartRenderer({
 
   if ((!dataset || !result || !plan) && isTile) {
     return (
-      <Panel title={sheet.name} variant={variant} actions={actions}>
+      <Panel title={showTitle ? sheet.name : null} variant={variant} actions={actions}>
         <p className="grid h-full place-items-center text-sm text-muted-foreground">
           This sheet has no chart yet.
         </p>
@@ -66,7 +68,7 @@ export default function ChartRenderer({
     let hint: string | null = null;
     if (result && !result.plan) hint = result.hint;
     return (
-      <Panel title={sheet.name} variant={variant}>
+      <Panel title={showTitle ? sheet.name : null} variant={variant}>
         <EmptyChart started={started} hint={hint} />
       </Panel>
     );
@@ -76,7 +78,7 @@ export default function ChartRenderer({
     let message = "Loading data…";
     if (query.error) message = `Couldn't run this view: ${query.error.message}`;
     return (
-      <Panel title={sheet.name} variant={variant} actions={actions}>
+      <Panel title={showTitle ? sheet.name : null} variant={variant} actions={actions}>
         <p className="grid h-full min-h-40 place-items-center text-sm text-muted-foreground">
           {message}
         </p>
@@ -118,7 +120,7 @@ export default function ChartRenderer({
 
   if (isTile) {
     return (
-      <Panel title={sheet.name} variant={variant} legend={legend} actions={actions}>
+      <Panel title={showTitle ? sheet.name : null} variant={variant} legend={legend} actions={actions}>
         {body}
       </Panel>
     );
@@ -126,7 +128,7 @@ export default function ChartRenderer({
 
   const subtitle = subtitleFor(plan, spec.filters, view.filterTotals, formats.formats);
   return (
-    <Panel title={sheet.name} variant={variant} subtitle={subtitle} legend={legend}>
+    <Panel title={showTitle ? sheet.name : null} variant={variant} subtitle={subtitle} legend={legend}>
       {query.error && (
         <Alert variant="destructive" className="mb-4">
           <IconAlertTriangle />

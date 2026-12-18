@@ -54,4 +54,22 @@ describe("readSaved", () => {
     expect(readSaved("workbook")).toBeNull();
     expect(readSaved([withSheet])).toBeNull();
   });
+
+  it("upgrades a version 1 save: its row dashboards become zone layouts", () => {
+    const rowDashboard = {
+      id: "dash-1",
+      name: "Dashboard 1",
+      rows: [{ id: "row-1", height: 300, tiles: [{ sheetId: "s_1", width: 1 }] }],
+    };
+    const restored = readSaved({ ...withSheet, version: 1, dashboards: [rowDashboard] });
+    expect(restored?.version).toBe(SAVE_VERSION);
+    const dashboard = restored?.dashboards[0];
+    expect(dashboard?.size).toEqual({ mode: "automatic" });
+    expect(JSON.stringify(dashboard?.layouts.default)).toContain('"ref":"s_1"');
+  });
+
+  it("refuses a version 1 dashboard without rows", () => {
+    const broken = { id: "dash-1", name: "Dashboard 1" };
+    expect(readSaved({ ...withSheet, version: 1, dashboards: [broken] })).toBeNull();
+  });
 });

@@ -4,14 +4,17 @@
 // or the data source size.
 
 import { useWorkspace } from "@/store/useWorkspace";
+import { sheetIdsOf } from "@/lib/spec";
 import type { WorkbookView } from "./WorkbookShell";
 
 export default function StatusBar({ view }: { view: WorkbookView }) {
   const dataset = useWorkspace((s) => s.dataset);
   const status = useWorkspace((s) => s.status);
-  const dashboardSheets = useWorkspace(
-    (s) => s.dashboards.find((d) => d.id === s.activeDashboardId)?.rows.reduce((n, row) => n + row.tiles.length, 0) ?? 0
-  );
+  const dashboardSheets = useWorkspace((s) => {
+    const dashboard = s.dashboards.find((d) => d.id === s.activeDashboardId);
+    if (!dashboard) return 0;
+    return sheetIdsOf(dashboard).length;
+  });
   if (!dataset) return null;
 
   const fieldCount = dataset.fields.filter((f) => !f.isCount).length;

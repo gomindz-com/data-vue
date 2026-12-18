@@ -1,0 +1,289 @@
+// Dashboards on Tableau's zone model: add, drag beside, resize with a splitter, remove, undo,
+// and a refresh that restores the layout (including a save from before zones).
+
+import { expect, test, type Page } from "@playwright/test";
+import { drag, goToSheet, newSheet, statusBar, upload } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+
+let page: Page;
+const pageErrors: string[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage();
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  await upload(page, "public/samples/superstore-gm.csv");
+});
+
+test.afterAll(async () => {
+  expect(pageErrors).toEqual([]);
+  await page.close();
+});
+
+const tile = (name: string) => page.locator(`[data-tile="${name}"]`);
+
+async function boxOf(name: string) {
+  const box = await tile(name).boundingBox();
+  if (!box) throw new Error(`Can't see the ${name} tile`);
+  return box;
+}
+
+// Holds a drag at a point long enough for dnd-kit to register the zone and side under it
+async function dragTo(from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 10, from.y + 10, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.move(to.x + 1, to.y + 1, { steps: 2 });
+  await page.waitForTimeout(120);
+}
+
+// The save as IndexedDB holds it
+function readSaved() {
+  return page.evaluate(async () => {
+    return new Promise<{
+      version: number;
+      sheets: { id: string }[];
+      dashboards: { layouts?: unknown }[];
+    } | null>((resolve) => {
+      const open = indexedDB.open("datavue");
+      open.onsuccess = () => {
+        const get = open.result.transaction("items").objectStore("items").get("workbook");
+        get.onsuccess = () => resolve(get.result ?? null);
+      };
+    });
+  });
+}
+
+test("two sheets added with + stack top to bottom", async () => {
+  await goToSheet(page);
+  await drag(page, "Region", "Columns");
+  await drag(page, "Sales", "Rows");
+  await newSheet(page);
+  await drag(page, "Segment", "Columns");
+  await drag(page, "Sales", "Rows");
+
+  await page.getByRole("button", { name: "New dashboard" }).click();
+  await page.getByRole("button", { name: "Add Sheet 1 to the dashboard" }).click();
+  await page.getByRole("button", { name: "Add Sheet 2 to the dashboard" }).click();
+  await expect(statusBar(page)).toContainText("2 sheets");
+  const first = await boxOf("Sheet 1");
+  const second = await boxOf("Sheet 2");
+  expect(second.y).toBeGreaterThan(first.y + first.height - 1);
+  expect(Math.abs(second.x - first.x)).toBeLessThan(2);
+});
+
+test("dragging Sheet 2 to Sheet 1's right edge puts them side by side", async () => {
+  const grip = page.getByRole("button", { name: "Move Sheet 2", exact: true });
+  await tile("Sheet 2").hover();
+  const handle = await grip.boundingBox();
+  const target = await boxOf("Sheet 1");
+  if (!handle) throw new Error("Can't see the Move Sheet 2 grip");
+  await dragTo(
+    { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 },
+    { x: target.x + target.width * 0.92, y: target.y + target.height / 2 },
+  );
+  // Tableau's grey highlight on the side it will land
+  await expect(page.locator('[data-drop-side="right"]')).toBeVisible();
+  await page.mouse.up();
+
+  const left = await boxOf("Sheet 1");
+  const right = await boxOf("Sheet 2");
+  expect(right.x).toBeGreaterThan(left.x + left.width - 1);
+  expect(Math.abs(right.y - left.y)).toBeLessThan(2);
+  expect(Math.abs(right.width - left.width)).toBeLessThan(4);
+});
+
+test("the splitter between them trades width, and Undo puts it back", async () => {
+  const before = await boxOf("Sheet 1");
+  const splitter = page.getByRole("separator", { name: "Resize width" });
+  const bar = await splitter.boundingBox();
+  if (!bar) throw new Error("Can't see the splitter");
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2 + 120, bar.y + bar.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await boxOf("Sheet 1")).width).toBeGreaterThan(before.width + 100);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(async () => Math.round((await boxOf("Sheet 1")).width)).toBe(
+    Math.round(before.width),
+  );
+});
+
+test("Remove takes a tile out, its neighbour fills the space; Undo brings it back", async () => {
+  await tile("Sheet 2").hover();
+  await page.getByRole("button", { name: "Remove Sheet 2 from the dashboard" }).click();
+  await expect(tile("Sheet 2")).toHaveCount(0);
+  await expect(statusBar(page)).toContainText("1 sheet");
+  const canvas = await page.locator("[data-dashboard-canvas]").boundingBox();
+  const alone = await boxOf("Sheet 1");
+  if (!canvas) throw new Error("Can't see the canvas");
+  expect(alone.width).toBeGreaterThan(canvas.width - 40);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(tile("Sheet 2")).toBeVisible();
+  await expect(statusBar(page)).toContainText("2 sheets");
+});
+
+test("a refresh restores the dashboard's layout", async () => {
+  await expect
+    .poll(async () => {
+      const saved = await readSaved();
+      if (!saved || saved.dashboards.length !== 1) return false;
+      return JSON.stringify(saved.dashboards[0].layouts).includes("horizontal");
+    })
+    .toBe(true);
+  await page.reload();
+  await page.getByRole("tab", { name: "Dashboard 1" }).click();
+  const left = await boxOf("Sheet 1");
+  const right = await boxOf("Sheet 2");
+  expect(right.x).toBeGreaterThan(left.x + left.width - 1);
+});
+
+// A save made before zones (version 1, rows of tiles) opens with the same layout
+test("a version-1 save with rows converts to zones on restore", async () => {
+  // Off the workbook first, so no autosave from the open page overwrites the record we write
+  await page.goto("/");
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open("datavue");
+        open.onsuccess = () => {
+          const store = open.result.transaction("items", "readwrite").objectStore("items");
+          const get = store.get("workbook");
+          get.onsuccess = () => {
+            const saved = get.result;
+            const [one, two] = saved.sheets;
+            const rows = [
+              { id: "row-1", height: 140, tiles: [{ sheetId: two.id, width: 1 }] },
+              { id: "row-2", height: 380, tiles: [{ sheetId: one.id, width: 1 }] },
+            ];
+            const dashboards = [{ id: "dash-1", name: "Dashboard 1", rows }];
+            store.put({ ...saved, version: 1, dashboards }, "workbook");
+            store.transaction.oncomplete = () => resolve();
+          };
+        };
+      }),
+  );
+  await page.goto("/workbook");
+  await page.getByRole("tab", { name: "Dashboard 1" }).click();
+  // The short row (Sheet 2) sits above the tall one (Sheet 1), in the same proportions
+  const top = await boxOf("Sheet 2");
+  const bottom = await boxOf("Sheet 1");
+  expect(bottom.y).toBeGreaterThan(top.y + top.height - 1);
+  expect(top.height).toBeLessThan(bottom.height);
+  await expect.poll(async () => (await readSaved())?.version).toBe(2);
+});
+
+// Tableau's Shift-drag: a sheet dragged with Shift held floats over the tiled layout
+test("Shift-drag floats a sheet over the tiled layout", async () => {
+  await newSheet(page);
+  await drag(page, "Category", "Columns");
+  await drag(page, "Sales", "Rows");
+  await page.getByRole("tab", { name: "Dashboard 1" }).click();
+  const tiledBefore = await boxOf("Sheet 1");
+
+  const row = await page.getByLabel("Sheet 3: drag onto the dashboard").boundingBox();
+  const layout = await page.locator("[data-layout-root]").boundingBox();
+  if (!row || !layout) throw new Error("Can't see the Sheet 3 row or the canvas");
+  await page.keyboard.down("Shift");
+  await dragTo(
+    { x: row.x + row.width / 2, y: row.y + row.height / 2 },
+    { x: layout.x + 200, y: layout.y + 150 },
+  );
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+
+  const floating = page.locator("[data-floating]").filter({ has: tile("Sheet 3") });
+  await expect(floating).toBeVisible();
+  const box = await floating.boundingBox();
+  expect(Math.round((box?.x ?? 0) - layout.x)).toBeGreaterThan(190);
+  expect(Math.round((box?.width ?? 0))).toBe(400);
+  // The tiled layout didn't move to make room
+  expect(await boxOf("Sheet 1")).toEqual(tiledBefore);
+});
+
+test("a floating item keeps its px position when the window resizes", async () => {
+  const floating = page.locator("[data-floating]").first();
+  const layout = page.locator("[data-layout-root]");
+  const offset = async () => {
+    const box = await floating.boundingBox();
+    const root = await layout.boundingBox();
+    if (!box || !root) throw new Error("Can't see the floating item");
+    return { x: Math.round(box.x - root.x), y: Math.round(box.y - root.y) };
+  };
+  const before = await offset();
+  const size = page.viewportSize();
+  if (!size) throw new Error("No viewport");
+  await page.setViewportSize({ width: size.width - 200, height: size.height - 100 });
+  expect(await offset()).toEqual(before);
+  await page.setViewportSize(size);
+});
+
+test("the zone menu: Show title off, then Floating off puts it back in the grid", async () => {
+  await tile("Sheet 3").hover();
+  await page.getByRole("button", { name: "Sheet 3: zone menu" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Show title" }).click();
+  await expect(tile("Sheet 3").getByRole("heading", { name: "Sheet 3" })).toHaveCount(0);
+
+  await tile("Sheet 3").hover();
+  await page.getByRole("button", { name: "Sheet 3: zone menu" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Floating" }).click();
+  await expect(page.locator("[data-floating]")).toHaveCount(0);
+  const tiled = page.locator('[data-zone-kind="worksheet"]').filter({ has: tile("Sheet 3") });
+  await expect(tiled).toBeVisible();
+  await expect(statusBar(page)).toContainText("3 sheets");
+});
+
+test("a text object: double-click to write, with size and bold", async () => {
+  await page.getByLabel("Text object: drag onto the dashboard").dblclick();
+  const text = page.locator("[data-text-zone]");
+  await expect(text).toHaveText("Double-click to edit text");
+  await text.dblclick();
+  await page.getByLabel("Text", { exact: true }).fill("Quarterly review");
+  await page.getByLabel("Text size").selectOption("24");
+  await page.getByRole("button", { name: "Bold" }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(text).toHaveText("Quarterly review");
+  await expect(text).toHaveCSS("font-size", "24px");
+});
+
+test("an image object: over 1 MB is refused with a message, a small one shows", async () => {
+  await page.getByLabel("Image object: drag onto the dashboard").dblclick();
+  const input = page.getByLabel("Choose image");
+  await input.setInputFiles({
+    name: "big.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(1_200_000),
+  });
+  await expect(page.getByText("Images can be up to 1 MB; this one is 1.1 MB.")).toBeVisible();
+
+  // A 1x1 transparent PNG
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+    "base64",
+  );
+  await input.setInputFiles({ name: "pixel.png", mimeType: "image/png", buffer: pixel });
+  await expect(page.locator('[data-zone-kind="image"] img')).toBeVisible();
+});
+
+test("Layout container: Distribute contents evenly", async () => {
+  // Shrink the first item in the root, then even the root's items out again
+  const splitter = page.getByRole("separator", { name: "Resize height" }).first();
+  const bar = await splitter.boundingBox();
+  if (!bar) throw new Error("Can't see the splitter");
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - 40, { steps: 6 });
+  await page.mouse.up();
+
+  await tile("Sheet 1").hover();
+  await page.getByRole("button", { name: "Sheet 1: zone menu" }).click();
+  await page.getByRole("menuitem", { name: "Layout container" }).click();
+  await page.getByRole("menuitem", { name: "Distribute contents evenly" }).click();
+  const heights = await page
+    .locator('[data-layout-root] > [data-zone] > [data-zone-slot]')
+    .evaluateAll((slots) => slots.map((slot) => Math.round(slot.getBoundingClientRect().height)));
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(3);
+});

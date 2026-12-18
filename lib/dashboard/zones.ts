@@ -1,7 +1,12 @@
 // Tableau's dashboard model: a tree of zones. Containers (horizontal, vertical) lay their tiled
 // children out by weight, a share of the container; floating zones sit at px positions on top.
 
-import type { DashboardRow } from "../spec";
+// The version-1 dashboard shape, kept only so fromRows can convert old saves
+export type OldDashboardRow = {
+  id: string;
+  height: number; // px
+  tiles: { sheetId: string; width: number }[]; // widths sum to 1
+};
 
 export type DashboardSize =
   | { mode: "fixed"; width: number; height: number }
@@ -25,15 +30,31 @@ export type Zone = {
   cornerRadius?: number;
   showTitle: boolean;
   children?: Zone[]; // containers only
+  kept?: boolean; // a container the user added: it stays when empty and is never merged away
   ref?: string; // worksheet: sheet id
   text?: string;
-  image?: { src: string; fit: "fit" | "fill" | "center" };
+  textStyle?: { size: number; bold: boolean };
+  image?: { src: string; fit: ImageFit };
 };
+
+export type ImageFit = "fit" | "fill" | "center";
+
+// What the zone menu and the text and image editors may change
+export type ZonePatch = Partial<Pick<Zone, "showTitle" | "text" | "textStyle" | "image">>;
+
+export type ZoneRect = { x: number; y: number; width: number; height: number };
+
+// How a new item lands: tiled at a target (null: the end of the layout), or floating at a point
+export type Placement =
+  | { kind: "tiled"; target: ZoneTarget | null }
+  | { kind: "floating"; x: number; y: number };
+
+export type ZoneSide = "left" | "right" | "top" | "bottom";
 
 // Where a zone lands: inside a container at an index, or on one side of a zone
 export type ZoneTarget =
   | { kind: "into"; containerId: string; index: number }
-  | { kind: "beside"; zoneId: string; side: "left" | "right" | "top" | "bottom" };
+  | { kind: "beside"; zoneId: string; side: ZoneSide };
 
 let zoneCount = 0;
 
@@ -75,7 +96,7 @@ export function isContainer(zone: Zone): boolean {
 
 // Old dashboards: each row becomes a horizontal container in one vertical root. Row heights (px)
 // and tile widths become weights, so the layout keeps its proportions.
-export function fromRows(rows: DashboardRow[]): Zone {
+export function fromRows(rows: OldDashboardRow[]): Zone {
   const children = rows.map((row) => {
     const tiles = row.tiles.map((tile) =>
       makeZone("worksheet", { ref: tile.sheetId, weight: tile.width }),
@@ -119,18 +140,19 @@ function updateZone(root: Zone, id: string, change: (zone: Zone) => Zone): Zone 
 
 // Tidies a tree after an edit: empty containers go, a container with one tiled child gives its
 // place to that child, a container inside one of the same direction merges into it, and each
-// container's tiled weights sum to 1 again. The root itself always stays.
+// container's tiled weights sum to 1 again. The root and containers the user added (kept) stay.
 export function normalize(zone: Zone): Zone {
   if (!zone.children) return zone;
   const kept: Zone[] = [];
   for (const child of zone.children) {
     let next = normalize(child);
     const nested = next.children ?? [];
-    if (isContainer(next) && nested.length === 0) continue;
-    if (isContainer(next) && !next.floating && nested.length === 1) {
+    const tidy = isContainer(next) && !next.kept;
+    if (tidy && nested.length === 0) continue;
+    if (tidy && !next.floating && nested.length === 1) {
       next = { ...nested[0], weight: next.weight };
     }
-    if (!next.floating && next.kind === zone.kind && next.children) {
+    if (!next.floating && !next.kept && next.kind === zone.kind && next.children) {
       for (const grandchild of next.children) {
         kept.push({ ...grandchild, weight: grandchild.weight * next.weight });
       }
@@ -207,6 +229,77 @@ function without(zone: Zone, id: string): Zone {
   if (!zone.children) return zone;
   const children = zone.children.filter((child) => child.id !== id);
   return { ...zone, children: children.map((child) => without(child, id)) };
+}
+
+// Default size of a new floating item, as in Tableau: text is a short strip
+export function floatingSize(kind: ZoneKind): { width: number; height: number } {
+  if (kind === "text") return { width: 300, height: 60 };
+  return { width: 400, height: 300 };
+}
+
+export function placeZone(root: Zone, zone: Zone, placement: Placement): Zone {
+  if (placement.kind === "floating") {
+    const size = floatingSize(zone.kind);
+    const floating = { ...zone, floating: true, x: placement.x, y: placement.y, ...size };
+    return insertZone(root, floating, { kind: "into", containerId: root.id, index: 0 });
+  }
+  let target = placement.target;
+  if (!target) target = { kind: "into", containerId: root.id, index: root.children?.length ?? 0 };
+  return insertZone(root, { ...zone, floating: false }, target);
+}
+
+// Tiled to floating at the rect it was drawn at, or floating back to the end of the layout
+export function setFloating(root: Zone, id: string, floating: boolean, rect: ZoneRect): Zone {
+  const zone = findZone(root, id);
+  if (!zone || zone.id === root.id || zone.floating === floating) return root;
+  const rest = without(root, id);
+  if (floating) {
+    const moved = { ...zone, ...rect, floating: true };
+    return normalize({ ...rest, children: [...(rest.children ?? []), moved] });
+  }
+  const tiled = { ...zone, floating: false };
+  const end = { kind: "into" as const, containerId: root.id, index: rest.children?.length ?? 0 };
+  return normalize(insertRaw(rest, tiled, end));
+}
+
+export function setRect(root: Zone, id: string, rect: ZoneRect): Zone {
+  return updateZone(root, id, (zone) => ({ ...zone, ...rect }));
+}
+
+export function editZone(root: Zone, id: string, patch: ZonePatch): Zone {
+  return updateZone(root, id, (zone) => ({ ...zone, ...patch }));
+}
+
+// Every zone showing the sheet goes, as when the sheet is deleted
+export function withoutSheet(root: Zone, sheetId: string): Zone {
+  const strip = (zone: Zone): Zone => {
+    if (!zone.children) return zone;
+    const children = zone.children.filter((child) => child.ref !== sheetId);
+    return { ...zone, children: children.map(strip) };
+  };
+  return normalize(strip(root));
+}
+
+// A container's tiled children get new weights (one per tiled child, in order)
+export function resizeChildren(root: Zone, containerId: string, weights: number[]): Zone {
+  const container = findZone(root, containerId);
+  const tiled = (container?.children ?? []).filter((child) => !child.floating);
+  if (tiled.length !== weights.length) return root;
+  for (const weight of weights) {
+    if (!(weight > 0)) return root;
+  }
+  return normalize(
+    updateZone(root, containerId, (zone) => {
+      let next = 0;
+      const children = (zone.children ?? []).map((child) => {
+        if (child.floating) return child;
+        const weight = weights[next];
+        next += 1;
+        return { ...child, weight };
+      });
+      return { ...zone, children };
+    }),
+  );
 }
 
 // The removed zone's share goes to its siblings in proportion

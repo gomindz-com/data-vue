@@ -2,6 +2,13 @@
 // After the demo, DuckDB turns this same object into SQL.
 
 import type { Field } from "./types";
+import {
+  continueZoneIdsAfter,
+  makeZone,
+  sheetIdsInZone,
+  type DashboardSize,
+  type Zone,
+} from "./dashboard/zones";
 
 export type AggFn = "sum" | "avg" | "count" | "countd" | "min" | "max" | "median";
 
@@ -144,35 +151,29 @@ export function newSheet(name: string): Sheet {
   return { id: `sheet-${sheetCount}`, name, spec: emptySpec() };
 }
 
-// A dashboard lays existing sheets out in rows. Tiles share their row's width; widths sum to 1.
-export type DashboardTile = { sheetId: string; width: number };
-export type DashboardRow = { id: string; height: number; tiles: DashboardTile[] }; // height in px
-export type Dashboard = { id: string; name: string; rows: DashboardRow[] };
-
-// Where a sheet lands: beside the tiles of a row (at index), or as a new row (at index)
-export type DropTarget =
-  | { kind: "beside"; rowId: string; index: number }
-  | { kind: "newRow"; index: number };
-
-// Starting heights for a new row: short for a KPI card, tall for a chart
-export const CARD_ROW_HEIGHT = 140;
-export const CHART_ROW_HEIGHT = 380;
+// A dashboard lays sheets out as a tree of zones (lib/dashboard/zones.ts), as Tableau does.
+// layouts.default is the one layout until device layouts arrive.
+export type Dashboard = {
+  id: string;
+  name: string;
+  size: DashboardSize;
+  layouts: { default: Zone };
+};
 
 let dashboardCount = 0;
-let rowCount = 0;
 
 export function newDashboard(name: string): Dashboard {
   dashboardCount += 1;
-  return { id: `dash-${dashboardCount}`, name, rows: [] };
-}
-
-export function newRowId(): string {
-  rowCount += 1;
-  return `row-${rowCount}`;
+  return {
+    id: `dash-${dashboardCount}`,
+    name,
+    size: { mode: "automatic" },
+    layouts: { default: makeZone("vertical") },
+  };
 }
 
 // A restored workbook brings ids made before the page loaded, while the counters restart at 0:
-// move each counter past the highest restored id so a new sheet, dashboard or row never reuses one
+// move each counter past the highest restored id so a new sheet, dashboard or zone never reuses one
 export function continueIdsAfter(sheets: Sheet[], dashboards: Dashboard[]) {
   const numberOf = (id: string) => {
     const n = Number(id.slice(id.lastIndexOf("-") + 1));
@@ -182,12 +183,12 @@ export function continueIdsAfter(sheets: Sheet[], dashboards: Dashboard[]) {
   for (const sheet of sheets) sheetCount = Math.max(sheetCount, numberOf(sheet.id));
   for (const dashboard of dashboards) {
     dashboardCount = Math.max(dashboardCount, numberOf(dashboard.id));
-    for (const row of dashboard.rows) rowCount = Math.max(rowCount, numberOf(row.id));
   }
+  continueZoneIdsAfter(dashboards.map((dashboard) => dashboard.layouts.default));
 }
 
 export function sheetIdsOf(dashboard: Dashboard): string[] {
-  return dashboard.rows.flatMap((row) => row.tiles.map((tile) => tile.sheetId));
+  return sheetIdsInZone(dashboard.layouts.default);
 }
 
 export function pillsOn(spec: ViewSpec, shelf: ShelfId): Pill[] {

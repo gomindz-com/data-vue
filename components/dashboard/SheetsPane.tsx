@@ -1,21 +1,17 @@
 "use client";
 
-// The Sheets list on a dashboard. Each sheet can be dragged onto the canvas, double-clicked,
-// or added with its + button. Sheets that can't be added say why, in the row itself.
+// The Dashboard pane: the Sheets list, then Objects. Each sheet can be dragged onto the canvas,
+// double-clicked, or added with its + button. Sheets that can't be added say why, in the row.
 
 import { useDraggable } from "@dnd-kit/core";
 import { IconCircleCheckFilled, IconPlus } from "@tabler/icons-react";
 import { useWorkspace } from "@/store/useWorkspace";
 import { pickChart, type ChartPlan } from "@/lib/charts/pickChart";
-import {
-  CARD_ROW_HEIGHT,
-  CHART_ROW_HEIGHT,
-  sheetIdsOf,
-  type Dashboard,
-  type Sheet,
-} from "@/lib/spec";
+import { sheetIdsOf, type Dashboard, type Sheet } from "@/lib/spec";
+import type { Placement } from "@/lib/dashboard/zones";
 import { cn } from "@/lib/utils";
 import ChartIcon from "./ChartIcon";
+import ObjectsList from "./ObjectsList";
 import type { DashboardDrag } from "./drag";
 
 type RowState = "addable" | "placed" | "empty";
@@ -24,12 +20,6 @@ const REASON: Record<Exclude<RowState, "addable">, string> = {
   placed: "On dashboard",
   empty: "No chart yet",
 };
-
-// A sheet that starts a new row: short for a card, tall for a chart
-function rowHeightFor(plan: ChartPlan | null) {
-  if (plan?.type === "card") return CARD_ROW_HEIGHT;
-  return CHART_ROW_HEIGHT;
-}
 
 function SheetRow({
   sheet,
@@ -43,12 +33,7 @@ function SheetRow({
   onAdd: () => void;
 }) {
   const addable = state === "addable";
-  const drag: DashboardDrag = {
-    kind: "add",
-    sheetId: sheet.id,
-    sheetName: sheet.name,
-    rowHeight: rowHeightFor(plan),
-  };
+  const drag: DashboardDrag = { kind: "add", sheetId: sheet.id, sheetName: sheet.name };
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `add:${sheet.id}`,
     data: drag,
@@ -91,13 +76,22 @@ function SheetRow({
   );
 }
 
-export default function SheetsPane({ dashboard }: { dashboard: Dashboard }) {
+export default function SheetsPane({
+  dashboard,
+  newFloating,
+  onNewFloatingChange,
+}: {
+  dashboard: Dashboard;
+  newFloating: boolean; // the Tiled / Floating toggle under Objects
+  onNewFloatingChange: (floating: boolean) => void;
+}) {
   const dataset = useWorkspace((s) => s.dataset);
   const sheets = useWorkspace((s) => s.sheets);
   const addToDashboard = useWorkspace((s) => s.addToDashboard);
   if (!dataset) return null;
   const placedIds = sheetIdsOf(dashboard);
-  const endOfDashboard = { kind: "newRow", index: dashboard.rows.length } as const;
+  let placement: Placement = { kind: "tiled", target: null };
+  if (newFloating) placement = { kind: "floating", x: 24, y: 24 };
 
   return (
     <div className="flex h-full flex-col">
@@ -116,15 +110,18 @@ export default function SheetsPane({ dashboard }: { dashboard: Dashboard }) {
               sheet={sheet}
               state={state}
               plan={plan}
-              onAdd={() =>
-                addToDashboard(dashboard.id, sheet.id, endOfDashboard, rowHeightFor(plan))
-              }
+              onAdd={() => addToDashboard(dashboard.id, sheet.id, placement)}
             />
           );
         })}
       </ul>
+      <ObjectsList
+        dashboardId={dashboard.id}
+        newFloating={newFloating}
+        onNewFloatingChange={onNewFloatingChange}
+      />
       <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-        Drag a sheet onto the dashboard, double-click it, or use its +.
+        Hold Shift while dragging to switch between tiled and floating.
       </p>
     </div>
   );

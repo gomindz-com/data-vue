@@ -1,10 +1,25 @@
-// What a drag on a dashboard carries: a sheet from the Sheets list (add) or a tile (move).
-// Drop zones carry a DropTarget in their own data.
+// What a drag on a dashboard carries: a sheet from the Sheets list (add), an item from the
+// Objects list (object) or a tiled zone (move). Drop areas carry DropData.
 
-import type { DropTarget } from "@/lib/spec";
+import type { ZoneKind, ZoneSide } from "@/lib/dashboard/zones";
 
 export type DashboardDrag =
-  | { kind: "add"; sheetId: string; sheetName: string; rowHeight: number } // height if it starts a row
-  | { kind: "move"; sheetId: string; sheetName: string };
+  | { kind: "add"; sheetId: string; sheetName: string }
+  | { kind: "object"; object: ZoneKind; sheetName: string }
+  | { kind: "move"; zoneId: string; sheetName: string };
 
-export type DropZoneData = { target: DropTarget };
+// A zone to land beside, or an empty container to land in
+export type DropData = { kind: "zone"; zoneId: string } | { kind: "empty"; containerId: string };
+
+// The zone under the pointer and its nearest edge: where Tableau shows its grey highlight
+export type DropHover = { zoneId: string; side: ZoneSide };
+
+// Names for the zone kinds, as the Objects panel and zone labels show them
+export const ZONE_NAME: Record<ZoneKind, string> = {
+  horizontal: "Horizontal",
+  vertical: "Vertical",
+  worksheet: "Sheet",
+  text: "Text",
+  image: "Image",
+  blank: "Blank",
+};
